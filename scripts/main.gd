@@ -72,7 +72,7 @@ var hud_collapsed: bool = false
 var region_overview_button: Button
 var region_overview_active: bool = false
 var region_selected_id: String = ""
-var region_chip_row: HBoxContainer
+var region_chip_row: GridContainer
 var region_overview_previous_size: float = 76.0
 var region_overview_previous_focus := Vector3.ZERO
 var navbar: PanelContainer
@@ -695,9 +695,11 @@ func build_ui() -> void:
 	region_overview_button.custom_minimum_size = Vector2(190, 62)
 	region_overview_button.add_theme_font_size_override("font_size", 16)
 	region_overview_button.tooltip_text = tr_text("Показать город и внешние локации", "Show the city and regional landmarks")
-	region_chip_row = HBoxContainer.new()
+	region_chip_row = GridContainer.new()
 	region_chip_row.name = "RegionChips"
-	region_chip_row.add_theme_constant_override("separation", 6)
+	region_chip_row.columns = 2
+	region_chip_row.add_theme_constant_override("h_separation", 6)
+	region_chip_row.add_theme_constant_override("v_separation", 6)
 	region_chip_row.visible = false
 	screen.add_child(region_chip_row)
 	sheet = card(screen)
@@ -1685,10 +1687,18 @@ func rebuild_region_chips() -> void:
 		var definition: Dictionary = ExternalLocations.DEFINITIONS[location_id]
 		var total: int = game.external_locations.module_count(location_id)
 		var done: int = game.external_locations.built_count(location_id)
-		var chip := button(region_chip_row, "%s %d/%d" % [tr_text(str(definition.title_ru).get_slice(" ", 0), str(definition.title_en).get_slice(" ", 0)), done, total], open_region_sheet.bind(location_id))
+		var chip := button(region_chip_row, "%s %d/%d" % [region_short_name(location_id), done, total], open_region_sheet.bind(location_id))
 		chip.name = "RegionChip_%s" % location_id
-		chip.custom_minimum_size = Vector2(0, 52)
+		chip.custom_minimum_size = Vector2(150, 52)
 		chip.add_theme_font_size_override("font_size", 15)
+
+func region_short_name(location_id: String) -> String:
+	match location_id:
+		"airport": return tr_text("Аэропорт", "Airport")
+		"rail_depot": return tr_text("Депо", "Depot")
+		"energy_complex": return tr_text("Энергия", "Energy")
+		"farm_campus": return tr_text("Ферма", "Farm")
+	return location_id
 
 func open_region_sheet(location_id: String) -> void:
 	region_selected_id = location_id

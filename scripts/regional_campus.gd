@@ -17,6 +17,7 @@ var location_id: String = ""
 var size: Vector2 = Vector2(43.2, 43.2)
 var module_groups: Array[Node3D] = []
 var plot_markers: Array[Node3D] = []
+var lines_group: Node3D
 var road_group: Node3D
 var road_marker: Node3D
 var anims: Array = []
@@ -64,6 +65,8 @@ func setup(id: String) -> void:
 
 # Merge the static meshes of each module (call after the node is in the tree).
 func finalize() -> void:
+	if lines_group != null:
+		Art.batch(lines_group)
 	for group in module_groups:
 		Art.batch(group)
 
@@ -105,6 +108,11 @@ func loop(node: Node3D, points: Array, speed: float, phase := 0.0) -> void:
 func train_move(node: Node3D, z: float, x0: float, x1: float, stop_x: float, move_time: float, dwell: float, gap: float, phase := 0.0) -> void:
 	dynamic(node)
 	anims.append({"k": "train", "n": node, "z": z, "x0": x0, "x1": x1, "stop": stop_x, "mt": move_time, "dw": dwell, "gap": gap, "p": phase})
+
+# Constant-speed pass along a line; hidden between runs. dir = +1 or -1.
+func train_pass(node: Node3D, z: float, x_from: float, x_to: float, speed: float, gap: float, phase := 0.0) -> void:
+	dynamic(node)
+	anims.append({"k": "pass", "n": node, "z": z, "x0": x_from, "x1": x_to, "s": speed, "gap": gap, "p": phase})
 
 func smoke(parent: Node3D, pos: Vector3, count: int, rise: float, color: Color) -> void:
 	for index in range(count):
@@ -373,10 +381,47 @@ func train(parent: Node3D, cars: int, body: Color, stripe: Color, freight := fal
 			box(node, Vector3(offset, 0.9, 1.27), Vector3(4.8, 0.3, 0.06), stripe)
 	return node
 
+const LINE_FAR := -300.0
+const LINE_PORTAL := 58.0
+
+# Main lines that run out of the fog, through the depot and into a tunnel.
+func build_depot_lines() -> void:
+	lines_group = Node3D.new()
+	lines_group.name = "MainLines"
+	add_child(lines_group)
+	var g := lines_group
+	var centre := (LINE_FAR + LINE_PORTAL) * 0.5
+	var length := LINE_PORTAL - LINE_FAR
+	for z in [-2.0, -7.5, -27.0, -31.5]:
+		box(g, Vector3(centre, 0.32, z), Vector3(length, 0.18, 3.2), Color("7a7468"))
+		for rail in [-0.7, 0.7]:
+			box(g, Vector3(centre, 0.5, z + rail), Vector3(length, 0.1, 0.14), Color("b8bcbd"))
+		for n in range(int(length / 2.4)):
+			box(g, Vector3(LINE_FAR + float(n) * 2.4, 0.4, z), Vector3(0.35, 0.08, 2.6), Color("5c4a38"))
+	# Signal posts and wire poles along the open line.
+	for n in range(0, 14):
+		var x := LINE_FAR + 20.0 + float(n) * 24.0
+		box(g, Vector3(x, 2.0, -34.5), Vector3(0.2, 4.0, 0.2), Color("6b7378"))
+		box(g, Vector3(x, 4.0, -33.4), Vector3(0.2, 0.2, 2.4), Color("6b7378"))
+		var lamp_color := Color("49e46b") if n % 3 != 0 else Color("ff4a3f")
+		glow(g, Vector3(x, 3.5, -34.2), Vector3(0.35, 0.35, 0.15), lamp_color)
+	# Tunnel portal: a grass hill with a dark mouth for each line.
+	box(g, Vector3(LINE_PORTAL + 9.0, 4.5, -16.5), Vector3(18.0, 9.0, 44.0), Color("5a8a42"))
+	box(g, Vector3(LINE_PORTAL + 9.0, 9.4, -16.5), Vector3(14.0, 1.6, 36.0), Color("4f7d3a"))
+	for z in [-2.0, -7.5, -27.0, -31.5]:
+		box(g, Vector3(LINE_PORTAL - 0.1, 2.3, z), Vector3(0.5, 4.6, 4.4), Color("a9a493"))
+		box(g, Vector3(LINE_PORTAL + 0.3, 2.1, z), Vector3(0.5, 3.6, 3.2), Color("15181a"))
+	# Ambient traffic: a slow freight and a fast express, always running.
+	var freight_a := train(g, 6, Color.WHITE, Color("8e5a3c"), true)
+	train_pass(freight_a, -31.5, LINE_FAR - 40.0, LINE_PORTAL - 2.0, 6.0, 6.0, 0.0)
+	var express := train(g, 5, Color("e8e6dc"), Color("c9503f"))
+	express.rotation.y = PI
+	train_pass(express, -27.0, LINE_PORTAL - 2.0, LINE_FAR - 40.0, 34.0, 18.0, 5.0)
+
 func build_depot() -> void:
+	build_depot_lines()
 	# Module 0: station, platform and a passenger train that stops and leaves.
 	var g := module_groups[0]
-	rail_track(g, -2.0, size.x + 6.0)
 	box(g, Vector3(-4, 0.55, 3.2), Vector3(34, 0.7, 4.4), Color("c9c6b8"))
 	box(g, Vector3(-10, 2.8, 11), Vector3(16, 5.0, 6.5), Color("c97f55"))
 	box(g, Vector3(-10, 5.5, 11), Vector3(17.4, 0.7, 7.9), Color("55414a"))
@@ -391,11 +436,10 @@ func build_depot() -> void:
 		dynamic(passenger)
 		anims.append({"k": "walk", "n": passenger, "o": passenger.position, "a": 1.4, "s": 0.7 + float(n) * 0.1, "p": float(n) * 1.3, "axis": "x"})
 	var passenger_train := train(g, 4, Color("e8e6dc"), Color("3f6ea8"))
-	train_move(passenger_train, -2.0, -48.0, 48.0, 6.0, 7.0, 8.0, 10.0)
+	train_move(passenger_train, -2.0, -240.0, LINE_PORTAL - 2.0, 6.0, 9.0, 8.0, 12.0)
 
 	# Module 1: freight yard, second track, crane with moving trolley.
 	g = module_groups[1]
-	rail_track(g, -7.5, size.x + 6.0)
 	box(g, Vector3(0, 0.3, -17), Vector3(size.x - 4.0, 0.1, 8.0), Color("6e6a5f"))
 	var palette := [Color("c9503f"), Color("3d78c9"), Color("e0a93a"), Color("4a9a68"), Color("8e5a3c"), Color("d9d9d3")]
 	for n in range(12):
@@ -409,7 +453,7 @@ func build_depot() -> void:
 	box(trolley, Vector3(0, -2.6, 0), Vector3(1.2, 3.8, 0.15), Color("8a949a"))
 	shuttle(trolley, Vector3(-17, 8.2, -16.5), Vector3(-5, 8.2, -16.5), 3.0, 2.5)
 	var freight := train(g, 5, Color.WHITE, Color("c9503f"), true)
-	train_move(freight, -7.5, 52.0, -52.0, 0.0, 12.0, 0.0, 14.0, 9.0)
+	train_pass(freight, -7.5, LINE_PORTAL - 2.0, LINE_FAR - 40.0, 7.0, 10.0, 9.0)
 	freight.rotation.y = PI
 
 	# Module 2: signals, switch tower and overhead wire poles.
@@ -430,10 +474,8 @@ func build_depot() -> void:
 	var lantern := glow(g, Vector3(10, 5.1, 8), Vector3(0.6, 0.6, 0.6), Color("ffd95a"))
 	blink(lantern, 1.6)
 	Art.night_windows(g, [{"center": Vector3(10, 2.2, 8), "size": Vector3(5, 3.8, 4), "floors": 1}], 3, 83, 0.8)
-	var second := train(g, 3, Color("d7d7ce"), Color("2f8a5f"))
-	train_move(second, -2.0, 48.0, -48.0, 0.0, 6.0, 0.0, 20.0, 0.0)
-	second.rotation.y = PI
-	second.visible = true
+	var second := train(g, 6, Color.WHITE, Color("3d78c9"), true)
+	train_pass(second, -31.5, LINE_FAR - 40.0, LINE_PORTAL - 2.0, 6.0, 6.0, 38.0)
 
 	# Module 3: repair depot, turntable and welding sparks.
 	g = module_groups[3]
@@ -682,7 +724,10 @@ func animate(delta: float) -> void:
 			growing.erase(entry)
 	for a in anims:
 		var node: Node3D = a.n
-		if not is_instance_valid(node) or not node.is_visible_in_tree():
+		if not is_instance_valid(node):
+			continue
+		var host := node.get_parent() as Node3D
+		if host != null and not host.is_visible_in_tree():
 			continue
 		match a.k:
 			"spin":
@@ -761,6 +806,12 @@ func animate(delta: float) -> void:
 					visible_now = false
 				node.visible = visible_now
 				node.position = Vector3(x, node.position.y, a.z)
+			"pass":
+				var span: float = absf(a.x1 - a.x0)
+				var run: float = span / a.s
+				var pt: float = fposmod(clock + a.p, run + a.gap)
+				node.visible = pt < run
+				node.position = Vector3(a.x0 + signf(a.x1 - a.x0) * minf(pt, run) * a.s, node.position.y, a.z)
 			"flight":
 				flight_pose(node, a, clock)
 			"wander":

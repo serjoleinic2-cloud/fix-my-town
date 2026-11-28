@@ -104,37 +104,8 @@ static func triangles(parent: Node3D, vertices: PackedVector3Array, color: Color
 	return item
 
 static func tree(parent: Node3D, pos: Vector3, size_value: float = 1.0, pine: bool = false, tint: int = 0) -> void:
-	var node := Node3D.new()
-	node.position = pos
-	node.scale = Vector3.ONE * size_value
-	parent.add_child(node)
-	cylinder(node, Vector3(0, 0.85, 0), 0.17, 1.7, Color("78634a"), 0.8, 6)
-	var colors := [Color("6e9148"), Color("81a351"), Color("577e48"), Color("94aa5b")]
-	var color: Color = colors[posmod(tint, colors.size())]
-	if pine:
-		for i in range(3):
-			cylinder(node, Vector3(0, 1.2 + i * 0.85, 0), 1.15 - i * 0.21, 2.1, color.darkened(i * 0.05), 0, 7)
-	else:
-		if crown_mesh == null:
-			var verts := PackedVector3Array()
-			for i in range(7):
-				var a := TAU * i / 7
-				var b := TAU * (i + 1) / 7
-				var p := Vector3(cos(a), 0.4, sin(a))
-				var q := Vector3(cos(b), 0.4, sin(b))
-				var u := Vector3(cos(a) * 0.78, 1.7, sin(a) * 0.78)
-				var v := Vector3(cos(b) * 0.78, 1.7, sin(b) * 0.78)
-				verts.append_array([Vector3(0, 0, 0), p, q, p, v, q, p, u, v, u, Vector3(0, 2.2, 0), v])
-			var temp := triangles(node, verts, color)
-			crown_mesh = temp.mesh
-			node.remove_child(temp)
-			temp.free()
-		var crown := MeshInstance3D.new()
-		crown.mesh = crown_mesh
-		crown.material_override = material(color)
-		crown.position.y = 1.0
-		crown.rotation.y = tint * 1.17
-		node.add_child(crown)
+	# Trees are camera-facing 2D sprites everywhere (cheap and varied by species).
+	RegionalFog.tree_sprite(parent, pos, size_value, pine, tint)
 
 static func hedge(parent: Node3D, pos: Vector3, size_value: Vector3) -> void:
 	box(parent, pos, size_value, Color("66864a"))

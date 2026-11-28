@@ -1588,6 +1588,7 @@ func redraw_territory() -> void:
 				if expected_road and game.territory.state_at(col, row) != "road":
 					var legacy_center: Vector3 = game.territory.cell_world(col, row)
 					Art.box(tile_visuals, legacy_center + Vector3(0, 0.28, 0), Vector3(TerritoryGrid.CELL_SIZE - 0.1, 0.18, TerritoryGrid.CELL_SIZE - 0.1), Color("91a66f"))
+	var forest_points: Array = []
 	for row in row_range:
 		for col in col_range:
 			if game.empty_city_mode and not game.territory.is_revealed(col, row):
@@ -1611,13 +1612,16 @@ func redraw_territory() -> void:
 				var forest_rng := RandomNumberGenerator.new()
 				forest_rng.seed = forest_seed
 				var forest_center := center + Vector3(forest_rng.randf_range(-1.25, 1.25), 0.1, forest_rng.randf_range(-1.25, 1.25))
+				var city_tone := 0.85 + float(forest_seed % 5) * 0.06
+				var city_tint := Color(city_tone, city_tone, city_tone)
 				if forest_variant < 4:
-					Art.tree(tile_visuals, forest_center, 0.9 + float(forest_seed % 3) * 0.08, true, forest_seed)
+					forest_points.append({"kind": "spruce", "variant": forest_seed % 3, "pos": forest_center, "scale": 0.9 + float(forest_seed % 3) * 0.08, "tint": city_tint})
 				elif forest_variant < 7:
-					Art.tree(tile_visuals, forest_center, 0.75 + float(forest_seed % 4) * 0.08, false, forest_seed)
+					var kinds := ["broadleaf", "birch", "pine"]
+					forest_points.append({"kind": kinds[forest_seed % 3], "variant": forest_seed % 3, "pos": forest_center, "scale": 0.85 + float(forest_seed % 4) * 0.08, "tint": city_tint})
 				elif forest_variant < 9:
-					Art.tree(tile_visuals, forest_center + Vector3(-0.75, 0, 0.45), 0.38, false, forest_seed)
-					Art.tree(tile_visuals, forest_center + Vector3(0.65, 0, -0.5), 0.3, false, forest_seed + 1)
+					forest_points.append({"kind": "bush", "variant": forest_seed % 3, "pos": forest_center + Vector3(-0.75, 0, 0.45), "scale": 0.9, "tint": city_tint})
+					forest_points.append({"kind": "bush", "variant": (forest_seed + 1) % 3, "pos": forest_center + Vector3(0.65, 0, -0.5), "scale": 0.7, "tint": city_tint})
 				# The remaining variant is an open clearing: grass remains visible
 				# and the player can immediately read it as a future work site.
 			elif state == "free":
@@ -1656,6 +1660,7 @@ func redraw_territory() -> void:
 					continue
 				var offset: Vector3 = game.territory.cell_world(entry.col + dx, entry.row + dy) - position
 				Art.box(object, offset + Vector3(0, 0.14, 0), Vector3(TerritoryGrid.CELL_SIZE - 0.2, 0.12, TerritoryGrid.CELL_SIZE - 0.2), base_color)
+	RegionalFog.build_forest(tile_visuals, forest_points)
 	Art.batch(tile_visuals)
 	update_fog_overlay()
 	rebuild_regional_forest()

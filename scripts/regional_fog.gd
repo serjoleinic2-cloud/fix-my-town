@@ -192,7 +192,12 @@ static func _rect(image: Image, x0: int, y0: int, x1: int, y1: int, color: Color
 		for x in range(maxi(0, x0), mini(image.get_width(), x1)):
 			image.set_pixel(x, y, color)
 
+static var texture_cache := {}
+
 static func species_texture(kind: String, variant: int) -> ImageTexture:
+	var cache_key := "%s:%d" % [kind, variant]
+	if texture_cache.has(cache_key):
+		return texture_cache[cache_key]
 	var info: Dictionary = SPECIES[kind]
 	var px: Vector2i = info.px
 	var image := Image.create(px.x, px.y, false, Image.FORMAT_RGBA8)
@@ -208,8 +213,8 @@ static func species_texture(kind: String, variant: int) -> ImageTexture:
 				var top := 6.0 + float(tier) * 26.0
 				_tier(image, cx, top, top + 44.0, 16.0 + float(tier) * 7.0, green, variant * 11 + tier)
 		"pine":
-			_rect(image, int(cx) - 4, 40, int(cx) + 4, px.y, Color("93603c"))
-			_rect(image, int(cx) - 1, 40, int(cx) + 2, px.y, Color("b07a4c"))
+			_rect(image, int(cx) - 4, 40, int(cx) + 4, px.y, Color("7a4e32"))
+			_rect(image, int(cx) - 1, 40, int(cx) + 2, px.y, Color("8f5f3c"))
 			var pine_green := Color(0.30 + shift, 0.50 + shift, 0.24)
 			_blob(image, cx - 14.0, 44.0, 22.0, 11.0, pine_green.darkened(0.1), variant + 3)
 			_blob(image, cx + 12.0, 30.0, 24.0, 12.0, pine_green, variant + 5)
@@ -218,7 +223,7 @@ static func species_texture(kind: String, variant: int) -> ImageTexture:
 			_rect(image, int(cx) - 4, 60, int(cx) + 4, px.y, Color("ecebe2"))
 			for mark in range(7):
 				_rect(image, int(cx) - 4, 70 + mark * 12, int(cx) - 4 + 2 + mark % 3, 72 + mark * 12, Color("2f2f2a"))
-			var leaf := Color(0.55 + shift, 0.74 + shift, 0.30)
+			var leaf := Color(0.40 + shift, 0.60 + shift, 0.26)
 			_blob(image, cx, 50.0, 28.0, 36.0, leaf.darkened(0.08), variant + 1)
 			_blob(image, cx - 8.0, 38.0, 20.0, 24.0, leaf, variant + 2)
 			_blob(image, cx + 12.0, 62.0, 14.0, 16.0, leaf.darkened(0.04), variant + 4)
@@ -237,7 +242,29 @@ static func species_texture(kind: String, variant: int) -> ImageTexture:
 				for berry in range(5):
 					image.set_pixel(18 + berry * 9, 26 + (berry * 7) % 14, Color("d9534f"))
 	image.generate_mipmaps()
-	return ImageTexture.create_from_image(image)
+	var result := ImageTexture.create_from_image(image)
+	texture_cache[cache_key] = result
+	return result
+
+# Single camera-facing tree for decorative uses (Art.tree).
+static func tree_sprite(parent: Node3D, pos: Vector3, size_value: float, pine: bool, tint: int) -> void:
+	var kinds := ["broadleaf", "birch", "pine", "broadleaf"]
+	var kind: String = "spruce" if pine else kinds[posmod(tint, kinds.size())]
+	var info: Dictionary = SPECIES[kind]
+	var px: Vector2i = info.px
+	var size: Vector2 = info.size
+	var sprite := Sprite3D.new()
+	sprite.texture = species_texture(kind, posmod(tint, 3))
+	sprite.pixel_size = size.x / float(px.x)
+	sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	sprite.shaded = true
+	sprite.centered = true
+	sprite.offset = Vector2(0, float(px.y) * 0.5)
+	sprite.position = pos
+	sprite.scale = Vector3.ONE * size_value * 0.8
+	parent.add_child(sprite)
 
 # points: Array of {"kind", "variant", "pos", "scale", "tint"}
 static func build_forest(parent: Node3D, points: Array) -> Node3D:

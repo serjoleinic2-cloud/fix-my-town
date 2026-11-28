@@ -152,65 +152,134 @@ static func animate(root: Node3D, time: float) -> void:
 
 
 # ------------------------------------------------------------ open forest
-# The wild land between the campuses is wooded like the city's own forest
-# cells, so the campuses read as clearings in one continuous forest.
+# Camera-facing 2D trees (one MultiMesh per species). Cheap on a phone and
+# gives spruce, pine, birch, broadleaf and shrubs without 3D geometry.
 
-static func forest_mesh() -> ArrayMesh:
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var trunk := Color("78634a")
-	var green := Color.WHITE
-	_prism(surface, 0.0, 1.5, 0.17, 0.14, 5, trunk)
-	_cone(surface, 1.0, 2.1, 1.15, 0.0, 6, green)
-	_cone(surface, 1.9, 2.0, 0.9, 0.0, 6, green.darkened(0.05))
-	_cone(surface, 2.7, 1.9, 0.65, 0.0, 6, green.darkened(0.1))
-	surface.generate_normals()
-	var mesh := surface.commit()
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.roughness = 1.0
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mesh.surface_set_material(0, material)
-	return mesh
+const SPECIES := {
+	"spruce": {"size": Vector2(3.4, 6.4), "px": Vector2i(96, 160)},
+	"pine": {"size": Vector2(3.4, 7.4), "px": Vector2i(96, 176)},
+	"birch": {"size": Vector2(3.0, 6.4), "px": Vector2i(80, 160)},
+	"broadleaf": {"size": Vector2(4.6, 5.6), "px": Vector2i(120, 140)},
+	"bush": {"size": Vector2(2.4, 1.7), "px": Vector2i(72, 52)},
+}
 
-static func _cone(surface: SurfaceTool, y0: float, height: float, radius: float, top_radius: float, segments: int, color: Color) -> void:
-	for index in range(segments):
-		var a := TAU * float(index) / float(segments)
-		var b := TAU * float(index + 1) / float(segments)
-		var p := Vector3(cos(a) * radius, y0, sin(a) * radius)
-		var q := Vector3(cos(b) * radius, y0, sin(b) * radius)
-		var apex := Vector3(0, y0 + height, 0)
-		for vertex in [p, q, apex]:
-			surface.set_color(color)
-			surface.add_vertex(vertex)
+static func _blob(image: Image, cx: float, cy: float, rx: float, ry: float, color: Color, seed_value: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	for y in range(maxi(0, int(cy - ry)), mini(image.get_height(), int(cy + ry) + 1)):
+		for x in range(maxi(0, int(cx - rx)), mini(image.get_width(), int(cx + rx) + 1)):
+			var dx := (float(x) - cx) / rx
+			var dy := (float(y) - cy) / ry
+			if dx * dx + dy * dy <= 1.0:
+				var shade := (-dx * 0.5 - dy * 0.6) * 0.16 + rng.randf_range(-0.04, 0.04)
+				image.set_pixel(x, y, color.lightened(shade) if shade > 0.0 else color.darkened(-shade))
 
-static func _prism(surface: SurfaceTool, y0: float, height: float, radius: float, top_radius: float, segments: int, color: Color) -> void:
-	for index in range(segments):
-		var a := TAU * float(index) / float(segments)
-		var b := TAU * float(index + 1) / float(segments)
-		var p0 := Vector3(cos(a) * radius, y0, sin(a) * radius)
-		var q0 := Vector3(cos(b) * radius, y0, sin(b) * radius)
-		var p1 := Vector3(cos(a) * top_radius, y0 + height, sin(a) * top_radius)
-		var q1 := Vector3(cos(b) * top_radius, y0 + height, sin(b) * top_radius)
-		for vertex in [p0, q0, p1, q0, q1, p1]:
-			surface.set_color(color)
-			surface.add_vertex(vertex)
+static func _tier(image: Image, cx: float, top: float, base: float, half: float, color: Color, seed_value: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	for y in range(int(top), int(base) + 1):
+		var u := (float(y) - top) / maxf(1.0, base - top)
+		var width := half * u
+		for x in range(int(cx - width), int(cx + width) + 1):
+			if x < 0 or x >= image.get_width() or y < 0 or y >= image.get_height():
+				continue
+			var side := (float(x) - cx) / maxf(1.0, half)
+			var shade := -side * 0.18 + rng.randf_range(-0.04, 0.04) + (0.06 if u < 0.35 else 0.0)
+			image.set_pixel(x, y, color.lightened(shade) if shade > 0.0 else color.darkened(-shade))
 
-# points: Array of {"pos": Vector3, "scale": float, "tint": Color, "yaw": float}
-static func build_forest(parent: Node3D, points: Array) -> MultiMeshInstance3D:
-	var multi := MultiMesh.new()
-	multi.transform_format = MultiMesh.TRANSFORM_3D
-	multi.use_colors = true
-	multi.mesh = forest_mesh()
-	multi.instance_count = points.size()
-	for index in range(points.size()):
-		var entry: Dictionary = points[index]
-		var basis := Basis(Vector3.UP, float(entry.yaw)).scaled(Vector3.ONE * float(entry.scale))
-		multi.set_instance_transform(index, Transform3D(basis, entry.pos))
-		multi.set_instance_color(index, entry.tint)
-	var instance := MultiMeshInstance3D.new()
-	instance.name = "RegionalForest"
-	instance.multimesh = multi
-	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(instance)
-	return instance
+static func _rect(image: Image, x0: int, y0: int, x1: int, y1: int, color: Color) -> void:
+	for y in range(maxi(0, y0), mini(image.get_height(), y1)):
+		for x in range(maxi(0, x0), mini(image.get_width(), x1)):
+			image.set_pixel(x, y, color)
+
+static func species_texture(kind: String, variant: int) -> ImageTexture:
+	var info: Dictionary = SPECIES[kind]
+	var px: Vector2i = info.px
+	var image := Image.create(px.x, px.y, false, Image.FORMAT_RGBA8)
+	image.fill(Color(0, 0, 0, 0))
+	var cx := float(px.x) * 0.5
+	var h := float(px.y)
+	var shift := float(variant) * 0.03
+	match kind:
+		"spruce":
+			var green := Color(0.17 + shift, 0.36 + shift, 0.22)
+			_rect(image, int(cx) - 4, int(h) - 22, int(cx) + 4, int(h), Color("5a4630"))
+			for tier in range(5):
+				var top := 6.0 + float(tier) * 26.0
+				_tier(image, cx, top, top + 44.0, 16.0 + float(tier) * 7.0, green, variant * 11 + tier)
+		"pine":
+			_rect(image, int(cx) - 4, 40, int(cx) + 4, px.y, Color("93603c"))
+			_rect(image, int(cx) - 1, 40, int(cx) + 2, px.y, Color("b07a4c"))
+			var pine_green := Color(0.30 + shift, 0.50 + shift, 0.24)
+			_blob(image, cx - 14.0, 44.0, 22.0, 11.0, pine_green.darkened(0.1), variant + 3)
+			_blob(image, cx + 12.0, 30.0, 24.0, 12.0, pine_green, variant + 5)
+			_blob(image, cx - 4.0, 16.0, 26.0, 13.0, pine_green.lightened(0.05), variant + 7)
+		"birch":
+			_rect(image, int(cx) - 4, 60, int(cx) + 4, px.y, Color("ecebe2"))
+			for mark in range(7):
+				_rect(image, int(cx) - 4, 70 + mark * 12, int(cx) - 4 + 2 + mark % 3, 72 + mark * 12, Color("2f2f2a"))
+			var leaf := Color(0.55 + shift, 0.74 + shift, 0.30)
+			_blob(image, cx, 50.0, 28.0, 36.0, leaf.darkened(0.08), variant + 1)
+			_blob(image, cx - 8.0, 38.0, 20.0, 24.0, leaf, variant + 2)
+			_blob(image, cx + 12.0, 62.0, 14.0, 16.0, leaf.darkened(0.04), variant + 4)
+		"broadleaf":
+			_rect(image, int(cx) - 6, 80, int(cx) + 6, px.y, Color("6b4a2b"))
+			var crown := Color(0.28 + shift, 0.52 + shift, 0.24)
+			_blob(image, cx - 22.0, 66.0, 34.0, 32.0, crown.darkened(0.1), variant + 1)
+			_blob(image, cx + 24.0, 64.0, 32.0, 30.0, crown.darkened(0.05), variant + 2)
+			_blob(image, cx, 40.0, 38.0, 34.0, crown, variant + 3)
+		"bush":
+			var shrub := Color(0.30 + shift, 0.50 + shift, 0.26)
+			_blob(image, cx - 14.0, 34.0, 20.0, 15.0, shrub.darkened(0.08), variant + 1)
+			_blob(image, cx + 14.0, 32.0, 21.0, 16.0, shrub, variant + 2)
+			_blob(image, cx, 24.0, 20.0, 15.0, shrub.lightened(0.06), variant + 3)
+			if variant % 2 == 1:
+				for berry in range(5):
+					image.set_pixel(18 + berry * 9, 26 + (berry * 7) % 14, Color("d9534f"))
+	image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)
+
+# points: Array of {"kind", "variant", "pos", "scale", "tint"}
+static func build_forest(parent: Node3D, points: Array) -> Node3D:
+	var root := Node3D.new()
+	root.name = "RegionalForest"
+	parent.add_child(root)
+	var groups := {}
+	for entry in points:
+		var key := "%s:%d" % [entry.kind, entry.variant]
+		if not groups.has(key):
+			groups[key] = []
+		groups[key].append(entry)
+	for key: String in groups:
+		var list: Array = groups[key]
+		var kind: String = list[0].kind
+		var info: Dictionary = SPECIES[kind]
+		var size: Vector2 = info.size
+		var quad := QuadMesh.new()
+		quad.size = size
+		quad.center_offset = Vector3(0, size.y * 0.5, 0)
+		var material := StandardMaterial3D.new()
+		material.albedo_texture = species_texture(kind, int(list[0].variant))
+		material.vertex_color_use_as_albedo = true
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		material.alpha_scissor_threshold = 0.5
+		material.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+		material.billboard_keep_scale = true
+		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		material.roughness = 1.0
+		quad.material = material
+		var multi := MultiMesh.new()
+		multi.transform_format = MultiMesh.TRANSFORM_3D
+		multi.use_colors = true
+		multi.mesh = quad
+		multi.instance_count = list.size()
+		for index in range(list.size()):
+			var entry: Dictionary = list[index]
+			multi.set_instance_transform(index, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * float(entry.scale)), entry.pos))
+			multi.set_instance_color(index, entry.tint)
+		var instance := MultiMeshInstance3D.new()
+		instance.multimesh = multi
+		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(instance)
+	return root

@@ -1024,7 +1024,9 @@ func rebuild_regional_forest() -> void:
 	if regional_forest != null and is_instance_valid(regional_forest):
 		regional_forest.queue_free()
 	var points: Array = []
-	var tints := [Color("5f8240"), Color("6f9246"), Color("4c6e3f"), Color("7f9650")]
+	var massif := FastNoiseLite.new()
+	massif.seed = 4242
+	massif.frequency = 0.012
 	for row in range(-62, 84):
 		for col in range(-62, 84):
 			var centre: Vector3 = TerritoryGrid.ORIGIN + Vector3(col * TerritoryGrid.CELL_SIZE, 0, row * TerritoryGrid.CELL_SIZE)
@@ -1033,14 +1035,37 @@ func rebuild_regional_forest() -> void:
 			if game.territory.in_bounds(col, row) and (game.territory.is_revealed(col, row) or game.territory.is_river_cell(col, row)):
 				continue
 			var seed_value := absi(row * 53 + col * 17 + row * col)
-			if seed_value % 10 == 9:
-				continue
 			var rng := RandomNumberGenerator.new()
 			rng.seed = seed_value
-			var pos := centre + Vector3(rng.randf_range(-1.6, 1.6), 0.05, rng.randf_range(-1.6, 1.6))
-			if forest_blocked(Vector2(pos.x, pos.z)):
-				continue
-			points.append({"pos": pos, "scale": rng.randf_range(0.7, 1.05), "tint": tints[seed_value % 4], "yaw": rng.randf() * TAU})
+			var density := massif.get_noise_2d(centre.x, centre.z)
+			# Dense massifs where the noise is high, open meadows where it is low.
+			var count := 1
+			if density > 0.22:
+				count = 3
+			elif density > -0.05:
+				count = 2
+			elif density < -0.3:
+				count = 0
+			for n in range(count):
+				var pos := centre + Vector3(rng.randf_range(-2.3, 2.3), 0.05, rng.randf_range(-2.3, 2.3))
+				if forest_blocked(Vector2(pos.x, pos.z)):
+					continue
+				var roll := rng.randf()
+				var kind := "spruce"
+				if density > 0.15 and roll < 0.55:
+					kind = "spruce"
+				elif roll < 0.30:
+					kind = "spruce"
+				elif roll < 0.48:
+					kind = "pine"
+				elif roll < 0.64:
+					kind = "birch"
+				elif roll < 0.80:
+					kind = "broadleaf"
+				else:
+					kind = "bush"
+				var tone := 0.82 + rng.randf() * 0.3
+				points.append({"kind": kind, "variant": rng.randi() % 3, "pos": pos, "scale": rng.randf_range(0.75, 1.15), "tint": Color(tone, tone, tone)})
 	regional_forest = RegionalFog.build_forest(world, points)
 
 func refresh_regional_campuses() -> void:

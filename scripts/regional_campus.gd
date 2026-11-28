@@ -817,6 +817,113 @@ func depot_details() -> void:
 
 # -------------------------------------------------------- energy complex
 
+func hen_texture() -> ImageTexture:
+	var rows := ["..rr....", ".wwwww.y", "wwwwwwwy", "wwwwwww.", ".wwwww..", "..y.y..."]
+	return tex_from(rows, {"w": Color("f6efe0"), "r": Color("d63a30"), "y": Color("e0a93a")})
+
+func small_animal(parent: Node3D, texture: ImageTexture, home: Vector3, area: float, pixel: float, seed_value: int) -> void:
+	var sprite := make_sprite(parent, [texture], home + Vector3(0, 0.55, 0), pixel)
+	anims.append({"k": "wander", "n": sprite, "home": home, "area": area, "target": home, "wait": float(seed_value % 4) * 0.4, "phase": float(seed_value), "y": 0.55})
+
+func energy_details() -> void:
+	var g := module_groups[0]
+	make_sprite(g, board_frames(), Vector3(-24.5, 2.6, 14.0), 0.22, 1.1)
+	label3d(g, "СОЛНЕЧНОЕ ПОЛЕ", Vector3(-12, 5.0, 14.0), 0.018)
+	var cleaner := box(g, Vector3(-12, 1.55, -0.2), Vector3(0.6, 0.3, 2.4), Color("e0a93a"))
+	shuttle(cleaner, Vector3(-18, 1.55, -0.2), Vector3(-6, 1.55, -0.2), 0.8, 2.0)
+	walker(g, Vector3(-22, 0.3, 4), Vector3(-22, 0.3, 11), Color("f08a2a"), 0.6, 4.0, 0.0)
+	walker(g, Vector3(-2, 0.3, 12), Vector3(-20, 0.3, 12.8), Color("f2d23a"), 0.6, 5.0, 3.0)
+	var jeep := vehicle(g, Color("e9e9e4"), 2.8, 1.3, 1.0)
+	shuttle(jeep, Vector3(-24, 0, 14.5), Vector3(-2, 0, 14.5), 3.0, 12.0, 5.0)
+	for p in [Vector3(-26, 0.3, 2), Vector3(-26, 0.3, 8), Vector3(0, 0.3, 17)]:
+		tree(g, p, 3.0)
+	fence_line(g, Vector3(-27, 0, -1.5), Vector3(-27, 0, 12), Color("7c858a"))
+
+	g = module_groups[1]
+	small_building(g, 0.0, -20.0, 5.0, 3.0, 2.2, Color("e4e1d6"), Color("55636b"), 61, false)
+	var mast := box(g, Vector3(-17, 4.0, -19.5), Vector3(0.18, 8.0, 0.18), Color("c9ccd0"))
+	var cups := box(g, Vector3(-17, 8.2, -19.5), Vector3(1.6, 0.12, 0.12), Color("d9534f"))
+	spin(cups, Vector3(0, 1, 0), 5.0)
+	walker(g, Vector3(-14, 0.3, -8.0), Vector3(14, 0.3, -7.2), Color("f2d23a"), 0.7, 4.0, 1.0)
+	var service := vehicle(g, Color("f2c53a"), 2.8, 1.3, 1.0)
+	shuttle(service, Vector3(-24, 0, -6), Vector3(18, 0, -6), 3.5, 15.0, 9.0)
+	make_sprite(g, flag_frames(Color("49a85f")), Vector3(-22.4, 4.2, -17.0), 0.18, 4.0)
+	box(g, Vector3(-23.0, 2.4, -17.0), Vector3(0.18, 4.8, 0.18), Color("c9ccd0"))
+
+	g = module_groups[2]
+	for n in range(3):
+		var ev := vehicle(g, palette_color(n + 3), 2.4, 1.1, 0.8)
+		ev.position = Vector3(5.0 + float(n) * 3.0, 0, 17.4)
+	var charging := vehicle(g, Color("e9e9e4"), 2.4, 1.1, 0.8)
+	loop(charging, [Vector3(22, 0, 20), Vector3(22, 0, 4), Vector3(26, 0, 4), Vector3(26, 0, 20)], 3.0, 0.0)
+	walker(g, Vector3(4, 0.3, 15.8), Vector3(16, 0.3, 15.8), Color("5aa9ff"), 0.6, 5.0, 2.0)
+	for x in [4.0, 7.0, 10.0]:
+		box(g, Vector3(x, 1.2, 16.3), Vector3(0.5, 1.8, 0.4), Color("3f6ea8"))
+		glow(g, Vector3(x, 1.9, 16.1), Vector3(0.3, 0.3, 0.1), Color("49e46b"))
+	tree(g, Vector3(21, 0.3, 14), 3.0)
+
+	g = module_groups[3]
+	for n in range(3):
+		var tower := box(g, Vector3(-9.0 + float(n) * 5.5, 0.9, -13.0), Vector3(0.9, 1.6, 0.9), Color("8a949a"))
+		glow(g, Vector3(-9.0 + float(n) * 5.5, 1.9, -12.5), Vector3(0.25, 0.25, 0.1), Color("49e46b"))
+	var truck := vehicle(g, Color("e0a93a"), 4.0, 1.6, 1.4)
+	shuttle(truck, Vector3(22, 0, -4), Vector3(22, 0, -18), 2.2, 20.0, 6.0)
+	walker(g, Vector3(0, 0.3, -9.4), Vector3(18, 0.3, -9.4), Color("f08a2a"), 0.6, 6.0, 2.0)
+	make_sprite(g, board_frames(), Vector3(-6.4, 3.2, -6.0), 0.2, 1.4)
+
+func farm_details() -> void:
+	var g := module_groups[0]
+	small_building(g, 22.0, 17.0, 6.0, 4.4, 3.0, Color("e9d6b0"), Color("a9523a"), 71)
+	for p in [Vector3(25.5, 0.3, 11), Vector3(25.5, 0.3, 14), Vector3(19, 0.3, 20), Vector3(26, 0.3, 20)]:
+		tree(g, p, 3.0)
+	for n in range(5):
+		cyl(g, Vector3(14.0 + float(n) * 2.2, 0.9, 20.0), 0.8, 1.2, Color("d9b84a"), 1.0, 10).rotation_degrees.x = 90
+	var scarecrow := box(g, Vector3(-15, 1.6, 5), Vector3(0.14, 2.6, 0.14), Color("6b4a2b"))
+	box(g, Vector3(-15, 2.4, 5), Vector3(1.8, 0.14, 0.14), Color("6b4a2b"))
+	box(g, Vector3(-15, 2.9, 5), Vector3(0.5, 0.5, 0.5), Color("e0c28a"))
+	var hat := box(g, Vector3(-15, 3.3, 5), Vector3(0.9, 0.12, 0.9), Color("8b6842"))
+	walker(g, Vector3(-26, 0.3, -3), Vector3(-4, 0.3, 6), Color("d8604a"), 0.5, 5.0, 0.0)
+	walker(g, Vector3(-8, 0.3, -1), Vector3(-24, 0.3, -1), Color("5aa97a"), 0.5, 6.0, 4.0)
+	var dog := make_sprite(g, [tex_from(["..d....", ".dddd.d", "ddddddd", ".d.d.d."], {"d": Color("8b5a3a")})], Vector3(-6, 0.7, 4), 0.14)
+	anims.append({"k": "wander", "n": dog, "home": Vector3(-6, 0, 4), "area": 6.0, "target": Vector3(-6, 0, 4), "wait": 1.0, "phase": 2.0, "y": 0.6})
+	make_sprite(g, flag_frames(Color("e0a93a")), Vector3(-27.0, 5.6, 14.0), 0.2, 4.0)
+	box(g, Vector3(-28.0, 3.2, 14.0), Vector3(0.18, 6.4, 0.18), Color("c9ccd0"))
+	label3d(g, "ФЕРМА", Vector3(22, 5.8, 18.5), 0.02)
+
+	g = module_groups[1]
+	for n in range(2):
+		small_animal(g, hen_texture(), Vector3(8.0 + float(n) * 2.0, 0, 22.0), 2.0, 0.18, 5 + n)
+	walker(g, Vector3(10, 0.3, 18.8), Vector3(26, 0.3, 17.0), Color("f2f2ee"), 0.6, 4.0, 1.0)
+	for x in [6.0, 9.0, 12.0, 15.0]:
+		box(g, Vector3(x, 0.8, 21.2), Vector3(2.4, 1.0, 1.0), Color("8b6842"))
+		box(g, Vector3(x, 1.5, 21.2), Vector3(2.4, 0.4, 1.2), Color("d9534f") if int(x) % 6 == 0 else Color("4a9a68"))
+	make_sprite(g, board_frames(), Vector3(18, 3.0, 15.8), 0.18, 1.2)
+
+	g = module_groups[2]
+	for n in range(6):
+		small_animal(g, hen_texture(), Vector3(-26.0 + float(n % 3) * 1.4, 0, -16.0 + float(n / 3) * 1.4), 1.6, 0.18, n + 11)
+	box(g, Vector3(-26, 0.5, -18.5), Vector3(5.0, 1.0, 0.2), Color("8b6842"))
+	box(g, Vector3(-5, 0.7, -4.5), Vector3(8.0, 0.9, 1.2), Color("8b6842"))
+	walker(g, Vector3(-16, 0.3, -4.0), Vector3(-10, 0.3, -14.0), Color("5aa97a"), 0.45, 5.0, 2.0)
+	var hay := vehicle(g, Color("3d8a5f"), 3.6, 1.6, 1.3)
+	box(hay, Vector3(0, 1.5, -1.8), Vector3(1.4, 1.1, 2.2), Color("d9b84a"))
+	shuttle(hay, Vector3(-12, 0, 2.0), Vector3(-26, 0, 2.0), 2.0, 8.0, 3.0)
+
+	g = module_groups[3]
+	for n in range(4):
+		cyl(g, Vector3(20.0 + float(n % 2) * 2.2, 0.9, -17.0 + float(n / 2) * 2.2), 0.8, 1.2, Color("d9b84a"), 1.0, 10).rotation_degrees.x = 90
+	var pump := box(g, Vector3(24, 3.0, -4), Vector3(0.2, 6.0, 0.2), Color("8a949a"))
+	var fan := Node3D.new()
+	fan.position = Vector3(24, 6.2, -3.8)
+	g.add_child(fan)
+	for k in range(6):
+		var vane := box(fan, Vector3.ZERO, Vector3(0.12, 2.0, 0.05), Color("c9ccd0"))
+		vane.rotation.z = float(k) * PI / 3.0
+	spin(fan, Vector3(0, 0, 1), 2.4)
+	walker(g, Vector3(10, 0.3, -4.5), Vector3(24, 0.3, -4.5), Color("f08a2a"), 0.55, 4.0, 1.0)
+	var loader := vehicle(g, Color("e0a93a"), 3.0, 1.4, 1.1)
+	shuttle(loader, Vector3(8, 0, -8), Vector3(22, 0, -8), 2.2, 6.0, 2.0)
+
 func build_energy() -> void:
 	# Module 0: solar rows that slowly follow the sun.
 	var g := module_groups[0]
@@ -890,6 +997,7 @@ func build_energy() -> void:
 	box(g, Vector3(-4, 2.0, -8), Vector3(5, 3.4, 4), Color("c9c6b8"))
 	box(g, Vector3(-4, 3.9, -8), Vector3(5.6, 0.5, 4.6), Color("55636b"))
 	Art.night_windows(g, [{"center": Vector3(-4, 2.0, -8), "size": Vector3(5, 3.4, 4), "floors": 1}], 3, 87, 0.8)
+	energy_details()
 
 # ------------------------------------------------------------ farm campus
 
@@ -1007,6 +1115,7 @@ func build_farm() -> void:
 	shuttle(truck, Vector3(20, 0, 2), Vector3(20, 0, -6), 2.4, 4.0)
 	var truck_two := vehicle(g, Color("c9503f"), 5.0, 1.8, 1.5)
 	shuttle(truck_two, Vector3(24, 0, -6), Vector3(24, 0, 6), 2.0, 5.0, 5.0)
+	farm_details()
 
 # ---------------------------------------------------------------- state
 
@@ -1230,7 +1339,7 @@ func wander_step(a: Dictionary, delta: float) -> void:
 	a.phase += delta
 	if a.wait > 0.0:
 		a.wait -= delta
-		node.position.y = 1.2 + absf(sin(a.phase * 2.4)) * 0.06
+		node.position.y = a.get("y", 1.2) + absf(sin(a.phase * 2.4)) * 0.06
 		if a.wait <= 0.0:
 			var spread: float = a.area
 			a.target = a.home + Vector3(randf_range(-spread, spread), 0, randf_range(-spread, spread))
@@ -1240,6 +1349,6 @@ func wander_step(a: Dictionary, delta: float) -> void:
 		a.wait = randf_range(1.5, 4.5)
 		return
 	node.position += flat.normalized() * 0.7 * delta
-	node.position.y = 1.2 + absf(sin(a.phase * 7.0)) * 0.12
+	node.position.y = a.get("y", 1.2) + absf(sin(a.phase * 7.0)) * 0.12
 	if absf(flat.x) > 0.02:
 		node.flip_h = flat.x < 0.0

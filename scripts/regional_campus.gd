@@ -11,7 +11,7 @@ const ExternalLocations = preload("res://scripts/external_locations.gd")
 
 const YAW := {"airport": PI * 0.5, "rail_depot": -PI * 0.5, "energy_complex": 0.0, "farm_campus": PI}
 const ROAD_LENGTH := {"airport": 34.0, "rail_depot": 58.0, "energy_complex": 50.0, "farm_campus": 46.0}
-const PAD_COLOR := {"airport": Color("a9b4a4"), "rail_depot": Color("a8a596"), "energy_complex": Color("a6b3a0"), "farm_campus": Color("b4bd84")}
+const PAD_COLOR := {"airport": Color("8e9a86"), "rail_depot": Color("958f7f"), "energy_complex": Color("8d9b84"), "farm_campus": Color("86a059")}
 
 var location_id: String = ""
 var size: Vector2 = Vector2(43.2, 43.2)
@@ -200,7 +200,9 @@ func plot_rect(index: int) -> Rect2:
 
 func build_base() -> void:
 	var pad_color: Color = PAD_COLOR.get(location_id, Color("a9b4a4"))
-	box(self, Vector3(0, 0.1, 0), Vector3(size.x + 3.0, 0.2, size.y + 3.0), Color("6e8a56"))
+	# Soft earth apron so the pad grows out of the same ground as the city.
+	box(self, Vector3(0, 0.04, 0), Vector3(size.x + 10.0, 0.08, size.y + 10.0), Color("6a8750"))
+	box(self, Vector3(0, 0.1, 0), Vector3(size.x + 3.0, 0.2, size.y + 3.0), Color("6f8a55"))
 	box(self, Vector3(0, 0.22, 0), Vector3(size.x, 0.12, size.y), pad_color)
 	# Low curb and a gate on the side that faces the city.
 	for x in [-1, 1]:

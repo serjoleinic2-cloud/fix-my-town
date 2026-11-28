@@ -72,6 +72,7 @@ var hud_collapsed: bool = false
 var region_overview_button: Button
 var region_overview_active: bool = false
 var region_selected_id: String = ""
+var regional_forest: Node3D
 var region_chip_row: GridContainer
 var region_overview_previous_size: float = 76.0
 var region_overview_previous_focus := Vector3.ZERO
@@ -1001,6 +1002,46 @@ func build_external_location_placeholders() -> void:
 		campus.finalize()
 		regional_campuses[location_id] = campus
 	refresh_regional_campuses()
+	rebuild_regional_forest()
+
+func forest_blocked(point: Vector2) -> bool:
+	for location_id: String in regional_campuses:
+		var campus: RegionalCampus = regional_campuses[location_id]
+		var local := campus.to_local(Vector3(point.x, 0, point.y))
+		var half: Vector2 = campus.size * 0.5
+		if absf(local.x) < half.x + 9.0 and absf(local.z) < half.y + 9.0:
+			return true
+		var road_length: float = RegionalCampus.ROAD_LENGTH.get(location_id, 40.0)
+		if absf(local.x) < 9.0 and local.z > 0.0 and local.z < half.y + road_length + 6.0:
+			return true
+		if location_id == "rail_depot" and local.x > RegionalCampus.LINE_FAR - 40.0 and local.x < RegionalCampus.LINE_PORTAL + 24.0 and local.z > -40.0 and local.z < 6.0:
+			return true
+	return false
+
+func rebuild_regional_forest() -> void:
+	if regional_campuses.is_empty() or world == null:
+		return
+	if regional_forest != null and is_instance_valid(regional_forest):
+		regional_forest.queue_free()
+	var points: Array = []
+	var tints := [Color("5f8240"), Color("6f9246"), Color("4c6e3f"), Color("7f9650")]
+	for row in range(-62, 84):
+		for col in range(-62, 84):
+			var centre: Vector3 = TerritoryGrid.ORIGIN + Vector3(col * TerritoryGrid.CELL_SIZE, 0, row * TerritoryGrid.CELL_SIZE)
+			if Vector2(centre.x, centre.z).length() > 330.0:
+				continue
+			if game.territory.in_bounds(col, row) and (game.territory.is_revealed(col, row) or game.territory.is_river_cell(col, row)):
+				continue
+			var seed_value := absi(row * 53 + col * 17 + row * col)
+			if seed_value % 10 == 9:
+				continue
+			var rng := RandomNumberGenerator.new()
+			rng.seed = seed_value
+			var pos := centre + Vector3(rng.randf_range(-1.6, 1.6), 0.05, rng.randf_range(-1.6, 1.6))
+			if forest_blocked(Vector2(pos.x, pos.z)):
+				continue
+			points.append({"pos": pos, "scale": rng.randf_range(0.7, 1.05), "tint": tints[seed_value % 4], "yaw": rng.randf() * TAU})
+	regional_forest = RegionalFog.build_forest(world, points)
 
 func refresh_regional_campuses() -> void:
 	for location_id: String in regional_campuses:
@@ -1592,6 +1633,7 @@ func redraw_territory() -> void:
 				Art.box(object, offset + Vector3(0, 0.14, 0), Vector3(TerritoryGrid.CELL_SIZE - 0.2, 0.12, TerritoryGrid.CELL_SIZE - 0.2), base_color)
 	Art.batch(tile_visuals)
 	update_fog_overlay()
+	rebuild_regional_forest()
 	_add_profile_service_refresh_stage("territory_visual_rebuild_ms", rebuild_started_usec)
 
 func junction_has_signal(topology: String) -> bool:

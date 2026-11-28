@@ -40,7 +40,7 @@ static func build(parent: Node3D, rects: Array) -> Node3D:
 	land_mesh.size = Vector3(2600, 0.6, 2600)
 	land.mesh = land_mesh
 	var land_material := StandardMaterial3D.new()
-	land_material.albedo_color = Color("5f8f45")
+	land_material.albedo_color = Color("607e4c")
 	land.material_override = land_material
 	land.name = "OpenLand"
 	land.position.y = -0.45
@@ -149,3 +149,68 @@ static func animate(root: Node3D, time: float) -> void:
 		var origin: Vector3 = quad.get_meta("drift_origin")
 		var phase: float = quad.get_meta("drift_phase")
 		quad.position = origin + Vector3(sin(time * 0.05 + phase) * 7.0, 0, cos(time * 0.04 + phase) * 5.0)
+
+
+# ------------------------------------------------------------ open forest
+# The wild land between the campuses is wooded like the city's own forest
+# cells, so the campuses read as clearings in one continuous forest.
+
+static func forest_mesh() -> ArrayMesh:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var trunk := Color("78634a")
+	var green := Color.WHITE
+	_prism(surface, 0.0, 1.5, 0.17, 0.14, 5, trunk)
+	_cone(surface, 1.0, 2.1, 1.15, 0.0, 6, green)
+	_cone(surface, 1.9, 2.0, 0.9, 0.0, 6, green.darkened(0.05))
+	_cone(surface, 2.7, 1.9, 0.65, 0.0, 6, green.darkened(0.1))
+	surface.generate_normals()
+	var mesh := surface.commit()
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.roughness = 1.0
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mesh.surface_set_material(0, material)
+	return mesh
+
+static func _cone(surface: SurfaceTool, y0: float, height: float, radius: float, top_radius: float, segments: int, color: Color) -> void:
+	for index in range(segments):
+		var a := TAU * float(index) / float(segments)
+		var b := TAU * float(index + 1) / float(segments)
+		var p := Vector3(cos(a) * radius, y0, sin(a) * radius)
+		var q := Vector3(cos(b) * radius, y0, sin(b) * radius)
+		var apex := Vector3(0, y0 + height, 0)
+		for vertex in [p, q, apex]:
+			surface.set_color(color)
+			surface.add_vertex(vertex)
+
+static func _prism(surface: SurfaceTool, y0: float, height: float, radius: float, top_radius: float, segments: int, color: Color) -> void:
+	for index in range(segments):
+		var a := TAU * float(index) / float(segments)
+		var b := TAU * float(index + 1) / float(segments)
+		var p0 := Vector3(cos(a) * radius, y0, sin(a) * radius)
+		var q0 := Vector3(cos(b) * radius, y0, sin(b) * radius)
+		var p1 := Vector3(cos(a) * top_radius, y0 + height, sin(a) * top_radius)
+		var q1 := Vector3(cos(b) * top_radius, y0 + height, sin(b) * top_radius)
+		for vertex in [p0, q0, p1, q0, q1, p1]:
+			surface.set_color(color)
+			surface.add_vertex(vertex)
+
+# points: Array of {"pos": Vector3, "scale": float, "tint": Color, "yaw": float}
+static func build_forest(parent: Node3D, points: Array) -> MultiMeshInstance3D:
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.use_colors = true
+	multi.mesh = forest_mesh()
+	multi.instance_count = points.size()
+	for index in range(points.size()):
+		var entry: Dictionary = points[index]
+		var basis := Basis(Vector3.UP, float(entry.yaw)).scaled(Vector3.ONE * float(entry.scale))
+		multi.set_instance_transform(index, Transform3D(basis, entry.pos))
+		multi.set_instance_color(index, entry.tint)
+	var instance := MultiMeshInstance3D.new()
+	instance.name = "RegionalForest"
+	instance.multimesh = multi
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(instance)
+	return instance

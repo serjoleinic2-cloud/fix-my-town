@@ -712,11 +712,11 @@ func airport_details() -> void:
 	var siren := glow(g, Vector3(-24, 5.7, -7), Vector3(1.0, 0.4, 0.4), Color("5aa9ff"), "night_lamps")
 	blink(siren, 2.0)
 	for x in [-26.0, -22.0]:
-		var fire_truck := vehicle(g, Color("d63a30"), 4.2, 1.7, 1.3)
+		var fire_truck := vehicle(g, Color("d63a30"), 3.7, 1.7, 1.3)
 		fire_truck.position = Vector3(x, 0, -2.6)
 		var lights := glow(fire_truck, Vector3(0, 2.0, 0.6), Vector3(1.0, 0.2, 0.3), Color("ff4a3f"))
 		blink(lights, 3.0, x)
-	var duty_truck := vehicle(g, Color("d63a30"), 4.2, 1.7, 1.3)
+	var duty_truck := vehicle(g, Color("d63a30"), 3.7, 1.7, 1.3)
 	shuttle(duty_truck, Vector3(-24, 0, -2.0), Vector3(-24, 0, 6.5), 3.0, 40.0, 12.0)
 	for n in range(3):
 		var tank := cyl(g, Vector3(23.0 + float(n % 2) * 3.0, 1.6, 17.5 + float(n / 2) * 3.0), 1.3, 2.8, Color("d9d9d3"), 1.0, 14)

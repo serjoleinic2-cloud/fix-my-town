@@ -528,6 +528,10 @@ func parked_service_vehicle(kind: String, slot: int = 0) -> void:
 		build_police_car_model(vehicle)
 		Art.batch(vehicle)
 		return
+	if kind == "ambulance":
+		build_ambulance_model(vehicle)
+		Art.batch(vehicle)
+		return
 	var body_color := Color("d64f3e") if kind == "fire_engine" else (Color("f4f0df") if kind in ["police_car", "ambulance"] else Color("e5a932"))
 	var ambulance := kind == "ambulance"
 	var body_size := Vector3(1.95, 1.1, 2.75) if ambulance else Vector3(1.85, 0.62, 2.6)
@@ -639,8 +643,14 @@ func service_station(wall: Color, accent: Color, sign_text: String) -> void:
 	for x in [-2.4, -0.9, 0.6]:
 		Art.box(self, Vector3(x, 1.6, 2.40), Vector3(0.72, 1.0, 0.08), Color("9bc7d0"))
 
+# Service vehicles share one size class with civilian cars (1.4 x 2.5), the
+# delivery van (1.65 x 2.6) and the bus (1.7 x 4.6): the models below were drawn
+# larger, so each is scaled to its class. Keep in sync with
+# TrafficSystem.SERVICE_VEHICLE_SIZES.
+const SERVICE_MODEL_SCALE := {"fire_engine": 0.88, "police_car": 0.86, "ambulance": 0.85}
+
 func build_fire_engine_model(parent: Node3D) -> void:
-	# Matches TrafficSystem.SERVICE_VEHICLE_SIZES.fire_engine (2.2 x 4.2).
+	parent.scale = Vector3.ONE * SERVICE_MODEL_SCALE.fire_engine
 	Art.box(parent, Vector3(0, 0.72, -0.45), Vector3(2.2, 1.15, 4.2), Color("d64f3e"))
 	Art.box(parent, Vector3(0, 1.32, 1.08), Vector3(2.12, 1.15, 1.15), Color("c94334"))
 	Art.box(parent, Vector3(0, 1.38, 1.68), Vector3(1.72, 0.62, 0.06), Color("9bc7d0"))
@@ -678,7 +688,7 @@ func build_fire_engine_model(parent: Node3D) -> void:
 			wheel.rotation.z = PI / 2
 
 func build_police_car_model(parent: Node3D) -> void:
-	# Matches TrafficSystem.SERVICE_VEHICLE_SIZES.police_car (1.8 x 3.0).
+	parent.scale = Vector3.ONE * SERVICE_MODEL_SCALE.police_car
 	var white := Color("f4f3ed")
 	var police_blue := Color("285d91")
 	Art.box(parent, Vector3(0, 0.58, 0), Vector3(1.8, 0.62, 3.0), white)
@@ -708,7 +718,7 @@ func build_police_car_model(parent: Node3D) -> void:
 	beacon_blue.set_meta("dynamic", true)
 
 func build_ambulance_model(parent: Node3D) -> void:
-	# Matches TrafficSystem.SERVICE_VEHICLE_SIZES.ambulance (2.0 x 3.0).
+	parent.scale = Vector3.ONE * SERVICE_MODEL_SCALE.ambulance
 	var white := Color("f6f5f0")
 	var red := Color("d8443c")
 	Art.box(parent, Vector3(0, 0.62, -0.1), Vector3(2.0, 0.78, 3.0), white)

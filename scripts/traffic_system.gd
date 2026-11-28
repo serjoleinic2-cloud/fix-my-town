@@ -12,10 +12,10 @@ const SERVICE_STOP_DISTANCE = 5.5
 const FOLLOW_DISTANCE = 3.6
 const EXTERNAL_QUEUE_GAP = 0.55
 const SERVICE_VEHICLE_SIZES = {
-	"repair_van": Vector2(1.8, 3.0),
-	"fire_engine": Vector2(2.2, 4.2),
-	"police_car": Vector2(1.8, 3.0),
-	"ambulance": Vector2(2.0, 3.0)
+	"repair_van": Vector2(1.7, 2.7),
+	"fire_engine": Vector2(1.94, 3.7),
+	"police_car": Vector2(1.55, 2.6),
+	"ambulance": Vector2(1.7, 2.55)
 }
 const SPEED = 5.2
 const CYCLE = 19.0

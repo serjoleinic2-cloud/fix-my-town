@@ -28,7 +28,7 @@ func run() -> void:
 
 	check(Traffic.service_vehicle_size("fire_engine").is_equal_approx(Catalog.TYPES.fire_engine.footprint), "Fire engine collision dimensions agree with the model footprint")
 	check(Traffic.service_vehicle_size("police_car").is_equal_approx(Catalog.TYPES.police_car.footprint), "Police car collision dimensions agree with the model footprint")
-	check(Traffic.service_vehicle_size("ambulance") == Vector2(2.0, 3.0), "Ambulance uses a conservative footprint matching its visible body")
+	check(Traffic.service_vehicle_size("ambulance") == Vector2(1.7, 2.55), "Ambulance uses a conservative footprint matching its visible body")
 	for vehicle_type: String in vehicle_types:
 		traffic.reservations.clear()
 		traffic.wait_times.clear()

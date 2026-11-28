@@ -298,20 +298,14 @@ func build_airport() -> void:
 	for z in [-1.6, -0.5, 0.5, 1.6]:
 		box(g, Vector3(-25.2, 0.38, -14 + z), Vector3(2.2, 0.04, 0.35), Color("efefe4"))
 		box(g, Vector3(25.2, 0.38, -14 + z), Vector3(2.2, 0.04, 0.35), Color("efefe4"))
-	box(g, Vector3(-12, 0.3, -5.5), Vector3(4.0, 0.1, 10.5), Color("4a5358"))
-	for n in range(14):
-		var lamp_x := -26.0 + float(n) * 4.0
-		var light := glow(g, Vector3(lamp_x, 0.55, -17.4), Vector3(0.35, 0.35, 0.35), Color("ffd95a"))
-		blink(light, 3.0, float(n) * 0.5)
-		glow(g, Vector3(lamp_x, 0.55, -10.6), Vector3(0.35, 0.35, 0.35), Color("7dd3ff"))
 	var jet := airplane(g, Color("f2f2ee"), Color("2f6ea8"), 1.0)
 	dynamic(jet)
 	jet.position = Vector3(-26, 1.0, -14)
-	anims.append({"k": "flight", "n": jet, "z": -14.0, "p": 0.0})
+	anims.append({"k": "flight", "n": jet, "p": 0.0})
 	var second := airplane(g, Color("eef0ea"), Color("c94a3d"), 0.85)
 	dynamic(second)
 	second.position = Vector3(-26, 1.0, -14)
-	anims.append({"k": "flight", "n": second, "z": -14.0, "p": 31.0})
+	anims.append({"k": "flight", "n": second, "p": 120.0})
 
 	# Module 2: cargo terminal with containers, a freight plane and a loader.
 	g = module_groups[2]
@@ -353,6 +347,7 @@ func build_airport() -> void:
 	shuttle(tug, Vector3(-10, 0, 1.5), Vector3(-24, 0, 1.5), 2.8, 3.5)
 	var fuel := vehicle(g, Color("d9d9d3"), 4.0, 1.5, 1.4)
 	shuttle(fuel, Vector3(-4, 0, 3.0), Vector3(-26, 0, 3.0), 2.2, 6.0, 4.0)
+	airport_details()
 
 # ----------------------------------------------------------- rail depot
 # Local layout: tracks run along x. Station in front, yard at the back.
@@ -493,7 +488,332 @@ func build_depot() -> void:
 		blink(spark, 9.0, float(n) * 1.9)
 	cyl(g, Vector3(-18, 2.0, -6), 1.8, 4.0, Color("b9b5a6"), 1.0, 12)
 	cyl(g, Vector3(-18, 4.1, -6), 1.8, 0.3, Color("6f7a80"), 1.0, 12)
-	smoke(g, Vector3(18, 9.6, -16), 4, 6.0, Color("c8cdd0"))
+	depot_details()
+
+# ------------------------------------------------- 2D sprites and details
+
+func tex_from(rows: Array, palette: Dictionary) -> ImageTexture:
+	var h := rows.size()
+	var w := (rows[0] as String).length()
+	var image := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	image.fill(Color(0, 0, 0, 0))
+	for y in range(h):
+		var row: String = rows[y]
+		for x in range(mini(w, row.length())):
+			var key := row.substr(x, 1)
+			if palette.has(key):
+				image.set_pixel(x, y, palette[key])
+	return ImageTexture.create_from_image(image)
+
+func person_frames(shirt: Color, trousers := Color("2f3a4a")) -> Array:
+	var palette := {"h": Color("f0cfae"), "s": shirt, "l": trousers, "d": Color("3a2e28")}
+	var a := [".ddd.", ".hhh.", ".sss.", "sssss", ".sss.", ".sss.", ".l.l.", ".l.l.", ".l.l."]
+	var b := [".ddd.", ".hhh.", ".sss.", "sssss", ".sss.", ".sss.", ".lll.", "..l..", "..l.."]
+	return [tex_from(a, palette), tex_from(b, palette)]
+
+func windsock_frames() -> Array:
+	var frames: Array = []
+	for f in range(3):
+		var image := Image.create(14, 14, false, Image.FORMAT_RGBA8)
+		image.fill(Color(0, 0, 0, 0))
+		for y in range(14):
+			image.set_pixel(1, y, Color("7c858a"))
+		for col in range(2, 12):
+			var droop := int(float(col - 2) * (0.15 + 0.12 * float(f)))
+			var height := maxi(2, 5 - int(float(col - 2) / 3.0))
+			for row in range(height):
+				var color := Color("f0803a") if (col / 2) % 2 == 0 else Color("f6f6ee")
+				image.set_pixel(col, mini(13, row + 1 + droop), color)
+		frames.append(ImageTexture.create_from_image(image))
+	return frames
+
+func flag_frames(color: Color) -> Array:
+	var frames: Array = []
+	for f in range(4):
+		var image := Image.create(14, 10, false, Image.FORMAT_RGBA8)
+		image.fill(Color(0, 0, 0, 0))
+		for y in range(10):
+			image.set_pixel(0, y, Color("8a949a"))
+		for col in range(1, 13):
+			var wave := int(round(sin(float(col) * 0.7 + float(f) * 1.6) * 1.2))
+			for row in range(5):
+				var yy := clampi(row + 1 + wave, 0, 9)
+				image.set_pixel(col, yy, color if row != 2 else color.lightened(0.5))
+		frames.append(ImageTexture.create_from_image(image))
+	return frames
+
+func board_frames() -> Array:
+	var frames: Array = []
+	var generator := RandomNumberGenerator.new()
+	generator.seed = 77
+	for f in range(4):
+		var image := Image.create(18, 8, false, Image.FORMAT_RGBA8)
+		image.fill(Color("1b232a"))
+		for row in range(1, 8, 2):
+			var length := generator.randi_range(6, 15)
+			for col in range(1, 1 + length):
+				image.set_pixel(col, row, Color("ffb938") if col > 8 or row % 4 == 1 else Color("9fe3a0"))
+		frames.append(ImageTexture.create_from_image(image))
+	return frames
+
+func make_sprite(parent: Node3D, frames: Array, pos: Vector3, pixel := 0.16, fps := 0.0) -> Sprite3D:
+	var sprite := Sprite3D.new()
+	sprite.texture = frames[0]
+	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	sprite.pixel_size = pixel
+	sprite.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	sprite.position = pos
+	parent.add_child(sprite)
+	if fps > 0.0 and frames.size() > 1:
+		anims.append({"k": "frames", "n": sprite, "f": frames, "fps": fps, "p": randf() * 3.0})
+	return sprite
+
+func walker(parent: Node3D, a: Vector3, b: Vector3, shirt: Color, speed := 0.8, dwell := 3.0, phase := 0.0) -> void:
+	var sprite := make_sprite(parent, person_frames(shirt), a + Vector3(0, 0.75, 0), 0.16)
+	anims.append({"k": "swalk", "n": sprite, "a": a + Vector3(0, 0.75, 0), "b": b + Vector3(0, 0.75, 0), "f": person_frames(shirt), "s": speed, "d": dwell, "p": phase})
+
+func night_blink(node: Node3D, speed: float, phase := 0.0) -> void:
+	dynamic(node)
+	anims.append({"k": "blink", "n": node, "s": speed, "p": phase, "night": true})
+
+func label3d(parent: Node3D, text_value: String, pos: Vector3, scale_value := 0.02) -> Label3D:
+	var item := Label3D.new()
+	item.text = text_value
+	item.font_size = 64
+	item.pixel_size = scale_value
+	item.modulate = Color("f6f0dc")
+	item.outline_size = 8
+	item.outline_modulate = Color("2d3a33")
+	item.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	item.position = pos
+	parent.add_child(item)
+	return item
+
+func tree(parent: Node3D, pos: Vector3, tall := 3.0) -> void:
+	cyl(parent, pos + Vector3(0, tall * 0.25, 0), 0.22, tall * 0.5, Color("6b4a2b"), 1.0, 6)
+	var crown := Art.sphere(parent, pos + Vector3(0, tall * 0.7, 0), tall * 0.38, Color("4f8f3f"))
+	crown.scale = Vector3(1.0, 1.15, 1.0)
+
+func small_building(parent: Node3D, cx: float, cz: float, w: float, d: float, h: float, wall: Color, roof: Color, seed_value := 5, door_front := true) -> void:
+	box(parent, Vector3(cx, h * 0.5 + 0.3, cz), Vector3(w, h, d), wall)
+	gable_roof(parent, cx, cz, w, d, h + 0.3, minf(w, d) * 0.28, roof)
+	Art.night_windows(parent, [{"center": Vector3(cx, h * 0.5 + 0.3, cz), "size": Vector3(w, h, d), "floors": 1}], maxi(2, int(w / 2.4)), seed_value, 0.8)
+	if door_front:
+		box(parent, Vector3(cx, 1.0, cz + d * 0.5 + 0.04), Vector3(1.1, 1.8, 0.1), Color("5b4633"))
+
+func fence_line(parent: Node3D, a: Vector3, b: Vector3, color := Color("8a949a")) -> void:
+	var length := a.distance_to(b)
+	var count := int(length / 2.0)
+	var middle := (a + b) * 0.5
+	var along := (b - a)
+	var vertical := Vector3(0, 0.0, 0)
+	var rail := box(parent, middle + Vector3(0, 0.9, 0), Vector3(maxf(absf(along.x), 0.08), 0.08, maxf(absf(along.z), 0.08)), color)
+	for n in range(count + 1):
+		var point := a.lerp(b, float(n) / float(maxi(count, 1)))
+		box(parent, point + Vector3(0, 0.6, 0) + vertical, Vector3(0.12, 1.2, 0.12), color.darkened(0.15))
+
+func towed_vehicle(parent: Node3D, body: Color, carts: int, cart_color: Color) -> Node3D:
+	var tractor := vehicle(parent, body, 2.0, 1.0, 0.8)
+	for n in range(carts):
+		box(tractor, Vector3(0, 0.55, -2.0 - float(n) * 1.7), Vector3(1.1, 0.5, 1.4), cart_color)
+		box(tractor, Vector3(0, 0.95, -2.0 - float(n) * 1.7), Vector3(0.9, 0.5, 1.1), Color("8a6f4a"))
+	return tractor
+
+func airport_details() -> void:
+	# Terminal: sign, rooftop plant, flag, trees, taxis, passengers, board.
+	var g := module_groups[0]
+	label3d(g, "АЭРОПОРТ", Vector3(-12, 8.2, 10.5), 0.026)
+	for x in [-19.0, -13.0, -7.0]:
+		box(g, Vector3(x, 6.1, 10.5), Vector3(2.4, 0.9, 1.8), Color("9aa3a8"))
+		var fan := box(g, Vector3(x, 6.6, 10.5), Vector3(2.0, 0.08, 0.3), Color("3f484d"))
+		spin(fan, Vector3(0, 1, 0), 6.0)
+	box(g, Vector3(-2.2, 4.0, 16.2), Vector3(0.18, 8.0, 0.18), Color("c9ccd0"))
+	make_sprite(g, flag_frames(Color("d9534f")), Vector3(-1.2, 7.6, 16.2), 0.18, 4.0)
+	make_sprite(g, board_frames(), Vector3(-12, 3.2, 16.6), 0.22, 1.2)
+	for p in [Vector3(-29, 0.3, 8), Vector3(-29, 0.3, 3), Vector3(-1.5, 0.3, 19), Vector3(-30, 0.3, 12.5)]:
+		tree(g, p, 3.2)
+	var taxi := vehicle(g, Color("f2c53a"), 2.6, 1.2, 0.85)
+	shuttle(taxi, Vector3(-3, 0, 19.8), Vector3(-17, 0, 19.8), 3.5, 5.0, 1.0)
+	var taxi_two := vehicle(g, Color("f2c53a"), 2.6, 1.2, 0.85)
+	shuttle(taxi_two, Vector3(-17, 0, 20.4), Vector3(-3, 0, 20.4), 3.0, 7.0, 6.0)
+	walker(g, Vector3(-22, 0.3, 16.8), Vector3(-14, 0.3, 16.2), Color("d8604a"), 0.9, 2.0, 0.0)
+	walker(g, Vector3(-20, 0.3, 17.4), Vector3(-10, 0.3, 16.0), Color("3f6fa8"), 0.8, 3.0, 4.0)
+	walker(g, Vector3(-9, 0.3, 16.4), Vector3(-19, 0.3, 17.4), Color("e0b23a"), 0.85, 2.5, 8.0)
+	walker(g, Vector3(-6, 0.3, 16.0), Vector3(-6, 0.3, 19.0), Color("8e5ac9"), 0.7, 4.0, 2.0)
+	for n in range(3):
+		box(g, Vector3(-14.0 + float(n) * 1.4, 0.8, 17.9), Vector3(1.0, 0.7, 0.6), Color("56646a"))
+
+	# Runway: new taxiway to a stand, windsock, ILS, patrol car, night lights.
+	g = module_groups[1]
+	box(g, Vector3(5, 0.3, -6.5), Vector3(4.0, 0.1, 15.0), Color("4a5358"))
+	box(g, Vector3(5, 0.3, 2.0), Vector3(13.0, 0.1, 8.0), Color("565f64"))
+	for n in range(7):
+		box(g, Vector3(5, 0.38, -12.0 + float(n) * 2.2), Vector3(0.18, 0.04, 1.2), Color("e6c94a"))
+	box(g, Vector3(5, 0.38, -10.4), Vector3(4.0, 0.04, 0.2), Color("e6c94a"))
+	box(g, Vector3(5, 0.38, -10.0), Vector3(4.0, 0.04, 0.2), Color("e6c94a"))
+	box(g, Vector3(-3.4, 0.38, 2.0), Vector3(0.14, 0.04, 6.0), Color("efefe4"))
+	box(g, Vector3(13.4, 0.38, 2.0), Vector3(0.14, 0.04, 6.0), Color("efefe4"))
+	box(g, Vector3(3.0, 0.3, -9.2), Vector3(46, 0.08, 1.4), Color("5a6468"))
+	make_sprite(g, windsock_frames(), Vector3(-26.5, 2.0, -9.2), 0.22, 3.0)
+	for n in range(5):
+		box(g, Vector3(25.0 + float(n % 2) * 1.2, 1.2 + float(n) * 0.5, -19.5 + float(n) * 0.5), Vector3(0.1, 0.6, 1.8 - float(n) * 0.2), Color("b9c0c4"))
+	box(g, Vector3(26.0, 1.2, -19.5), Vector3(0.2, 2.4, 0.2), Color("8a949a"))
+	var patrol := vehicle(g, Color("f2c53a"), 2.6, 1.2, 0.85)
+	var bar := glow(patrol, Vector3(0, 1.75, 0), Vector3(0.9, 0.18, 0.3), Color("ff9a3a"))
+	blink(bar, 4.0)
+	shuttle(patrol, Vector3(-26, 0, -9.2), Vector3(26, 0, -9.2), 5.5, 9.0, 3.0)
+	for n in range(27):
+		var lamp_x := -26.0 + float(n) * 2.0
+		glow(g, Vector3(lamp_x, 0.55, -17.4), Vector3(0.3, 0.3, 0.3), Color("fff2c0"))
+		glow(g, Vector3(lamp_x, 0.55, -10.6), Vector3(0.3, 0.3, 0.3), Color("fff2c0"))
+	for z in [-16.4, -15.2, -14.0, -12.8, -11.6]:
+		glow(g, Vector3(-27.4, 0.5, z), Vector3(0.4, 0.3, 0.4), Color("49e46b"))
+		glow(g, Vector3(27.4, 0.5, z), Vector3(0.4, 0.3, 0.4), Color("ff4a3f"))
+	for n in range(8):
+		glow(g, Vector3(2.8, 0.5, -11.0 + float(n) * 1.9), Vector3(0.25, 0.25, 0.25), Color("7dd3ff"))
+		glow(g, Vector3(7.2, 0.5, -11.0 + float(n) * 1.9), Vector3(0.25, 0.25, 0.25), Color("7dd3ff"))
+	for n in range(10):
+		var approach := glow(g, Vector3(-31.0 - float(n) * 5.0, 0.7, -14.0), Vector3(0.5, 0.5, 2.4 if n % 3 == 0 else 0.9), Color("fffbe0"))
+		night_blink(approach, 2.0, -float(n) * 0.6)
+	for n in range(4):
+		glow(g, Vector3(-20.0 + float(n) * 1.0, 0.6, -19.0), Vector3(0.5, 0.4, 0.5), Color("ff4a3f") if n < 2 else Color("fffbe0"))
+	# Ground crew at the stand and service vehicles.
+	walker(g, Vector3(1.5, 0.3, -2.0), Vector3(9.0, 0.3, 4.6), Color("f08a2a"), 0.8, 4.0, 0.0)
+	walker(g, Vector3(9.5, 0.3, 0.0), Vector3(1.0, 0.3, 5.0), Color("f2d23a"), 0.7, 5.0, 6.0)
+	var baggage := towed_vehicle(g, Color("d9534f"), 3, Color("5d6469"))
+	loop(baggage, [Vector3(-1, 0, 7.2), Vector3(12.2, 0, 7.2), Vector3(12.2, 0, -4.0), Vector3(12.2, 0, 7.2)], 2.6, 0.0)
+	var catering := vehicle(g, Color("f2f2ee"), 3.6, 1.5, 1.2)
+	box(catering, Vector3(0, 2.2, -0.2), Vector3(1.4, 1.6, 2.4), Color("e0e4e6"))
+	shuttle(catering, Vector3(11.5, 0, 6.0), Vector3(11.5, 0, -2.0), 2.0, 12.0, 3.0)
+	var follow_me := vehicle(g, Color("f2c53a"), 2.4, 1.1, 0.8)
+	shuttle(follow_me, Vector3(2.8, 0, -9.6), Vector3(2.8, 0, 0.0), 2.4, 40.0, 20.0)
+
+	# Cargo: office cabin, pallets, trucks, dock lights.
+	g = module_groups[2]
+	small_building(g, 4.5, 19.0, 5.0, 3.4, 2.4, Color("d9d4c3"), Color("7a5f3a"), 14)
+	for n in range(6):
+		box(g, Vector3(3.0 + float(n % 3) * 1.5, 0.5, 14.0 + float(n / 3) * 1.4), Vector3(1.2, 0.5, 1.0), Color("a9824a"))
+		box(g, Vector3(3.0 + float(n % 3) * 1.5, 1.0, 14.0 + float(n / 3) * 1.4), Vector3(1.0, 0.6, 0.8), palette_color(n))
+	var trailer := vehicle(g, Color("3d78c9"), 5.6, 1.7, 1.5)
+	box(trailer, Vector3(0, 1.4, -2.0), Vector3(1.6, 1.7, 3.2), Color("e9e9e4"))
+	shuttle(trailer, Vector3(8.5, 0, 21.0), Vector3(8.5, 0, 14.5), 2.2, 8.0, 5.0)
+	walker(g, Vector3(18, 0.3, 14.5), Vector3(25, 0.3, 14.8), Color("f08a2a"), 0.7, 3.0, 1.0)
+	for x in [15.0, 20.0, 25.0]:
+		glow(g, Vector3(x, 4.6, 13.2), Vector3(0.8, 0.2, 0.2), Color("fff2bd"))
+
+	# Services: fire station, fuel depot, crew and parked equipment.
+	g = module_groups[3]
+	small_building(g, -24.0, -7.0, 7.4, 4.6, 3.8, Color("d9574a"), Color("5a4a44"), 21, false)
+	for x in [-26.0, -22.0]:
+		box(g, Vector3(x, 1.8, -4.65), Vector3(2.6, 3.2, 0.12), Color("e6e2d4"))
+	var siren := glow(g, Vector3(-24, 5.7, -7), Vector3(1.0, 0.4, 0.4), Color("5aa9ff"), "night_lamps")
+	blink(siren, 2.0)
+	for x in [-26.0, -22.0]:
+		var fire_truck := vehicle(g, Color("d63a30"), 4.2, 1.7, 1.3)
+		fire_truck.position = Vector3(x, 0, -2.6)
+		var lights := glow(fire_truck, Vector3(0, 2.0, 0.6), Vector3(1.0, 0.2, 0.3), Color("ff4a3f"))
+		blink(lights, 3.0, x)
+	var duty_truck := vehicle(g, Color("d63a30"), 4.2, 1.7, 1.3)
+	shuttle(duty_truck, Vector3(-24, 0, -2.0), Vector3(-24, 0, 6.5), 3.0, 40.0, 12.0)
+	for n in range(3):
+		var tank := cyl(g, Vector3(23.0 + float(n % 2) * 3.0, 1.6, 17.5 + float(n / 2) * 3.0), 1.3, 2.8, Color("d9d9d3"), 1.0, 14)
+		cyl(g, Vector3(23.0 + float(n % 2) * 3.0, 3.1, 17.5 + float(n / 2) * 3.0), 1.3, 0.3, Color("c9503f"), 1.0, 14)
+	box(g, Vector3(22, 0.6, 15.4), Vector3(6, 0.5, 0.2), Color("e0a93a"))
+	var tanker := vehicle(g, Color("e0a93a"), 4.6, 1.6, 1.3)
+	shuttle(tanker, Vector3(20.5, 0, 20.6), Vector3(10, 0, 20.6), 2.4, 14.0, 8.0)
+	small_building(g, -6.0, -3.0, 4.0, 3.0, 2.2, Color("c8c3b3"), Color("6a5b4e"), 31, false)
+	walker(g, Vector3(-12, 0.3, 4.5), Vector3(-3, 0.3, 4.5), Color("f08a2a"), 0.7, 3.0, 2.0)
+	for n in range(4):
+		box(g, Vector3(-9.0 + float(n) * 1.3, 0.6, -2.0), Vector3(1.0, 0.6, 0.8), Color("5d6469"))
+
+func palette_color(n: int) -> Color:
+	return [Color("c9503f"), Color("3d78c9"), Color("e0a93a"), Color("4a9a68"), Color("8e5a3c"), Color("d9d9d3")][n % 6]
+
+func depot_details() -> void:
+	# Station forecourt and waiting passengers.
+	var g := module_groups[0]
+	label3d(g, "ВОКЗАЛ", Vector3(-10, 8.6, 11), 0.026)
+	make_sprite(g, board_frames(), Vector3(-4.0, 3.2, 3.6), 0.2, 1.0)
+	box(g, Vector3(-17.5, 4.0, 3.5), Vector3(0.18, 7.0, 0.18), Color("c9ccd0"))
+	make_sprite(g, flag_frames(Color("3f6ea8")), Vector3(-16.5, 7.0, 3.5), 0.18, 4.0)
+	for p in [Vector3(-19, 0.3, 17), Vector3(-1, 0.3, 17), Vector3(-19, 0.3, 11), Vector3(-1.5, 0.3, 20)]:
+		tree(g, p, 3.0)
+	for x in [-14.0, -6.0]:
+		box(g, Vector3(x, 0.6, 16.0), Vector3(2.4, 0.2, 0.7), Color("8b6842"))
+		box(g, Vector3(x, 0.9, 16.4), Vector3(2.4, 0.5, 0.15), Color("8b6842"))
+	box(g, Vector3(-10, 0.4, 18.5), Vector3(14, 0.2, 1.6), Color("6aa84f"))
+	for x in [-16.0, -4.0]:
+		Art.lamp(g, Vector3(x, 0.3, 15.5), 4.6, 0.0, "night_glow")
+	small_building(g, 0.0, 16.5, 5.0, 3.6, 2.6, Color("e0c28a"), Color("8a4a3a"), 41)
+	var kiosk_sign := box(g, Vector3(0, 2.7, 18.4), Vector3(3.0, 0.5, 0.1), Color("d9534f"))
+	var bus := vehicle(g, Color("3f8a5f"), 5.2, 1.8, 1.6)
+	shuttle(bus, Vector3(-24, 0, 19.5), Vector3(-6, 0, 19.5), 3.0, 10.0, 2.0)
+	var taxi := vehicle(g, Color("f2c53a"), 2.6, 1.2, 0.85)
+	shuttle(taxi, Vector3(-3, 0, 21.0), Vector3(-17, 0, 21.0), 3.4, 9.0, 7.0)
+	walker(g, Vector3(-16, 0.9, 3.4), Vector3(-6, 0.9, 3.0), Color("d8604a"), 0.5, 4.0, 0.0)
+	walker(g, Vector3(2, 0.9, 3.0), Vector3(-12, 0.9, 3.8), Color("3f6fa8"), 0.45, 5.0, 3.0)
+	walker(g, Vector3(-8, 0.3, 15.4), Vector3(-8, 0.9, 6.0), Color("e0b23a"), 0.8, 6.0, 1.0)
+	walker(g, Vector3(-12, 0.3, 17.5), Vector3(-5, 0.3, 17.5), Color("8e5ac9"), 0.7, 3.0, 5.0)
+	# Right of the station: cafe, car park, water tower.
+	small_building(g, 15.0, 16.0, 6.0, 4.0, 2.8, Color("e9d6b0"), Color("a9523a"), 45)
+	label3d(g, "КАФЕ", Vector3(15, 5.2, 18.4), 0.02)
+	for n in range(6):
+		var car := vehicle(g, palette_color(n + 2), 2.4, 1.1, 0.8)
+		car.position = Vector3(5.0 + float(n % 3) * 3.0, 0, 10.5 + float(n / 3) * 3.4)
+		car.rotation.y = PI * 0.5
+	box(g, Vector3(7, 0.28, 11.8), Vector3(10.0, 0.06, 7.6), Color("5a6468"))
+	for x in [22.5, 25.5]:
+		box(g, Vector3(x, 4.0, 12), Vector3(0.3, 8.0, 0.3), Color("6b7378"))
+	cyl(g, Vector3(24.0, 9.0, 12), 2.2, 3.0, Color("b9bfc2"), 1.0, 14)
+	cyl(g, Vector3(24.0, 11.0, 12), 2.3, 0.8, Color("8a949a"), 0.3, 14)
+	# Staff cottage with garden.
+	small_building(g, -24.0, 12.0, 5.0, 4.2, 2.6, Color("e8dcc0"), Color("8a4a3a"), 47)
+	tree(g, Vector3(-27.5, 0.3, 16.0), 3.0)
+	walker(g, Vector3(-24, 0.3, 16.2), Vector3(-21, 0.3, 18.0), Color("5aa97a"), 0.5, 5.0, 2.0)
+
+	# Freight: warehouse, pallets, trucks, workers.
+	g = module_groups[1]
+	small_building(g, 22.5, -15.0, 8.0, 9.0, 4.4, Color("b9b9ac"), Color("55636b"), 51, false)
+	for z in [-18.0, -15.0, -12.0]:
+		box(g, Vector3(18.4, 1.6, z), Vector3(0.12, 2.6, 2.2), Color("4a4f52"))
+	for n in range(8):
+		box(g, Vector3(14.0 + float(n % 4) * 1.5, 0.6, -10.0 - float(n / 4) * 1.3), Vector3(1.2, 0.6, 1.0), Color("a9824a"))
+	var yard_truck := vehicle(g, Color("e0a93a"), 4.6, 1.7, 1.4)
+	box(yard_truck, Vector3(0, 1.5, -1.6), Vector3(1.6, 1.3, 2.6), Color("c9503f"))
+	shuttle(yard_truck, Vector3(-26, 0, -10.3), Vector3(-3, 0, -10.3), 3.0, 6.0, 0.0)
+	var stacker := vehicle(g, Color("d9a43a"), 3.4, 1.8, 1.8)
+	shuttle(stacker, Vector3(2.0, 0, -9.8), Vector3(14.0, 0, -9.8), 2.0, 5.0, 4.0)
+	walker(g, Vector3(-16, 0.3, -12.2), Vector3(-6, 0.3, -12.2), Color("f2d23a"), 0.6, 3.0, 0.0)
+	walker(g, Vector3(-4, 0.3, -11.6), Vector3(-19, 0.3, -11.6), Color("f08a2a"), 0.55, 4.0, 6.0)
+	fence_line(g, Vector3(-26, 0, -21), Vector3(26, 0, -21), Color("7c858a"))
+
+	# Signals: relay cabinets, gantry, track workers.
+	g = module_groups[2]
+	for x in [-14.0, 0.0, 14.0]:
+		box(g, Vector3(x, 1.0, -11.0), Vector3(1.4, 1.4, 0.9), Color("a9a493"))
+		glow(g, Vector3(x, 1.2, -10.5), Vector3(0.25, 0.25, 0.1), Color("49e46b"))
+	box(g, Vector3(-1, 7.4, -2.0), Vector3(0.4, 7.4, 0.4), Color("6b7378"))
+	box(g, Vector3(-1, 7.4, -7.5), Vector3(0.4, 7.4, 0.4), Color("6b7378"))
+	box(g, Vector3(-1, 11.2, -4.75), Vector3(0.5, 0.5, 6.2), Color("6b7378"))
+	for z in [-2.0, -7.5]:
+		var red := glow(g, Vector3(-1, 10.4, z), Vector3(0.45, 0.45, 0.14), Color("ff4a3f"))
+		blink(red, 0.6, z)
+		glow(g, Vector3(-1, 9.8, z), Vector3(0.45, 0.45, 0.14), Color("49e46b"))
+	walker(g, Vector3(-26, 0.3, -4.75), Vector3(-10, 0.3, -4.75), Color("f2d23a"), 0.5, 6.0, 0.0)
+	var service_car := vehicle(g, Color("f2c53a"), 2.6, 1.2, 0.85)
+	shuttle(service_car, Vector3(-26, 0, -10.3), Vector3(-3, 0, -10.3), 3.5, 12.0, 14.0)
+
+	# Repair depot: workshop, fuel tanks, parked locomotive, workers.
+	g = module_groups[3]
+	small_building(g, -25.5, -16.0, 4.6, 6.0, 3.2, Color("b9b2a0"), Color("6f5b4a"), 55, false)
+	for n in range(2):
+		cyl(g, Vector3(-6.0 + float(n) * 3.2, 1.7, -19.0), 1.4, 3.0, Color("d9d9d3"), 1.0, 14)
+		cyl(g, Vector3(-6.0 + float(n) * 3.2, 3.3, -19.0), 1.4, 0.3, Color("c9503f"), 1.0, 14)
+	walker(g, Vector3(6, 0.3, -6.0), Vector3(18, 0.3, -6.2), Color("f08a2a"), 0.6, 3.0, 2.0)
+	walker(g, Vector3(10, 0.3, -6.4), Vector3(4, 0.3, -6.4), Color("f2d23a"), 0.5, 5.0, 5.0)
+	var forklift := vehicle(g, Color("d9d34a"), 2.0, 1.0, 0.8)
+	shuttle(forklift, Vector3(3.0, 0, -6.0), Vector3(20.0, 0, -6.0), 1.8, 4.0, 1.0)
 
 # -------------------------------------------------------- energy complex
 
@@ -650,7 +970,6 @@ func build_farm() -> void:
 	box(g, Vector3(18, 2.4, 12), Vector3(9, 4.4, 7), Color("d9a867"))
 	box(g, Vector3(18, 4.9, 12), Vector3(10, 0.6, 8), Color("b0533a"))
 	box(g, Vector3(14.5, 6.6, 10), Vector3(1.4, 3.4, 1.4), Color("7a4a3a"))
-	smoke(g, Vector3(14.5, 8.4, 10), 5, 5.0, Color("e9e9e4"))
 	box(g, Vector3(18, 1.9, 15.55), Vector3(2.6, 2.4, 0.12), Color("5b4633"))
 	var awning := box(g, Vector3(18, 3.3, 16.2), Vector3(7.0, 0.14, 1.6), Color("d9534f"))
 	awning.rotation.x = 0.3
@@ -688,7 +1007,6 @@ func build_farm() -> void:
 	shuttle(truck, Vector3(20, 0, 2), Vector3(20, 0, -6), 2.4, 4.0)
 	var truck_two := vehicle(g, Color("c9503f"), 5.0, 1.8, 1.5)
 	shuttle(truck_two, Vector3(24, 0, -6), Vector3(24, 0, 6), 2.0, 5.0, 5.0)
-	smoke(g, Vector3(6, 11.6, -12), 3, 3.0, Color("e9e4d8"))
 
 # ---------------------------------------------------------------- state
 
@@ -733,7 +1051,10 @@ func animate(delta: float) -> void:
 			"spin":
 				node.rotation += a.axis * a.s * delta
 			"blink":
-				node.visible = sin(clock * a.s * TAU * 0.5 + a.p) > 0.0
+				var lit := sin(clock * a.s * TAU * 0.5 + a.p) > 0.0
+				if a.get("night", false):
+					lit = lit and Art.night_on
+				node.visible = lit
 			"pulse":
 				var pulse := 1.0 + sin(clock * 3.0 + a.p) * 0.05
 				node.scale = Vector3(pulse, 1.0 + sin(clock * 3.0 + a.p) * 0.12, pulse)
@@ -812,45 +1133,97 @@ func animate(delta: float) -> void:
 				var pt: float = fposmod(clock + a.p, run + a.gap)
 				node.visible = pt < run
 				node.position = Vector3(a.x0 + signf(a.x1 - a.x0) * minf(pt, run) * a.s, node.position.y, a.z)
+			"frames":
+				var frames: Array = a.f
+				(node as Sprite3D).texture = frames[int(clock * a.fps + a.p) % frames.size()]
+			"swalk":
+				var from_point: Vector3 = a.a
+				var to_point: Vector3 = a.b
+				var leg: float = maxf(0.1, from_point.distance_to(to_point) / a.s)
+				var walk_t: float = fposmod(clock + a.p, (leg + a.d) * 2.0)
+				var u := 0.0
+				var moving := true
+				var forward := true
+				if walk_t < leg:
+					u = walk_t / leg
+				elif walk_t < leg + a.d:
+					u = 1.0
+					moving = false
+				elif walk_t < leg * 2.0 + a.d:
+					u = 1.0 - (walk_t - leg - a.d) / leg
+					forward = false
+				else:
+					moving = false
+				node.position = from_point.lerp(to_point, u)
+				var person := node as Sprite3D
+				var pf: Array = a.f
+				person.texture = pf[int(clock * 5.0) % 2] if moving else pf[0]
+				var dx := to_point.x - from_point.x
+				person.flip_h = (dx < 0.0) if forward else (dx > 0.0)
 			"flight":
 				flight_pose(node, a, clock)
 			"wander":
 				wander_step(a, delta)
 
-# Departure then arrival along the runway, repeating every 62 seconds.
+# One aircraft cycle (120 s of 240): land, roll out, taxi to the stand, wait,
+# taxi back to the runway start, take off. Two aircraft alternate.
+const RUNWAY_Z := -14.0
+const STAND_X := 5.0
+const STAND_Z := 1.0
+
 func flight_pose(node: Node3D, a: Dictionary, time: float) -> void:
-	var t: float = fposmod(time + a.p, 62.0)
-	var x := 0.0
+	var t: float = fposmod(time + a.p, 240.0)
+	var x := STAND_X
 	var y := 1.0
+	var z := RUNWAY_Z
+	var yaw := 0.0
+	var pitch := 0.0
 	var show := true
-	if t < 10.0:
-		x = lerpf(-26.0, 22.0, pow(t / 10.0, 2.0))
-		y = 1.0
-	elif t < 18.0:
-		var u := (t - 10.0) / 8.0
-		x = lerpf(22.0, 90.0, u)
-		y = lerpf(1.0, 26.0, u * u)
-		node.rotation.z = 0.25
-	elif t < 32.0:
-		show = false
-	elif t < 41.0:
-		var u := (t - 32.0) / 9.0
-		x = lerpf(-95.0, -22.0, u)
-		y = lerpf(24.0, 1.0, u * u * (3.0 - 2.0 * u))
-		node.rotation.z = -0.12 * (1.0 - u)
-	elif t < 50.0:
-		var u := (t - 41.0) / 9.0
-		x = lerpf(-22.0, 18.0, 1.0 - pow(1.0 - u, 2.0))
-		y = 1.0
-		node.rotation.z = 0.0
-	elif t < 54.0:
-		x = 18.0
+	if t < 9.0:
+		var u := t / 9.0
+		x = lerpf(-130.0, -24.0, u)
+		y = lerpf(20.0, 1.0, smooth_step(u))
+		pitch = 0.08 * (1.0 - u)
+	elif t < 17.0:
+		var u := (t - 9.0) / 8.0
+		x = lerpf(-24.0, STAND_X, 1.0 - pow(1.0 - u, 2.0))
+	elif t < 20.0:
+		yaw = lerpf(0.0, -PI * 0.5, smooth_step((t - 17.0) / 3.0))
+	elif t < 28.0:
+		yaw = -PI * 0.5
+		z = lerpf(RUNWAY_Z, STAND_Z, smooth_step((t - 20.0) / 8.0))
+	elif t < 58.0:
+		yaw = -PI * 0.5
+		z = STAND_Z
+	elif t < 61.0:
+		z = STAND_Z
+		yaw = lerpf(-PI * 0.5, PI * 0.5, smooth_step((t - 58.0) / 3.0))
+	elif t < 69.0:
+		yaw = PI * 0.5
+		z = lerpf(STAND_Z, RUNWAY_Z, smooth_step((t - 61.0) / 8.0))
+	elif t < 72.0:
+		yaw = lerpf(PI * 0.5, PI, smooth_step((t - 69.0) / 3.0))
+	elif t < 85.0:
+		yaw = PI
+		x = lerpf(STAND_X, -26.0, smooth_step((t - 72.0) / 13.0))
+	elif t < 88.0:
+		x = -26.0
+		yaw = lerpf(PI, TAU, smooth_step((t - 85.0) / 3.0))
+	elif t < 91.0:
+		x = -26.0
+	elif t < 103.0:
+		var u := (t - 91.0) / 12.0
+		x = lerpf(-26.0, 24.0, u * u)
+	elif t < 113.0:
+		var u := (t - 103.0) / 10.0
+		x = lerpf(24.0, 120.0, u)
+		y = lerpf(1.0, 32.0, u * u)
+		pitch = 0.2 * smooth_step(minf(1.0, u * 2.0))
 	else:
 		show = false
-	if t < 10.0 or (t >= 41.0 and t < 54.0):
-		node.rotation.z = 0.0
 	node.visible = show
-	node.position = Vector3(x, y, a.z)
+	node.position = Vector3(x, y, z)
+	node.rotation = Vector3(0.0, yaw, pitch)
 
 func wander_step(a: Dictionary, delta: float) -> void:
 	var node: Sprite3D = a.n

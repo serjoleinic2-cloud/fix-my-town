@@ -720,12 +720,13 @@ func is_farm_producer(type_id: String) -> bool:
 
 func farm_building_rate(entry: Dictionary) -> float:
 	var type_id := str(entry.get("type_id", ""))
+	var boost := 1.0 + external_locations.total_of("farm_boost")
 	var level_value := float(clampi(int(entry.get("level", 1)), 1, 3))
 	if type_id == "mill":
-		return MILL_THROUGHPUT_PER_MINUTE * level_value
+		return MILL_THROUGHPUT_PER_MINUTE * level_value * boost
 	if type_id == "bakery":
-		return BAKERY_THROUGHPUT_PER_MINUTE * level_value
-	return float(FARM_OUTPUT_PER_MINUTE.get(type_id, 0.0)) * level_value
+		return BAKERY_THROUGHPUT_PER_MINUTE * level_value * boost
+	return float(FARM_OUTPUT_PER_MINUTE.get(type_id, 0.0)) * level_value * boost
 
 func farm_building_capacity(entry: Dictionary) -> float:
 	return farm_building_rate(entry) * FARM_FILL_MINUTES * farm_output_ratio(str(entry.get("type_id", "")))
@@ -866,7 +867,7 @@ func new_day_market() -> void:
 			market_order_id = ""
 	if market_order_amount == 0 and farm_storage_capacity() > 0.0:
 		market_order_amount = maxi(10, int(round(farm_storage_capacity() * 0.3 / 5.0)) * 5)
-		market_order_reward = market_order_amount * MARKET_ORDER_REWARD_PER_UNIT
+		market_order_reward = int(round(float(market_order_amount * MARKET_ORDER_REWARD_PER_UNIT) * (1.0 + external_locations.total_of("order_bonus"))))
 		market_order_days_left = MARKET_ORDER_DAYS
 		market_order_serial += 1
 		market_order_id = "order_%d" % market_order_serial
@@ -907,6 +908,33 @@ func is_night() -> bool:
 func wind_strength() -> float:
 	return clampf(0.55 + 0.45 * sin(day_time * TAU * 2.3), 0.1, 1.0)
 
+# Regional campuses: access road first, then four parts in order.
+func region_build_road(location_id: String) -> String:
+	if not ExternalLocations.DEFINITIONS.has(location_id):
+		return "unknown"
+	if external_locations.road_built(location_id):
+		return "done"
+	if campaign_stage < external_locations.road_stage(location_id):
+		return "locked"
+	if budget < ExternalLocations.ROAD_COST:
+		return "money"
+	budget -= ExternalLocations.ROAD_COST
+	external_locations.build_road(location_id)
+	save_game()
+	return "ok"
+
+func region_build_module(location_id: String, index: int) -> String:
+	var state := external_locations.module_state(location_id, index, campaign_stage)
+	if state != "available":
+		return state
+	var cost := int(external_locations.module_def(location_id, index).get("cost", 0))
+	if budget < cost:
+		return "money"
+	budget -= cost
+	external_locations.build_module(location_id, index)
+	save_game()
+	return "ok"
+
 func power_enabled() -> bool:
 	if campaign_stage >= 16 or campaign_finished:
 		return true
@@ -927,6 +955,8 @@ func power_supply() -> float:
 		elif type_id == "solar_panel":
 			factor = daylight()
 		total += float(POWER_SUPPLY[type_id]) * factor
+	# Regional solar and substation parts: solar only by day.
+	total += external_locations.total_of("power") * (0.4 + 0.6 * daylight())
 	return total
 
 func power_demand() -> float:
@@ -938,7 +968,7 @@ func power_demand() -> float:
 	return total * (1.0 + (1.0 - daylight()) * 0.5)
 
 func battery_capacity() -> float:
-	return BATTERY_CAPACITY * float(farm_type_count("battery"))
+	return BATTERY_CAPACITY * float(farm_type_count("battery")) + external_locations.total_of("battery")
 
 func advance_power(delta: float) -> void:
 	if not power_enabled():
@@ -1545,7 +1575,7 @@ static func quality_band(score: float) -> int:
 	return clampi(int(score) / 20, 0, 4)
 
 func income() -> int:
-	var total := 0
+	var total := external_locations.total_income()
 	for entry: Dictionary in all_buildings():
 		total += record_income(entry)
 	return total

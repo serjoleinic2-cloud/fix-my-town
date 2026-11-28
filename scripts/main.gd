@@ -11,6 +11,8 @@ const GroundRoadVisuals = preload("res://scripts/ground_road_visuals.gd")
 const CitizenPool = preload("res://scripts/citizen_pool.gd")
 const WorldStatusIndicators = preload("res://scripts/world_status_indicators.gd")
 const ExternalLocations = preload("res://scripts/external_locations.gd")
+const RegionalFog = preload("res://scripts/regional_fog.gd")
+const RegionalCampus = preload("res://scripts/regional_campus.gd")
 const INK = Color("252c38")
 const BLUE = Color("258ed2")
 const PAPER = Color("fbf9f4")
@@ -23,6 +25,9 @@ var scenery: Node3D
 var plots: Node3D
 var territory_visuals: Node3D
 var external_location_visuals: Node3D
+var regional_fog: Node3D
+var regional_refresh_clock: float = 0.0
+var regional_campuses: Dictionary = {}
 var external_location_elapsed: float = 0.0
 var clean_start_visual: bool = false
 var fog_visuals: MultiMeshInstance3D
@@ -66,6 +71,8 @@ var hud_toggle_button: Button
 var hud_collapsed: bool = false
 var region_overview_button: Button
 var region_overview_active: bool = false
+var region_selected_id: String = ""
+var region_chip_row: HBoxContainer
 var region_overview_previous_size: float = 76.0
 var region_overview_previous_focus := Vector3.ZERO
 var navbar: PanelContainer
@@ -688,6 +695,11 @@ func build_ui() -> void:
 	region_overview_button.custom_minimum_size = Vector2(190, 62)
 	region_overview_button.add_theme_font_size_override("font_size", 16)
 	region_overview_button.tooltip_text = tr_text("Показать город и внешние локации", "Show the city and regional landmarks")
+	region_chip_row = HBoxContainer.new()
+	region_chip_row.name = "RegionChips"
+	region_chip_row.add_theme_constant_override("separation", 6)
+	region_chip_row.visible = false
+	screen.add_child(region_chip_row)
 	sheet = card(screen)
 	sheet.resized.connect(func():
 		if not updating_layout:
@@ -765,6 +777,7 @@ func update_layout() -> void:
 	hud_toggle_button.text = "‹" if hud_collapsed else "›"
 	call_deferred("align_hud_toggle")
 	region_overview_button.position = Vector2(safe_left, hud.position.y + hud.size.y + 8)
+	region_chip_row.position = Vector2(safe_left, hud.position.y + hud.size.y + 78)
 	var budget_card := hud.find_child("BudgetCard", true, false)
 	var rating_card := hud.find_child("RatingCard", true, false)
 	if budget_card != null:
@@ -875,7 +888,7 @@ func build_world() -> void:
 	camera = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 210.0 if region_overview_active else (52 if game.empty_city_mode else 76)
-	camera.far = 400
+	camera.far = 2400
 	world.add_child(camera)
 	set_camera_focus(focus_point)
 	sunlight = DirectionalLight3D.new()
@@ -889,7 +902,7 @@ func build_world() -> void:
 	var environment := WorldEnvironment.new()
 	environment.environment = Environment.new()
 	environment.environment.background_mode = Environment.BG_COLOR
-	environment.environment.background_color = Color("8eaa69")
+	environment.environment.background_color = Color(0.80, 0.86, 0.84)
 	environment.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.environment.ambient_light_color = Color("d9e4e2")
 	environment.environment.ambient_light_energy = 0.8
@@ -970,200 +983,37 @@ func build_world() -> void:
 	citizen_pool.setup(game, quality, Callable(self, "map_position"), scenery.traffic_controller)
 
 func build_external_location_placeholders() -> void:
-	# These are deliberately passive silhouettes: they reserve no territory,
-	# have no colliders and never activate a service on a new or old save.
+	# The four regional campuses: always-visible base, then access road and
+	# four parts that appear as the player builds them.
 	if external_location_visuals == null:
 		return
 	for child in external_location_visuals.get_children():
 		child.queue_free()
-	var muted := Color("68777b")
-	var accent := Color("809095")
+	regional_campuses.clear()
 	for location_id: String in ExternalLocations.DEFINITIONS:
 		var definition: Dictionary = ExternalLocations.DEFINITIONS[location_id]
-		var root := Node3D.new()
-		root.name = {"energy_complex": "regional_energy", "rail_depot": "regional_rail", "airport": "regional_airport", "farm_campus": "regional_farm"}.get(location_id, "regional_%s" % location_id)
-		# Regional landmarks are passive edge scenery. Keep them above the fog
-		# overlay so the overview can actually show their silhouettes/details.
-		root.top_level = true
-		# The campus is authored in metres and must remain large enough to read
-		# as a real district. Camera zoom is never used to fake its scale.
-		root.scale = Vector3.ONE * {"airport": 4.2, "rail_depot": 4.0, "energy_complex": 4.0, "farm_campus": 3.8}.get(location_id, 1.0)
-		root.set_meta("regional_footprint", definition.get("footprint", Vector2.ZERO))
-		external_location_visuals.add_child(root)
-		# Assign the world anchor after parenting. This avoids inheriting any
-		# future transform of the city root and makes the placement unambiguous.
-		root.global_position = definition.position + Vector3(0, 0.25, 0)
-		var catalog_scene: String = Catalog.scene_path(location_id) if Catalog.TYPES.has(location_id) else "procedural://" + location_id
-		# A low, desaturated base keeps the future site readable without looking
-		# like an available construction plot.
-		var campus_color: Color = {"airport": Color("1f78c8"), "rail_depot": Color("d8a51e"), "energy_complex": Color("4caa62")}.get(location_id, muted)
-		var zone_ground := Art.box(root, Vector3(0, 0.08, 0), Vector3(14.4, 0.18, 11.0), Color("7f9b68"))
-		zone_ground.name = "ZoneGround"
-		var zone_pad := Art.box(root, Vector3(0, 0.2, 0), Vector3(13.2, 0.10, 9.8), Color("9caf78"))
-		zone_pad.name = "ZonePad"
-		match location_id:
-			"energy_complex":
-				Art.box(root, Vector3(-3.1, 3.0, 0), Vector3(2.8, 5.8, 2.8), accent)
-				var solar := Node3D.new()
-				solar.name = "SolarStage1"
-				root.add_child(solar)
-				for panel_x in [-2.8, -1.0, 0.8, 2.6]:
-					Art.box(solar, Vector3(panel_x, 0.7, 0), Vector3(1.2, 0.08, 2.2), Color("667f82"))
-				var wind := Node3D.new()
-				wind.name = "WindStage2"
-				root.add_child(wind)
-				Art.cylinder(wind, Vector3(2.7, 2.2, 0), 1.5, 4.2, accent, 0.82, 12)
-				var rotor := Node3D.new()
-				rotor.name = "WindRotor"
-				rotor.position = Vector3(2.7, 4.1, 0)
-				wind.add_child(rotor)
-				for blade_angle in [0.0, 2.094, 4.188]:
-					var blade := Art.box(rotor, Vector3(cos(blade_angle) * 1.15, sin(blade_angle) * 1.15, 0), Vector3(0.12, 2.2, 0.12), Color("829195"))
-					blade.rotation.z = -blade_angle
-				var cooling := Node3D.new()
-				cooling.name = "PowerStage3"
-				root.add_child(cooling)
-				Art.cylinder(cooling, Vector3(-0.4, 1.1, 2.1), 1.15, 2.1, Color("748588"), 0.7, 12)
-				Art.cylinder(cooling, Vector3(2.1, 1.0, 2.1), 0.9, 1.9, Color("748588"), 0.7, 12)
-				Art.box(root, Vector3(0, 0.8, 0), Vector3(7.0, 0.9, 3.4), muted)
-				for solar_row in [-3.2, -1.0, 1.2, 3.4]:
-					Art.box(root, Vector3(solar_row, 0.74, -3.0), Vector3(1.7, 0.10, 2.2), Color("315d78"))
-					Art.box(root, Vector3(solar_row, 0.86, -3.0), Vector3(1.55, 0.03, 2.0), Color("4d91b1"))
-				for turbine_x in [-5.4, 5.3]:
-					Art.cylinder(root, Vector3(turbine_x, 3.4, -2.7), 0.42, 6.5, Color("d4d7cc"), 0.8, 10)
-					Art.cylinder(root, Vector3(turbine_x, 6.7, -2.7), 0.68, 0.18, Color("e5e7df"), 0.9, 10)
-				Art.box(root, Vector3(3.8, 0.75, 0.0), Vector3(1.7, 1.4, 1.3), Color("748588"))
-				Art.box(root, Vector3(3.8, 1.55, 0.0), Vector3(0.9, 0.06, 0.7), Color("f0c64d"))
-			"rail_depot":
-				Art.box(root, Vector3(0, 1.5, 0), Vector3(8.2, 2.8, 4.2), accent)
-				# Three parallel tracks, platforms and a short branch make the
-				# future depot readable at the regional overview scale.
-				for rail_x in [-3.0, 0.0, 3.0]:
-					Art.box(root, Vector3(rail_x, 0.32, 0), Vector3(0.16, 0.08, 8.0), Color("526466"))
-					for sleeper_z in range(-3, 4):
-						Art.box(root, Vector3(rail_x, 0.25, sleeper_z * 1.05), Vector3(1.55, 0.06, 0.12), Color("68716f"))
-				Art.box(root, Vector3(-1.5, 0.52, -0.1), Vector3(1.0, 0.22, 7.0), Color("b9b4a1"))
-				Art.box(root, Vector3(1.5, 0.52, -0.1), Vector3(1.0, 0.22, 7.0), Color("b9b4a1"))
-				var branch := Art.box(root, Vector3(4.5, 0.32, 4.0), Vector3(0.16, 0.08, 4.0), Color("526466"))
-				branch.rotation.y = -0.35
-				Art.box(root, Vector3(0, 3.0, 0), Vector3(9.2, 0.16, 4.8), muted)
-				var train := Node3D.new()
-				train.name = "RegionalTrain"
-				train.position = Vector3(3.0, 0.85, -2.7)
-				root.add_child(train)
-				Art.box(train, Vector3(0, 0, 0), Vector3(2.4, 0.75, 1.0), Color("657c83"))
-				Art.box(train, Vector3(-1.55, 0, 0), Vector3(0.5, 0.68, 0.9), Color("7b8e91"))
-				Art.box(root, Vector3(0, 3.3, -2.9), Vector3(7.8, 0.14, 1.0), Color("b9b4a1"))
-				Art.box(root, Vector3(-4.0, 1.0, 2.6), Vector3(2.5, 1.8, 1.8), Color("8b6651"))
-				for signal_x in [-4.8, 0.0, 4.8]:
-					Art.cylinder(root, Vector3(signal_x, 1.45, -4.0), 0.08, 2.8, Color("4a5655"), 0.9, 8)
-					Art.box(root, Vector3(signal_x, 2.85, -4.0), Vector3(0.42, 0.42, 0.18), Color("c84d45"))
-				for container_x in [-4.9, -3.7, -2.5]:
-					Art.box(root, Vector3(container_x, 0.72, 4.0), Vector3(0.9, 0.9, 1.1), Color("b86d43"))
-			"airport":
-				Art.box(root, Vector3(0, 0.25, 0), Vector3(10.4, 0.14, 3.0), Color("596a6e"))
-				Art.box(root, Vector3(1.8, 1.3, 1.0), Vector3(4.4, 2.3, 2.2), accent)
-				# Apron parking bays and two jet bridges connect the terminal to
-				# the parked aircraft without adding gameplay colliders.
-				for bay_z in [-2.4, -1.3, 2.5]:
-					Art.box(root, Vector3(-1.8, 0.34, bay_z), Vector3(4.8, 0.08, 0.72), Color("647679"))
-				for bridge_z in [0.2, 1.5]:
-					var jet_bridge := Art.box(root, Vector3(-0.35, 1.0, bridge_z), Vector3(2.0, 0.32, 0.42), Color("9ca8a5"))
-					jet_bridge.rotation.y = 0.12
-				Art.cylinder(root, Vector3(-3.3, 2.2, 1.0), 0.65, 4.0, accent, 0.9, 10)
-				var parked_plane := Node3D.new()
-				parked_plane.name = "ParkedPlaneBlue"
-				parked_plane.position = Vector3(-2.8, 0.85, -1.3)
-				root.add_child(parked_plane)
-				Art.box(parked_plane, Vector3(0, 0, 0), Vector3(3.8, 0.22, 0.42), Color("71858d"))
-				Art.box(parked_plane, Vector3(0, 0.05, 0), Vector3(0.35, 0.18, 2.4), Color("71858d"))
-				var taxi_plane := Node3D.new()
-				taxi_plane.name = "TaxiPlaneRed"
-				taxi_plane.position = Vector3(2.2, 0.7, 1.2)
-				root.add_child(taxi_plane)
-				Art.box(taxi_plane, Vector3(0, 0, 0), Vector3(3.2, 0.2, 0.38), Color("8a7475"))
-				Art.box(taxi_plane, Vector3(0, 0.04, 0), Vector3(0.28, 0.16, 2.0), Color("8a7475"))
-				var apron_bus := Node3D.new()
-				apron_bus.name = "ApronBus"
-				apron_bus.position = Vector3(3.6, 0.45, -2.4)
-				root.add_child(apron_bus)
-				Art.box(apron_bus, Vector3(0, 0, 0), Vector3(1.8, 0.7, 0.65), Color("7c8784"))
-				var baggage_tug := Node3D.new()
-				baggage_tug.name = "BaggageTug"
-				baggage_tug.position = Vector3(1.8, 0.38, -2.4)
-				root.add_child(baggage_tug)
-				Art.box(baggage_tug, Vector3(0, 0, 0), Vector3(0.8, 0.45, 0.5), Color("807b69"))
-				Art.box(root, Vector3(0.0, 0.28, 5.0), Vector3(12.0, 0.08, 1.1), Color("555f60"))
-				for runway_x in range(-5, 6):
-					Art.box(root, Vector3(float(runway_x), 0.34, 5.0), Vector3(0.22, 0.03, 0.22), Color("f4d76c"))
-				for window_x in [-0.3, 0.6, 1.5, 2.4, 3.3]:
-					Art.box(root, Vector3(window_x, 1.65, -0.13), Vector3(0.42, 0.42, 0.05), Color("74c5d6"))
-			"farm_campus":
-				# A real regional campus: fields are separated from the service yard,
-				# so the farm can grow without being confused with the depot.
-				Art.box(root, Vector3(0, 0.42, 0), Vector3(13.2, 0.12, 8.8), Color("8f7245"))
-				for field_x in [-5.0, -1.8, 1.8, 5.0]:
-					Art.box(root, Vector3(field_x, 0.58, -2.35), Vector3(2.6, 0.10, 2.4), Color("b58a45"))
-					for furrow in range(-4, 5):
-						Art.box(root, Vector3(field_x + furrow * 0.22, 0.66, -2.35), Vector3(0.06, 0.03, 2.1), Color("6d542f"))
-				Art.box(root, Vector3(-3.9, 1.8, 2.3), Vector3(3.2, 2.4, 2.5), Color("9b6542"))
-				Art.box(root, Vector3(-3.9, 3.15, 2.3), Vector3(3.5, 0.18, 2.8), Color("6b4636"))
-				Art.box(root, Vector3(0.1, 1.15, 2.35), Vector3(1.5, 2.0, 1.5), Color("b5b0a0"))
-				Art.cylinder(root, Vector3(2.2, 1.45, 2.3), 0.75, 2.3, Color("9e9b84"), 0.72, 12)
-				Art.box(root, Vector3(4.75, 0.72, 2.25), Vector3(3.0, 0.10, 2.6), Color("6e8052"))
-				for fence_x in [3.25, 6.25]:
-					Art.box(root, Vector3(fence_x, 0.95, 2.25), Vector3(0.08, 0.65, 2.7), Color("564938"))
-				for fence_z in [0.95, 3.55]:
-					Art.box(root, Vector3(4.75, 0.95, fence_z), Vector3(3.0, 0.65, 0.08), Color("564938"))
-				Art.box(root, Vector3(4.2, 0.7, -0.15), Vector3(5.0, 0.10, 0.9), Color("8b8b7c"))
-				for tree_x in [-6.3, 6.4]:
-					Art.cylinder(root, Vector3(tree_x, 1.0, 3.7), 0.22, 1.4, Color("765239"), 0.8, 8)
-					Art.cylinder(root, Vector3(tree_x, 2.15, 3.7), 0.85, 1.7, Color("4f8a4d"), 0.8, 8)
-				Art.box(root, Vector3(0.0, 0.72, -4.0), Vector3(11.5, 0.10, 0.8), Color("6f6b54"))
-				for irrigation_x in [-5.2, -1.7, 1.7, 5.2]:
-					Art.cylinder(root, Vector3(irrigation_x, 0.75, -2.35), 0.06, 0.25, Color("6e9fb0"), 0.9, 8)
-		# The first two meshes are the flat campus foundation. Lift only the
-		# procedural equipment above the terrain so it cannot be z-clipped.
-		var campus_children := root.get_children()
-		for child_index in range(2, campus_children.size()):
-			var campus_child := campus_children[child_index] as Node3D
-			if campus_child != null:
-				campus_child.position.y += 2.0
-		for mesh in root.find_children("*", "GeometryInstance3D", true, false):
-			if mesh.name in ["ZoneGround", "ZonePad"]:
-				continue
-			# Preserve each module's authored color so a campus reads as a place,
-			# not as one large marker. Depth testing remains normal.
-			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var procedural_visual := Node3D.new()
-		procedural_visual.name = "ProceduralVisual"
-		root.add_child(procedural_visual)
-		print("FMT_REGION root=", root.name, " children=", root.get_child_count(), " visual_root=ProceduralVisual scene=", catalog_scene, " global_position=", root.global_position, " global_scale=", root.global_scale, " visible=", root.visible)
-		print("FMT_REGION meshes_after_ready=", root.name, " count=", root.find_children("*", "MeshInstance3D", true, false).size())
-	print("FMT_REGION total_children=", external_location_visuals.get_child_count())
+		var campus := RegionalCampus.new()
+		external_location_visuals.add_child(campus)
+		campus.position = definition.position
+		campus.setup(location_id)
+		campus.finalize()
+		regional_campuses[location_id] = campus
+	refresh_regional_campuses()
+
+func refresh_regional_campuses() -> void:
+	for location_id: String in regional_campuses:
+		var campus: RegionalCampus = regional_campuses[location_id]
+		campus.apply_state(game.campaign_stage, game.external_locations)
 
 func build_regional_horizon_fog() -> void:
-	# Irregular translucent ground patches hide the unfinished world perimeter.
-	# They stay outside every reserved campus, leaving land visible beneath each.
-	var fog_root := Node3D.new()
-	fog_root.name = "RegionalHorizonFog"
-	world.add_child(fog_root)
-	var patches := [
-		[Vector3(0, 0.12, -143), Vector3(280, 0.12, 38), Color(0.68, 0.75, 0.76, 0.72)],
-		[Vector3(-143, 0.14, -68), Vector3(38, 0.14, 110), Color(0.72, 0.78, 0.77, 0.64)],
-		[Vector3(145, 0.13, -88), Vector3(32, 0.13, 74), Color(0.64, 0.72, 0.74, 0.68)],
-		[Vector3(-104, 0.16, 143), Vector3(92, 0.16, 34), Color(0.75, 0.79, 0.76, 0.62)],
-		[Vector3(36, 0.18, 145), Vector3(74, 0.18, 26), Color(0.66, 0.75, 0.76, 0.58)]
-	]
-	for patch_data: Array in patches:
-		var mist := Art.box(fog_root, patch_data[0], patch_data[1], patch_data[2])
-		var mist_material := StandardMaterial3D.new()
-		mist_material.albedo_color = patch_data[2]
-		mist_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mist_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mist.material_override = mist_material
-		mist.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
+	# One mist ring around every campus footprint; see regional_fog.gd.
+	var rects: Array = []
+	for location_id: String in ExternalLocations.DEFINITIONS:
+		var definition: Dictionary = ExternalLocations.DEFINITIONS[location_id]
+		var size: Vector2 = RegionalCampus.rotated_footprint(location_id)
+		var centre := Vector2(definition.position.x, definition.position.z)
+		rects.append(Rect2(centre - size * 0.5, size))
+	regional_fog = RegionalFog.build(world, rects)
 
 func create_object(parent: Node3D, type_id: String, persistent_id: String, point: Vector3) -> Node3D:
 	var object := GameObjectScene.instantiate()
@@ -1786,7 +1636,9 @@ func set_camera_focus(point: Vector3) -> void:
 	# allowed to reach their reserved zones instead of snapping them back over
 	# the city.
 	focus_point = Vector3(clampf(point.x, -145, 145), 0, clampf(point.z, -145, 145))
-	camera.position = focus_point + Vector3(70, 88, 70)
+	# Orthographic: distance does not change the picture, but a wide overview
+	# needs the camera far enough back that the near ground is not clipped.
+	camera.position = focus_point + Vector3(70, 88, 70) * maxf(1.0, camera.size / 90.0)
 	camera.look_at(focus_point)
 
 func focus_problem() -> void:
@@ -1808,9 +1660,10 @@ func toggle_region_overview() -> void:
 		region_overview_active = true
 		if fog_visuals != null:
 			fog_visuals.visible = false
-		camera.size = maxf(camera.size, 240.0)
+		camera.size = 430.0
 		set_camera_focus(Vector3(0, 0, 0))
 		region_overview_button.text = tr_text("Вернуть масштаб", "Return zoom")
+		rebuild_region_chips()
 	else:
 		region_overview_active = false
 		if fog_visuals != null:
@@ -1818,6 +1671,107 @@ func toggle_region_overview() -> void:
 		camera.size = clampf(region_overview_previous_size, 45.0, 260.0)
 		set_camera_focus(region_overview_previous_focus)
 		region_overview_button.text = tr_text("Обзор региона", "Region overview")
+		region_chip_row.visible = false
+		if selection_kind == "region":
+			close_sheet()
+
+func rebuild_region_chips() -> void:
+	for child in region_chip_row.get_children():
+		child.queue_free()
+	region_chip_row.visible = region_overview_active
+	if not region_overview_active:
+		return
+	for location_id: String in ExternalLocations.DEFINITIONS:
+		var definition: Dictionary = ExternalLocations.DEFINITIONS[location_id]
+		var total: int = game.external_locations.module_count(location_id)
+		var done: int = game.external_locations.built_count(location_id)
+		var chip := button(region_chip_row, "%s %d/%d" % [tr_text(str(definition.title_ru).get_slice(" ", 0), str(definition.title_en).get_slice(" ", 0)), done, total], open_region_sheet.bind(location_id))
+		chip.name = "RegionChip_%s" % location_id
+		chip.custom_minimum_size = Vector2(0, 52)
+		chip.add_theme_font_size_override("font_size", 15)
+
+func open_region_sheet(location_id: String) -> void:
+	region_selected_id = location_id
+	active_tab = "district"
+	selection_kind = "region"
+	selected = -1
+	if camera != null and region_overview_active:
+		camera.size = 150.0
+		var position_value: Vector3 = ExternalLocations.DEFINITIONS[location_id].position
+		set_camera_focus(position_value)
+	refresh()
+
+func region_error_text(result: String) -> String:
+	match result:
+		"money": return tr_text("Не хватает денег", "Not enough money")
+		"locked": return tr_text("Ещё рано — продолжайте развивать город", "Not yet — keep growing the city")
+		"needs_road": return tr_text("Сначала проложите дорогу", "Build the access road first")
+		"needs_previous": return tr_text("Сначала постройте предыдущую часть", "Build the previous part first")
+	return result
+
+func build_region_sheet() -> void:
+	action_height = 640
+	var location_id := region_selected_id
+	if not ExternalLocations.DEFINITIONS.has(location_id):
+		close_sheet()
+		return
+	var definition: Dictionary = ExternalLocations.DEFINITIONS[location_id]
+	header(tr_text(str(definition.title_ru), str(definition.title_en)))
+	var locations: ExternalLocations = game.external_locations
+	var intro := label(17, sheet_column, tr_text("Строится по частям: сначала дорога, затем четыре очереди. Каждая приносит городу пользу.", "Built in parts: first a road, then four phases. Each one benefits the city."))
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var road_stage_needed := locations.road_stage(location_id)
+	if locations.road_built(location_id):
+		label(19, sheet_column, tr_text("✔ Подъездная дорога построена", "✔ Access road built"), true)
+	else:
+		var road_ready: bool = game.campaign_stage >= road_stage_needed
+		var road_text := tr_text("Проложить дорогу · %d", "Build road · %d") % ExternalLocations.ROAD_COST
+		if not road_ready:
+			road_text = tr_text("Дорога откроется позже", "Road opens later")
+		var road_button := button(sheet_column, road_text, func():
+			var result: String = game.region_build_road(location_id)
+			if result == "ok":
+				show_short_notice(tr_text("Дорога к локации готова!", "The road is ready!"), 3.5)
+			else:
+				show_short_notice(region_error_text(result), 3.0)
+			refresh_regional_campuses()
+			refresh()
+		, road_ready)
+		road_button.name = "RegionRoadButton"
+		road_button.disabled = not road_ready
+		road_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for index in range(locations.module_count(location_id)):
+		var module: Dictionary = locations.module_def(location_id, index)
+		var state := locations.module_state(location_id, index, game.campaign_stage)
+		var title := tr_text(str(module.title_ru), str(module.title_en))
+		var gives := tr_text(str(module.gives_ru), str(module.gives_en))
+		var title_label := label(20, sheet_column, "%d. %s" % [index + 1, title], true)
+		title_label.add_theme_color_override("font_color", Color("337b52") if state == "built" else INK)
+		var gives_label := label(16, sheet_column, gives)
+		gives_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if state == "built":
+			label(16, sheet_column, tr_text("✔ Построено", "✔ Built"))
+		elif state == "locked":
+			label(16, sheet_column, tr_text("🔒 Откроется позже", "🔒 Opens later"))
+		elif state == "needs_road":
+			label(16, sheet_column, tr_text("Нужна дорога", "Needs a road"))
+		elif state == "needs_previous":
+			label(16, sheet_column, tr_text("Сначала предыдущая часть", "Previous part first"))
+		else:
+			var module_index := index
+			var build_button := button(sheet_column, tr_text("Построить · %d", "Build · %d") % int(module.cost), func():
+				var result: String = game.region_build_module(location_id, module_index)
+				if result == "ok":
+					show_short_notice(tr_text("Открыта новая часть: %s", "New part opened: %s") % title, 4.0)
+				else:
+					show_short_notice(region_error_text(result), 3.0)
+				refresh_regional_campuses()
+				rebuild_region_chips()
+				refresh()
+			, true)
+			build_button.name = "RegionModule_%d" % index
+			build_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button(sheet_column, t("cancel"), close_sheet)
 
 func handle_map_gesture(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
@@ -3614,6 +3568,8 @@ func build_sheet() -> void:
 		build_district_sheet()
 	elif selection_kind == "orders":
 		build_orders_sheet()
+	elif selection_kind == "region":
+		build_region_sheet()
 	elif selection_kind == "catalog":
 		build_catalog_sheet()
 	elif selection_kind == "catalog_detail":
@@ -4355,15 +4311,13 @@ func _process(delta: float) -> void:
 	ensure_legacy_visuals()
 	elapsed += delta
 	external_location_elapsed += delta
-	if external_location_visuals != null:
-		var energy_root := external_location_visuals.get_node_or_null("regional_energy")
-		var rotor := energy_root.get_node_or_null("WindStage2/WindRotor") if energy_root != null else null
-		if rotor != null:
-			rotor.rotation.z = fposmod(external_location_elapsed * 0.55, TAU)
-		var airport_root := external_location_visuals.get_node_or_null("regional_airport")
-		var taxi_plane := airport_root.get_node_or_null("TaxiPlaneRed") if airport_root != null else null
-		if taxi_plane != null:
-			taxi_plane.position.z = 1.2 + sin(external_location_elapsed * 0.18) * 1.0
+	for campus: RegionalCampus in regional_campuses.values():
+		campus.animate(delta)
+	RegionalFog.animate(regional_fog, external_location_elapsed)
+	regional_refresh_clock -= delta
+	if regional_refresh_clock <= 0.0:
+		regional_refresh_clock = 0.6
+		refresh_regional_campuses()
 	completion_left = maxf(0, completion_left - delta)
 	if fire_notice_left > 0:
 		fire_notice_left = maxf(0, fire_notice_left - delta)
@@ -6371,7 +6325,9 @@ func apply_day_night() -> void:
 	var env := world_environment.environment
 	env.ambient_light_energy = lerpf(0.28, 0.8, light)
 	env.ambient_light_color = Color("5a6c9a").lerp(Color("d9e4e2"), light)
-	env.background_color = Color("2c3a52").lerp(Color("8eaa69"), light)
+	var sky_tint := Color("1f2a40").lerp(RegionalFog.FOG_COLOR, light)
+	env.background_color = sky_tint
+	RegionalFog.set_tint(regional_fog, sky_tint)
 	var night_now: bool = game.is_night()
 	var lamps_now: bool = night_now and game.lamp_lit()
 	if night_now != Art.night_on or lamps_now != Art.lamps_on:

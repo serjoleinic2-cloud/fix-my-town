@@ -29,7 +29,7 @@ func build() -> void:
 	# The city grid remains compact, but the regional campuses are intentionally
 	# outside it. Keep one continuous terrain plane so they never appear as
 	# floating cards or as objects squeezed into the city.
-	Art.box(self, Vector3(0, -0.5, 0), Vector3(300, 0.9, 300), Color("8eaa69"))
+	Art.box(self, Vector3(0, -0.5, 0), Vector3(900, 0.9, 900), Color("8eaa69"))
 	# Р’РѕРґР° Рё РЅР°Р±РµСЂРµР¶РЅР°СЏ РЅР° РїСЂР°РІРѕР№ РіСЂР°РЅРёС†Рµ СЂР°Р№РѕРЅР°.
 	Art.box(self, Vector3(43, -0.8, 0), Vector3(17, 0.25, 292), Color("62a8c2"))
 	Art.box(self, Vector3(34.5, -0.1, 0), Vector3(1, 1.3, 292), Color("b8b7a6"))

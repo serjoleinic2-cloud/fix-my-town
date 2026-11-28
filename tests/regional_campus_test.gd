@@ -40,6 +40,10 @@ func run() -> void:
 	check(scene.selection_kind == "region", "Region sheet opens")
 	check(scene.find_child("RegionModule_1", true, false) != null, "Second part has a build button")
 	scene.close_sheet()
+	check(str(scene.region_next_action().id) != "", "A next regional action exists")
+	check(scene.region_goal_label.text.begins_with("➜"), "Goal text is shown in the overview")
+	scene.show_region_celebration("farm_campus", "Test", "Detail")
+	check(scene.region_banner != null and scene.region_banner.visible, "Celebration banner shows")
 	if failures == 0:
 		print("regional_campus_test passed")
 	quit(failures)

@@ -72,6 +72,11 @@ var hud_collapsed: bool = false
 var region_overview_button: Button
 var region_overview_active: bool = false
 var region_selected_id: String = ""
+var region_banner: PanelContainer
+var region_banner_title: Label
+var region_banner_detail: Label
+var region_banner_tween: Tween
+var region_goal_label: Label
 var regional_forest: Node3D
 var region_chip_row: GridContainer
 var region_overview_previous_size: float = 76.0
@@ -703,6 +708,13 @@ func build_ui() -> void:
 	region_chip_row.add_theme_constant_override("v_separation", 6)
 	region_chip_row.visible = false
 	screen.add_child(region_chip_row)
+	region_goal_label = label(16, screen, "")
+	region_goal_label.name = "RegionGoal"
+	region_goal_label.visible = false
+	region_goal_label.add_theme_color_override("font_color", Color("2f4a38"))
+	region_goal_label.add_theme_color_override("font_outline_color", Color("f4f7ee"))
+	region_goal_label.add_theme_constant_override("outline_size", 6)
+	region_goal_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sheet = card(screen)
 	sheet.resized.connect(func():
 		if not updating_layout:
@@ -781,6 +793,8 @@ func update_layout() -> void:
 	call_deferred("align_hud_toggle")
 	region_overview_button.position = Vector2(safe_left, hud.position.y + hud.size.y + 8)
 	region_chip_row.position = Vector2(safe_left, hud.position.y + hud.size.y + 78)
+	region_goal_label.position = Vector2(safe_left, hud.position.y + hud.size.y + 214)
+	region_goal_label.size = Vector2(maxf(200.0, size_value.x - safe_left - safe_right), 60)
 	var budget_card := hud.find_child("BudgetCard", true, false)
 	var rating_card := hud.find_child("RatingCard", true, false)
 	if budget_card != null:
@@ -1003,6 +1017,7 @@ func build_external_location_placeholders() -> void:
 		regional_campuses[location_id] = campus
 	refresh_regional_campuses()
 	rebuild_regional_forest()
+	update_region_button_badge()
 
 func forest_blocked(point: Vector2) -> bool:
 	for location_id: String in regional_campuses:
@@ -1067,6 +1082,12 @@ func rebuild_regional_forest() -> void:
 				var tone := 0.82 + rng.randf() * 0.3
 				points.append({"kind": kind, "variant": rng.randi() % 3, "pos": pos, "scale": rng.randf_range(0.75, 1.15), "tint": Color(tone, tone, tone)})
 	regional_forest = RegionalFog.build_forest(world, points)
+
+func update_region_button_badge() -> void:
+	if region_overview_button == null or region_overview_active:
+		return
+	var base := tr_text("Обзор региона", "Region overview")
+	region_overview_button.text = base + (" ●" if region_has_action() else "")
 
 func refresh_regional_campuses() -> void:
 	for location_id: String in regional_campuses:
@@ -1753,8 +1774,10 @@ func rebuild_region_chips() -> void:
 	for child in region_chip_row.get_children():
 		child.queue_free()
 	region_chip_row.visible = region_overview_active
+	region_goal_label.visible = region_overview_active
 	if not region_overview_active:
 		return
+	region_goal_label.text = "➜ " + str(region_next_action().text)
 	for location_id: String in ExternalLocations.DEFINITIONS:
 		var definition: Dictionary = ExternalLocations.DEFINITIONS[location_id]
 		var total: int = game.external_locations.module_count(location_id)
@@ -1763,6 +1786,96 @@ func rebuild_region_chips() -> void:
 		chip.name = "RegionChip_%s" % location_id
 		chip.custom_minimum_size = Vector2(150, 52)
 		chip.add_theme_font_size_override("font_size", 15)
+
+func region_next_action() -> Dictionary:
+	var locations: ExternalLocations = game.external_locations
+	var next_stage := 999
+	for location_id: String in ExternalLocations.DEFINITIONS:
+		var short_name := region_short_name(location_id)
+		if not locations.road_built(location_id):
+			if game.campaign_stage >= locations.road_stage(location_id):
+				return {"id": location_id, "text": tr_text("%s: проложите дорогу (%d)", "%s: build the road (%d)") % [short_name, ExternalLocations.ROAD_COST]}
+			next_stage = mini(next_stage, locations.road_stage(location_id))
+			continue
+		for index in range(locations.module_count(location_id)):
+			var state := locations.module_state(location_id, index, game.campaign_stage)
+			var module: Dictionary = locations.module_def(location_id, index)
+			if state == "available":
+				return {"id": location_id, "text": tr_text("%s: построить «%s» (%d) — %s", "%s: build “%s” (%d) — %s") % [short_name, tr_text(str(module.title_ru), str(module.title_en)), int(module.cost), tr_text(str(module.gives_ru), str(module.gives_en))]}
+			if state == "locked":
+				next_stage = mini(next_stage, int(module.stage))
+	return {"id": "", "text": tr_text("Следующие части откроются по мере роста города (этап %d)", "More parts open as the city grows (stage %d)") % next_stage}
+
+func region_has_action() -> bool:
+	return str(region_next_action().id) != ""
+
+func show_region_celebration(location_id: String, title: String, detail: String) -> void:
+	if region_banner == null:
+		region_banner = PanelContainer.new()
+		region_banner.name = "RegionBanner"
+		region_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		region_banner.add_theme_stylebox_override("panel", style(Color("fff6df"), 22, Color("e0a93a")))
+		var column := VBoxContainer.new()
+		column.add_theme_constant_override("separation", 6)
+		region_banner.add_child(column)
+		region_banner_title = label(28, column, "", true)
+		region_banner_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		region_banner_title.add_theme_color_override("font_color", Color("8a5a12"))
+		region_banner_detail = label(18, column, "")
+		region_banner_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		screen.add_child(region_banner)
+	region_banner_title.text = "★ " + title
+	region_banner_detail.text = detail
+	var width := maxf(260.0, screen.size.x - safe_left - safe_right - 48.0)
+	region_banner.custom_minimum_size = Vector2(width, 0)
+	region_banner.size = Vector2(width, 0)
+	region_banner.position = Vector2(safe_left + 24.0, screen.size.y * 0.16)
+	region_banner.pivot_offset = Vector2(width * 0.5, 40)
+	region_banner.show()
+	region_banner.modulate.a = 0.0
+	region_banner.scale = Vector2(0.8, 0.8)
+	if region_banner_tween != null:
+		region_banner_tween.kill()
+	region_banner_tween = create_tween()
+	region_banner_tween.set_parallel(true)
+	region_banner_tween.tween_property(region_banner, "modulate:a", 1.0, 0.35)
+	region_banner_tween.tween_property(region_banner, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	region_banner_tween.chain().tween_interval(4.5)
+	region_banner_tween.chain().tween_property(region_banner, "modulate:a", 0.0, 0.8)
+	region_banner_tween.chain().tween_callback(region_banner.hide)
+	audio.play("level_up", "Effects")
+	if regional_campuses.has(location_id):
+		spawn_celebration_burst((regional_campuses[location_id] as Node3D).position + Vector3(0, 6, 0))
+
+func spawn_celebration_burst(position_value: Vector3) -> void:
+	var burst := CPUParticles3D.new()
+	burst.position = position_value
+	burst.amount = 90
+	burst.lifetime = 2.6
+	burst.one_shot = true
+	burst.explosiveness = 1.0
+	burst.direction = Vector3.UP
+	burst.spread = 70.0
+	burst.initial_velocity_min = 12.0
+	burst.initial_velocity_max = 24.0
+	burst.gravity = Vector3(0, -12.0, 0)
+	burst.scale_amount_min = 0.7
+	burst.scale_amount_max = 1.6
+	var gradient := Gradient.new()
+	gradient.colors = PackedColorArray([Color("ffd24a"), Color("ff6b5a"), Color("5ac8ff"), Color("8be36b")])
+	gradient.offsets = PackedFloat32Array([0.0, 0.34, 0.67, 1.0])
+	burst.color_initial_ramp = gradient
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.9, 0.9)
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	quad.material = material
+	burst.mesh = quad
+	world.add_child(burst)
+	burst.emitting = true
+	get_tree().create_timer(4.0).timeout.connect(burst.queue_free)
 
 func region_short_name(location_id: String) -> String:
 	match location_id:
@@ -1813,10 +1926,11 @@ func build_region_sheet() -> void:
 		var road_button := button(sheet_column, road_text, func():
 			var result: String = game.region_build_road(location_id)
 			if result == "ok":
-				show_short_notice(tr_text("Дорога к локации готова!", "The road is ready!"), 3.5)
+				show_region_celebration(location_id, tr_text("Дорога к локации готова!", "The road is ready!"), tr_text("Теперь можно строить части локации.", "You can now build the parts of this location."))
 			else:
 				show_short_notice(region_error_text(result), 3.0)
 			refresh_regional_campuses()
+			rebuild_region_chips()
 			refresh()
 		, road_ready)
 		road_button.name = "RegionRoadButton"
@@ -1844,7 +1958,7 @@ func build_region_sheet() -> void:
 			var build_button := button(sheet_column, tr_text("Построить · %d", "Build · %d") % int(module.cost), func():
 				var result: String = game.region_build_module(location_id, module_index)
 				if result == "ok":
-					show_short_notice(tr_text("Открыта новая часть: %s", "New part opened: %s") % title, 4.0)
+					show_region_celebration(location_id, tr_text("Открыто: %s", "Opened: %s") % title, gives)
 				else:
 					show_short_notice(region_error_text(result), 3.0)
 				refresh_regional_campuses()
@@ -4399,6 +4513,7 @@ func _process(delta: float) -> void:
 	regional_refresh_clock -= delta
 	if regional_refresh_clock <= 0.0:
 		regional_refresh_clock = 0.6
+		update_region_button_badge()
 		refresh_regional_campuses()
 	completion_left = maxf(0, completion_left - delta)
 	if fire_notice_left > 0:

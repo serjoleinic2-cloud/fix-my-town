@@ -135,8 +135,54 @@ static func lamp(parent: Node3D, pos: Vector3, pole_height: float = 6.2, angle: 
 	box(node, Vector3(0.35, pole_height, 0), Vector3(0.72, 0.13, 0.16), Color("58666c"))
 	box(node, Vector3(0.62, pole_height - 0.08, 0), Vector3(0.34, 0.16, 0.3), Color("edf0dc"))
 	glow(node, Vector3(0.62, pole_height - 0.2, 0), Vector3(0.3, 0.08, 0.26), Color("ffe6a0"), 1.0, group)
-	glow(node, Vector3(0.62, 0.05 - pos.y, 0), Vector3(4.4, 0.02, 4.4), Color("ffd98a"), 0.14, group)
+	# Soft light pools on the ground: a wide ambient circle around the pole and a
+	# brighter ellipse in front of the lamp head (the arm points along +x).
+	light_pool(node, Vector3(0.2, 0.235 - pos.y, 0), Vector2(9.6, 9.6), 0.5, group)
+	light_pool(node, Vector3(2.1, 0.24 - pos.y, 0), Vector2(6.6, 4.6), 0.75, group)
 	return node
+
+static var pool_mesh: QuadMesh
+static var pool_materials: Dictionary = {}
+static var pool_texture_cache: ImageTexture
+
+static func pool_texture() -> ImageTexture:
+	if pool_texture_cache == null:
+		var image := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+		for y in range(64):
+			for x in range(64):
+				var d := Vector2(x - 31.5, y - 31.5).length() / 32.0
+				var a := clampf(1.0 - d, 0.0, 1.0)
+				a = a * a * (3.0 - 2.0 * a)
+				image.set_pixel(x, y, Color(1, 1, 1, a))
+		pool_texture_cache = ImageTexture.create_from_image(image)
+	return pool_texture_cache
+
+static func light_pool(parent: Node3D, pos: Vector3, extent: Vector2, strength: float, group: String) -> MeshInstance3D:
+	if pool_mesh == null:
+		pool_mesh = QuadMesh.new()
+		pool_mesh.size = Vector2.ONE
+		pool_mesh.orientation = PlaneMesh.FACE_Y
+	var key := str(strength)
+	if not pool_materials.has(key):
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		material.albedo_texture = pool_texture()
+		material.albedo_color = Color(1.0, 0.86, 0.5, strength)
+		pool_materials[key] = material
+	var item := MeshInstance3D.new()
+	item.mesh = pool_mesh
+	item.material_override = pool_materials[key]
+	item.position = pos
+	item.scale = Vector3(extent.x, 1.0, extent.y)
+	item.set_meta("dynamic", true)
+	item.add_to_group(group)
+	item.visible = lamps_on if group == "night_lamps" else night_on
+	item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(item)
+	return item
 
 static var window_material: StandardMaterial3D
 

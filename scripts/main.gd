@@ -12,6 +12,7 @@ const CitizenPool = preload("res://scripts/citizen_pool.gd")
 const WorldStatusIndicators = preload("res://scripts/world_status_indicators.gd")
 const ExternalLocations = preload("res://scripts/external_locations.gd")
 const SaveTransfer = preload("res://scripts/save_transfer.gd")
+const QuestGame = preload("res://scripts/quest_game.gd")
 const RegionalFog = preload("res://scripts/regional_fog.gd")
 const RegionalCampus = preload("res://scripts/regional_campus.gd")
 const INK = Color("252c38")
@@ -102,6 +103,10 @@ var district_label: Label
 var language_button: Button
 var audio_button: Button
 var orders_button: Button
+var boosts_button: Button
+var quest_button: Button
+var quest_game: Control
+var quest_check_clock := 0.0
 var reset_button: Button
 var signal_button: Button
 var leak_button: Button
@@ -174,6 +179,8 @@ var catalog_grid_target := Vector2i(-1, -1)
 var road_selected_cell := Vector2i(-1, -1)
 var road_piece_type := "auto"
 var construction_root: Node3D
+var parallel_root: Node3D
+var parallel_signature := ""
 var world_status_indicators: Node3D
 var construction_objects: Dictionary = {}
 var construction_bar_fill: MeshInstance3D
@@ -562,6 +569,9 @@ func build_ui() -> void:
 	orders_button = button(controls_row, "▤", open_orders_sheet)
 	orders_button.name = "OrdersButton"
 	orders_button.tooltip_text = tr_text("Заказы города", "City orders")
+	boosts_button = button(controls_row, "⚡", open_boosts_sheet)
+	boosts_button.name = "BoostsButton"
+	boosts_button.tooltip_text = tr_text("Бусты", "Boosts")
 	state_button.add_theme_font_size_override("font_size", 18)
 	mode_switcher.hide()
 	quality_legend = card(screen)
@@ -575,7 +585,7 @@ func build_ui() -> void:
 	button(tools, "+", change_zoom.bind(-7.0)).hide()
 	button(tools, "−", change_zoom.bind(7.0)).hide()
 	button(tools, "⌖", focus_problem).hide()
-	for map_button in [audio_button, state_button, orders_button]:
+	for map_button in [audio_button, state_button, orders_button, boosts_button]:
 		map_button.custom_minimum_size = Vector2(68, 62)
 		map_button.add_theme_font_size_override("font_size", 17)
 		map_button.add_theme_stylebox_override("normal", style(Color(0.98, 0.97, 0.94, 0.93), 14))
@@ -684,11 +694,18 @@ func build_ui() -> void:
 	energy_panel.reparent(hud_grid)
 	state_button.reparent(hud_grid)
 	orders_button.reparent(hud_grid)
+	boosts_button.reparent(hud_grid)
 	top_row.hide()
 	energy_bottom_row.hide()
 	status_column.hide()
 	controls_row.hide()
 	top_status_embedded = true
+	quest_button = button(screen, "🎯", start_quest, true)
+	quest_button.name = "QuestButton"
+	quest_button.custom_minimum_size = Vector2(84, 84)
+	quest_button.size = Vector2(84, 84)
+	quest_button.add_theme_font_size_override("font_size", 40)
+	quest_button.visible = false
 	hud_toggle_button = button(screen, "›", toggle_hud, true)
 	hud_toggle_button.name = "HudToggleButton"
 	hud_toggle_button.custom_minimum_size = Vector2(68, 62)
@@ -972,6 +989,9 @@ func build_world() -> void:
 	construction_root = Node3D.new()
 	construction_root.name = "ConstructionWorksite"
 	world.add_child(construction_root)
+	parallel_root = Node3D.new()
+	parallel_root.name = "ParallelWorksites"
+	world.add_child(parallel_root)
 	world_status_indicators = WorldStatusIndicators.new()
 	world_status_indicators.name = "BuildingStatusIndicators"
 	world.add_child(world_status_indicators)
@@ -1171,7 +1191,33 @@ func sync_upgrade_visuals(task: Dictionary) -> void:
 			object.visual_root.show()
 			object.remove_meta("hidden_for_upgrade_work")
 
+func sync_parallel_sites() -> void:
+	if parallel_root == null:
+		return
+	var parts: Array = []
+	for task: Dictionary in game.parallel_construction_jobs:
+		parts.append([task.get("work_id", ""), task.get("position", []), task.get("type_id", ""), task.get("kind", "")])
+	var signature := str(parts)
+	if signature == parallel_signature:
+		return
+	parallel_signature = signature
+	clear_children(parallel_root)
+	for task: Dictionary in game.parallel_construction_jobs:
+		var raw_position: Array = task.get("position", [])
+		if raw_position.size() != 3:
+			continue
+		var size_value := 4.6
+		if str(task.get("kind", "")).ends_with("legacy"):
+			size_value = 9.0
+		elif str(task.get("type_id", "")) in Catalog.TYPES:
+			var footprint := Catalog.footprint_cells(str(task.type_id))
+			size_value = float(maxi(footprint.x, footprint.y)) * TerritoryGrid.CELL_SIZE - 0.2
+		var site := create_object(parallel_root, "construction_site", "MaterialWorksite", Vector3(float(raw_position[0]), float(raw_position[1]), float(raw_position[2])))
+		site.interaction_area.collision_layer = 0
+		site.scale = Vector3(size_value / 9.6, 1.0, size_value / 9.6)
+
 func sync_construction_site() -> void:
+	sync_parallel_sites()
 	if construction_root == null:
 		return
 	var task: Dictionary = game.construction_job
@@ -2542,6 +2588,62 @@ func update_orders_badge() -> void:
 	orders_button.add_theme_color_override("font_color", Color("c84c43") if unread > 0 else INK)
 	orders_button.tooltip_text = tr_text("Заказы города · непрочитанных: %d", "City orders · unread: %d") % unread
 
+const BOOST_CATALOG := [
+	{"id": "queue_day", "icon": "🏗", "ru": "Вторая очередь · 24 ч", "en": "Second queue · 24 h", "ru_d": "Две стройки одновременно на сутки.", "en_d": "Two builds at once for a day.", "price": "$0.99", "seconds": 86400},
+	{"id": "queue_forever", "icon": "🏗", "ru": "Вторая очередь · навсегда", "en": "Second queue · forever", "ru_d": "Вторая бригада строителей — навсегда.", "en_d": "A second crew, permanently.", "price": "$4.99", "seconds": 0},
+	{"id": "speed_day", "icon": "⏩", "ru": "Ускорение ×2 · 24 ч", "en": "Speed ×2 · 24 h", "ru_d": "Стройка идёт вдвое быстрее сутки.", "en_d": "Construction twice as fast for a day.", "price": "$1.99", "seconds": 86400},
+	{"id": "fire_shield", "icon": "🛡", "ru": "Огнестойкость · 24 ч", "en": "Fireproofing · 24 h", "ru_d": "Пожар не сожжёт здание дотла, пока буст активен.", "en_d": "Fires cannot burn a building to the ground while active.", "price": "$1.49", "seconds": 86400},
+	{"id": "income_day", "icon": "💰", "ru": "Доход ×2 · 24 ч", "en": "Income ×2 · 24 h", "ru_d": "Здания приносят вдвое больше денег сутки.", "en_d": "Buildings earn twice as much for a day.", "price": "$1.99", "seconds": 86400},
+]
+
+func open_boosts_sheet() -> void:
+	active_tab = "district"
+	selection_kind = "boosts"
+	selected = -1
+	refresh()
+
+func boost_left_text(id: String) -> String:
+	var left: int = game.boost_seconds_left(id)
+	if left < 0:
+		return tr_text("навсегда", "forever")
+	var hours := left / 3600
+	var minutes := (left % 3600) / 60
+	return tr_text("осталось %d ч %d мин", "%d h %d min left") % [hours, minutes]
+
+func buy_boost(id: String, seconds: int) -> void:
+	# Real purchases (Google Play Billing) are connected at release; debug builds
+	# grant boosts for free so the effect can be tested on a device.
+	if OS.is_debug_build():
+		game.grant_boost(id, seconds)
+		if audio != null:
+			audio.play_ui("success")
+	else:
+		show_region_celebration("", tr_text("Магазин", "Shop"), tr_text("Покупки появятся в релизной версии.", "Purchases arrive in the release build."), false)
+	refresh()
+
+func build_boosts_sheet() -> void:
+	action_height = 640
+	header(tr_text("⚡ Бусты", "⚡ Boosts"))
+	var intro := label(17, sheet_column, tr_text("Ускорители для вашего города. Действуют, даже когда игра закрыта.", "Accelerators for your city. They keep ticking while the game is closed."))
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for entry: Dictionary in BOOST_CATALOG:
+		var id := str(entry.id)
+		var active: bool = game.boost_active(id)
+		var forever: bool = int(entry.seconds) == 0
+		var text := "%s %s" % [entry.icon, tr_text(str(entry.ru), str(entry.en))]
+		var detail := tr_text(str(entry.ru_d), str(entry.en_d))
+		if active:
+			detail += " · " + boost_left_text(id)
+		var card_box := card(sheet_column)
+		var column := VBoxContainer.new()
+		card_box.add_child(column)
+		label(20, column, text, true)
+		var description := label(16, column, detail)
+		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var action_text := tr_text("Активен", "Active") if (active and forever) else (tr_text("Продлить · ", "Extend · ") if active else tr_text("Купить · ", "Buy · ")) + str(entry.price)
+		var buy := button(column, action_text, buy_boost.bind(id, int(entry.seconds)), not active)
+		buy.disabled = active and forever
+
 func open_orders_sheet() -> void:
 	active_tab = "district"
 	selection_kind = "orders"
@@ -3112,7 +3214,7 @@ func build_land_cell_sheet() -> void:
 		label(18, sheet_column, tr_text("Расчищайте подсвеченные клетки рядом с подключённой дорогой. Далёкая расчистка не откроет место для строительства.", "Clear highlighted cells beside a connected road. Clearing distant forest will not create a buildable lot.")).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var clear_button := button(sheet_column, tr_text("Расчистить участок · 5", "Clear tile · 5"), clear_selected_land_cell, true)
 		clear_button.name = "ClearLandCell"
-		clear_button.disabled = game.budget < 5 or not game.construction_job.is_empty()
+		clear_button.disabled = game.budget < 5 or game.construction_busy()
 	else:
 		label(18, sheet_column, tr_text("Выберите, как использовать свободное место.", "Choose how to use this free space."))
 		button(sheet_column, tr_text("Открыть каталог строительства", "Open building catalog"), func():
@@ -3814,6 +3916,8 @@ func build_sheet() -> void:
 		build_district_sheet()
 	elif selection_kind == "orders":
 		build_orders_sheet()
+	elif selection_kind == "boosts":
+		build_boosts_sheet()
 	elif selection_kind == "region":
 		build_region_sheet()
 	elif selection_kind == "catalog":
@@ -4552,6 +4656,7 @@ func update_crew_status() -> void:
 		status.text = t("busy") % [t(game.job), phase_text]
 
 func _process(delta: float) -> void:
+	update_quest_button(delta)
 	if world == null or camera == null:
 		return
 	ensure_legacy_visuals()
@@ -4686,6 +4791,11 @@ func _process(delta: float) -> void:
 		else:
 			refresh()
 	sync_construction_site()
+	if not game.parallel_finished.is_empty():
+		game.parallel_finished.clear()
+		territory_signature = ""
+		audio.play_ui("success")
+		refresh()
 	audio.sync(game, camera.size / 2.2, delta)
 	audio.sync_traffic_ambience(scenery.traffic_controller.vehicles, camera.global_position)
 	audio.sync_building_sounds(game.all_buildings(), camera.global_position, delta)
@@ -5164,8 +5274,55 @@ func toggle_hud() -> void:
 		audio.play_ui("tap")
 	update_layout()
 
+func start_quest() -> void:
+	if quest_game != null or not game.quest_available():
+		return
+	var kind: String = game.quest_kind()
+	quest_game = QuestGame.new()
+	screen.add_child(quest_game)
+	quest_game.setup(kind, game.language)
+	quest_game.finished.connect(on_quest_finished)
+	quest_button.visible = false
+
+func on_quest_finished(kind: String, success: bool) -> void:
+	if quest_game != null:
+		quest_game.queue_free()
+		quest_game = null
+	var reward: Dictionary = game.finish_quest(success)
+	var title := QuestGame.title_of(kind, game.language)
+	if success:
+		var detail := ""
+		if reward.has("cash"):
+			detail = tr_text("Награда: %d монет", "Reward: %d coins") % int(reward.cash)
+		elif reward.has("boost"):
+			var boost_name := str(reward.boost)
+			for entry: Dictionary in BOOST_CATALOG:
+				if str(entry.id) == boost_name:
+					detail = tr_text("Награда: буст «%s» на 1 час", "Reward: boost “%s” for 1 hour") % tr_text(str(entry.ru), str(entry.en))
+		show_region_celebration("", tr_text("Успели! ", "Done! ") + title, detail, true)
+	else:
+		show_region_celebration("", title, tr_text("Не успели — в следующий раз получится!", "Too slow — next time!"), false)
+	refresh()
+
+func update_quest_button(delta: float) -> void:
+	if quest_button == null:
+		return
+	quest_check_clock -= delta
+	if quest_check_clock <= 0.0:
+		quest_check_clock = 1.0
+		quest_button.visible = quest_game == null and game.quest_available()
+		quest_button.tooltip_text = tr_text("Мини-квест: ", "Mini quest: ") + QuestGame.title_of(game.quest_kind(), game.language)
+	if quest_button.visible:
+		quest_button.position = Vector2(screen.size.x - safe_right - 92.0, maxf(screen.size.y * 0.28, safe_top + 90.0))
+		quest_button.pivot_offset = quest_button.size * 0.5
+		var pulse := 1.0 + 0.08 * sin(Time.get_ticks_msec() / 220.0)
+		quest_button.scale = Vector2(pulse, pulse)
+
 func align_hud_toggle() -> void:
 	if hud_toggle_button == null or audio_button == null or not is_instance_valid(audio_button):
+		return
+	if hud_collapsed:
+		hud_toggle_button.position = Vector2(screen.size.x - safe_right - 76.0, safe_top + 8.0)
 		return
 	var menu_rect := audio_button.get_global_rect()
 	hud_toggle_button.position = Vector2(menu_rect.position.x, menu_rect.end.y + 4.0)
@@ -5331,9 +5488,7 @@ func build_grid_house_sheet() -> void:
 		if premium_damage > 0:
 			label(18, sheet_column, t("fire_damaged") % premium_damage).add_theme_color_override("font_color", Color("c96b52"))
 			if not game.fires.has(str(entry.instance_id)):
-				var restoration_cost := 120 if game.is_ruined(entry.instance_id) else 40 + premium_damage
-				if game.is_ruined(entry.instance_id):
-					restoration_cost = maxi(120, int(Catalog.cost(entry.type_id) / 2))
+				var restoration_cost: int = game.ruin_rebuild_cost(str(entry.instance_id)) if game.is_ruined(entry.instance_id) else 40 + premium_damage
 				var restore_premium := button(sheet_column, (tr_text("Восстановить здание", "Restore building") if game.is_ruined(entry.instance_id) else tr_text("Устранить повреждения", "Repair damage")) + " · %d" % restoration_cost, func():
 					if game.repair_fire_damage(entry.instance_id):
 						show_short_notice(tr_text("Ремонт · Здание восстановлено.", "Repair · Building restored."), 3.0)
@@ -5342,7 +5497,7 @@ func build_grid_house_sheet() -> void:
 					else:
 						audio.play_ui("deny")
 						refresh(), true)
-				restore_premium.disabled = game.budget < restoration_cost or not game.construction_job.is_empty()
+				restore_premium.disabled = game.budget < restoration_cost or game.construction_busy()
 		add_building_explanation(str(entry.type_id))
 		if Catalog.is_farm(str(entry.type_id)):
 			add_farm_status(entry)
@@ -5359,7 +5514,7 @@ func build_grid_house_sheet() -> void:
 				selection_kind = "grid_upgrade"
 				refresh(), true)
 			var upgrade_unlocked: bool = not game.empty_city_mode or game.campaign_stage > entry.level
-			improve.disabled = entry.level >= 3 or game.budget < next_price or not game.construction_job.is_empty() or not upgrade_unlocked or not game.logistics_upgrade_allowed(entry)
+			improve.disabled = entry.level >= 3 or game.budget < next_price or game.construction_busy() or not upgrade_unlocked or not game.logistics_upgrade_allowed(entry)
 			if not upgrade_unlocked:
 				label(15, sheet_column, tr_text("Улучшение откроется на этапе %d", "Upgrade unlocks at stage %d") % (entry.level + 1))
 			elif entry.type_id == "warehouse" and not game.logistics_upgrade_allowed(entry):
@@ -5399,7 +5554,7 @@ func build_grid_house_sheet() -> void:
 	if grid_damage > 0:
 		label(20, sheet_column, t("fire_damaged") % grid_damage).add_theme_color_override("font_color", Color("c96b52"))
 		if not game.fires.has(grid_selected_id):
-			var grid_repair_price := 120 if game.is_ruined(grid_selected_id) else 40 + grid_damage
+			var grid_repair_price: int = game.ruin_rebuild_cost(grid_selected_id) if game.is_ruined(grid_selected_id) else 40 + grid_damage
 			var grid_restore := button(sheet_column, (tr_text("Восстановить дом", "Rebuild home") if game.is_ruined(grid_selected_id) else tr_text("Восстановить дом", "Restore home")) + " · %d" % grid_repair_price, func():
 				if game.repair_fire_damage(grid_selected_id):
 					show_short_notice(tr_text("Ремонт · Здание восстановлено.", "Repair · Building restored."), 3.0)
@@ -5422,7 +5577,7 @@ func build_grid_house_sheet() -> void:
 		refresh(), true)
 	improve.name = "UpgradeButton"
 	var next_house_stage_unlocked: bool = not game.empty_city_mode or game.campaign_stage > entry.level
-	improve.disabled = grid_ruined or bool(entry.get("shanty", false)) or entry.level >= 3 or not game.construction_job.is_empty() or not next_house_stage_unlocked
+	improve.disabled = grid_ruined or bool(entry.get("shanty", false)) or entry.level >= 3 or game.construction_busy() or not next_house_stage_unlocked
 	if grid_ruined:
 		label(18, sheet_column, tr_text("Руины нельзя улучшать. Сначала восстановите дом.", "Ruins cannot be upgraded. Rebuild the home first.")).add_theme_color_override("font_color", Color("b35b49"))
 	elif bool(entry.get("shanty", false)):
@@ -5461,7 +5616,7 @@ func build_grid_upgrade_sheet() -> void:
 			selection_kind = "grid_house"
 		refresh(), true)
 	confirm.name = "ConfirmGridUpgrade"
-	confirm.disabled = entry.level >= 3 or game.budget < price or not game.construction_job.is_empty() or not game.logistics_upgrade_allowed(entry)
+	confirm.disabled = entry.level >= 3 or game.budget < price or game.construction_busy() or not game.logistics_upgrade_allowed(entry)
 	button(sheet_column, t("cancel"), func():
 		selection_kind = "grid_house"
 		refresh()).name = "CancelGridUpgrade"
@@ -5487,7 +5642,7 @@ func open_grid_more() -> void:
 		dialog.dialog_text = tr_text("Дождитесь возвращения бригады в депо.", "Wait for the crew to return to the depot.")
 	add_child(dialog)
 	decorate_dialog(dialog)
-	dialog.get_ok_button().disabled = busy or not game.can_demolish_grid_building(identifier) or not game.construction_job.is_empty()
+	dialog.get_ok_button().disabled = busy or not game.can_demolish_grid_building(identifier) or game.construction_busy()
 	dialog.confirmed.connect(func():
 		if game.start_grid_demolition(identifier):
 			selection_kind = "construction_job"
@@ -5517,7 +5672,7 @@ func build_building_sheet() -> void:
 			label(20, sheet_column, t("fire_damaged") % damage).add_theme_color_override("font_color", Color("c96b52"))
 			if not game.fires.has("pine_district_legacy_%d" % selected):
 				var house_id := "pine_district_legacy_%d" % selected
-				var repair_price := 120 if game.is_ruined(house_id) else 40 + damage
+				var repair_price: int = game.ruin_rebuild_cost(house_id) if game.is_ruined(house_id) else 40 + damage
 				var restore := button(sheet_column, (tr_text("Восстановить дом", "Rebuild home") if game.is_ruined(house_id) else tr_text("Восстановить дом", "Restore home")) + " · %d" % repair_price, func():
 					if game.repair_fire_damage(house_id):
 						show_short_notice(tr_text("Ремонт · Здание восстановлено.", "Repair · Building restored."), 3.0)
@@ -5541,7 +5696,7 @@ func build_building_sheet() -> void:
 	var improve_parent: Node = sheet_column if narrow_screen else action_row
 	var improve := button(improve_parent, tr_text("Улучшить · %d", "Upgrade · %d") % game.upgrade_cost(selected) if level_value < 3 else tr_text("Максимум", "Maximum"), begin_upgrade, true)
 	improve.name = "UpgradeButton"
-	improve.disabled = legacy_ruined or level_value >= 3 or not game.construction_job.is_empty()
+	improve.disabled = legacy_ruined or level_value >= 3 or game.construction_busy()
 	if legacy_ruined:
 		label(18, sheet_column, tr_text("Руины нельзя улучшать. Сначала восстановите дом.", "Ruins cannot be upgraded. Rebuild the home first.")).add_theme_color_override("font_color", Color("b35b49"))
 	var more := button(sheet_column if narrow_screen else action_row, tr_text("Ещё", "More"), open_building_more)

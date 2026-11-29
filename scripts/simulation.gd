@@ -1657,6 +1657,84 @@ func apply_service_neglect_damage(amount: int, identifiers: Array) -> void:
 
 const CONSTRUCTION_DURATION := 6.0
 
+# Purchased boosts: id -> unix expiry (0 = permanent).
+const BOOST_IDS := ["queue_day", "queue_forever", "speed_day", "fire_shield", "income_day"]
+var boosts: Dictionary = {}
+var parallel_finished: Array[Dictionary] = []
+
+# Timed arcade quests: next one becomes available at this unix time.
+const QUEST_ROTATION := ["fire", "pizza", "ambulance"]
+const QUEST_COOLDOWN := 600
+var quest_next_unix := 0
+var quest_serial := 0
+
+func quest_available() -> bool:
+	if quest_next_unix <= 0:
+		quest_next_unix = int(Time.get_unix_time_from_system()) + 120
+	return int(Time.get_unix_time_from_system()) >= quest_next_unix and territory.buildings.size() >= 3
+
+func quest_kind() -> String:
+	return QUEST_ROTATION[quest_serial % QUEST_ROTATION.size()]
+
+func quest_reward(kind: String) -> Dictionary:
+	match kind:
+		"pizza": return {"boost": "income_day", "seconds": 3600}
+		"ambulance": return {"boost": "speed_day", "seconds": 3600}
+	return {"cash": 400 + 60 * maxi(1, city_level())}
+
+func finish_quest(success: bool) -> Dictionary:
+	var kind := quest_kind()
+	var reward := quest_reward(kind) if success else {}
+	quest_serial += 1
+	quest_next_unix = int(Time.get_unix_time_from_system()) + (QUEST_COOLDOWN if success else QUEST_COOLDOWN / 2)
+	if reward.has("cash"):
+		budget += int(reward.cash)
+	elif reward.has("boost"):
+		grant_boost(str(reward.boost), int(reward.seconds))
+	save_game()
+	return reward
+
+func boost_active(id: String) -> bool:
+	if not boosts.has(id):
+		return false
+	var expiry := int(boosts[id])
+	return expiry == 0 or expiry > int(Time.get_unix_time_from_system())
+
+func boost_seconds_left(id: String) -> int:
+	if not boosts.has(id):
+		return 0
+	var expiry := int(boosts[id])
+	if expiry == 0:
+		return -1
+	return maxi(0, expiry - int(Time.get_unix_time_from_system()))
+
+func grant_boost(id: String, seconds: int = 0) -> void:
+	if id not in BOOST_IDS:
+		return
+	if seconds <= 0:
+		boosts[id] = 0
+	elif boost_active(id) and int(boosts.get(id, 0)) == 0:
+		return
+	else:
+		var base := maxi(int(Time.get_unix_time_from_system()), int(boosts.get(id, 0)))
+		boosts[id] = base + seconds
+	save_game()
+
+func construction_slots() -> int:
+	return 2 if (boost_active("queue_forever") or boost_active("queue_day")) else 1
+
+func construction_speed() -> float:
+	return 2.0 if boost_active("speed_day") else 1.0
+
+func construction_busy() -> bool:
+	if construction_slots() <= 1:
+		return not construction_job.is_empty() or not parallel_construction_jobs.is_empty()
+	var running := 0
+	for task in active_construction_jobs():
+		if str(task.get("kind", "")) != "departing":
+			running += 1
+	return running >= construction_slots()
+
 func active_construction_jobs() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	if not construction_job.is_empty():
@@ -1703,12 +1781,12 @@ func grid_work_busy(col: int, row: int, type_id: String, kind: String = "build_g
 	return construction_conflict({"col": col, "row": row, "type_id": type_id, "kind": kind})
 
 func start_legacy_construction(index: int, type_id: String) -> bool:
-	if not construction_job.is_empty() or index < 0 or index >= 24 or buildings[index] != "empty" or type_id not in ["house", "cafe", "park"] or budget < Catalog.cost(type_id) or city_level() < Catalog.unlock_level(type_id):
+	if construction_busy() or index < 0 or index >= 24 or buildings[index] != "empty" or type_id not in ["house", "cafe", "park"] or budget < Catalog.cost(type_id) or city_level() < Catalog.unlock_level(type_id):
 		return false
 	return _start_construction({"kind": "build_legacy", "type_id": type_id, "index": index, "col": -1, "row": -1, "cost": Catalog.cost(type_id)})
 
 func start_grid_construction(col: int, row: int, type_id: String) -> bool:
-	if not construction_job.is_empty() or budget < Catalog.cost(type_id):
+	if construction_busy() or budget < Catalog.cost(type_id):
 		return false
 	if Catalog.is_farm(type_id) and not territory.bridge_built:
 		return false
@@ -1733,7 +1811,7 @@ func initial_building_allowed(col: int, row: int, type_id: String) -> bool:
 	return type_id == TerritoryGrid.CITY_HALL_TYPE and Vector2i(col, row) == TerritoryGrid.CITY_HALL_SITE
 
 func start_grid_upgrade(identifier: String) -> bool:
-	if not construction_job.is_empty():
+	if construction_busy():
 		return false
 	var entry := territory.building_by_id(identifier)
 	if entry.is_empty() or entry.has("legacy_plot") or not Catalog.LEVELS.has(entry.type_id) or is_ruined(identifier) or bool(entry.get("shanty", false)) or not logistics_upgrade_allowed(entry):
@@ -1749,34 +1827,34 @@ func start_grid_upgrade(identifier: String) -> bool:
 
 func start_legacy_upgrade(index: int) -> bool:
 	var identifier := "pine_district_legacy_%d" % index
-	if not construction_job.is_empty() or upgrade_cost(index) <= 0 or budget < upgrade_cost(index) or is_ruined(identifier):
+	if construction_busy() or upgrade_cost(index) <= 0 or budget < upgrade_cost(index) or is_ruined(identifier):
 		return false
 	return _start_construction({"kind": "upgrade_legacy", "type_id": buildings[index], "index": index,
 		"level": building_level(index), "col": -1, "row": -1, "cost": upgrade_cost(index)})
 
 func start_grid_clear(col: int, row: int) -> bool:
-	if not construction_job.is_empty() or budget < 5 or territory.placement_reason(col, row, "clear") != "":
+	if construction_busy() or budget < 5 or territory.placement_reason(col, row, "clear") != "":
 		return false
 	return _start_construction({"kind": "clear", "type_id": "", "col": col, "row": row, "cost": 5})
 
 func start_grid_road(col: int, row: int) -> bool:
-	if not construction_job.is_empty() or (empty_city_mode and not has_city_hall()) or budget < 12 or territory.placement_reason(col, row, "road") != "":
+	if construction_busy() or (empty_city_mode and not has_city_hall()) or budget < 12 or territory.placement_reason(col, row, "road") != "":
 		return false
 	return _start_construction({"kind": "road", "type_id": "", "col": col, "row": row, "cost": 12})
 
 func start_grid_demolition(identifier: String) -> bool:
-	if not construction_job.is_empty() or not can_demolish_grid_building(identifier):
+	if construction_busy() or not can_demolish_grid_building(identifier):
 		return false
 	var entry := territory.building_by_id(identifier)
 	return _start_construction({"kind": "demolish_grid", "type_id": entry.type_id, "identifier": identifier, "col": entry.col, "row": entry.row, "cost": 0})
 
 func start_legacy_demolition(index: int) -> bool:
-	if not construction_job.is_empty() or index < 0 or index >= 24 or not Catalog.LEVELS.has(buildings[index]) or (job != "" and (target_instance_id == "pine_district_legacy_%d" % index or depot_instance_id == "pine_district_legacy_%d" % index)):
+	if construction_busy() or index < 0 or index >= 24 or not Catalog.LEVELS.has(buildings[index]) or (job != "" and (target_instance_id == "pine_district_legacy_%d" % index or depot_instance_id == "pine_district_legacy_%d" % index)):
 		return false
 	return _start_construction({"kind": "demolish_legacy", "type_id": buildings[index], "index": index, "col": -1, "row": -1, "cost": 0})
 
 func start_road_demolition(col: int, row: int) -> bool:
-	if not construction_job.is_empty() or not can_demolish_road(col, row):
+	if construction_busy() or not can_demolish_road(col, row):
 		return false
 	return _start_construction({"kind": "demolish_road", "type_id": "", "col": col, "row": row, "cost": 0})
 
@@ -1929,6 +2007,16 @@ func _finish_construction() -> bool:
 		save_game()
 		return true
 	construction_job = {}
+	var result := _apply_construction(task)
+	if not result:
+		construction_job = task
+		construction_job.failed = true
+		save_game()
+		return false
+	evaluate_campaign_stage()
+	return _begin_departure(task)
+
+func _apply_construction(task: Dictionary) -> bool:
 	var kind := str(task.get("completed_kind", task.get("kind", "")))
 	var result := false
 	match kind:
@@ -1943,12 +2031,9 @@ func _finish_construction() -> bool:
 		"demolish_grid": result = demolish_grid_building(str(task.identifier))
 		"demolish_legacy": result = demolish(int(task.index))
 		"demolish_road": result = demolish_road(int(task.col), int(task.row))
-	if not result:
-		construction_job = task
-		construction_job.failed = true
-		save_game()
-		return false
-	evaluate_campaign_stage()
+	return result
+
+func _begin_departure(task: Dictionary) -> bool:
 	# Preserve the worksite until the two vehicles visibly roll away.
 	var departure := task.duplicate(true)
 	departure.kind = "departing"
@@ -1980,6 +2065,8 @@ func record_income(entry: Dictionary) -> int:
 			amount /= 2
 	if is_residential_type(entry.type_id):
 		amount = int(amount * float(100 - house_damage(entry.instance_id)) / 100.0)
+	if boost_active("income_day"):
+		amount *= 2
 	return amount
 
 func clear_grid_cell(col: int, row: int, reserved: bool = false) -> bool:
@@ -2416,11 +2503,18 @@ func fire_severity(identifier: String) -> int:
 func fire_warning_left(identifier: String) -> float:
 	return float(fires.get(identifier, {}).get("warning_left", 0.0))
 
+func ruin_rebuild_cost(identifier: String) -> int:
+	# A building burnt to the ground is rebuilt from scratch at full price.
+	var entry := territory.building_by_id(identifier)
+	if entry.is_empty():
+		return maxi(120, Catalog.cost("house"))
+	return maxi(120, Catalog.cost(str(entry.type_id)))
+
 func repair_fire_damage(identifier: String) -> bool:
 	var damage := house_damage(identifier)
 	var ruined := is_ruined(identifier)
 	var entry := territory.building_by_id(identifier)
-	var base_price := 120 if entry.is_empty() else maxi(120, int(Catalog.cost(str(entry.type_id)) / 2))
+	var base_price := ruin_rebuild_cost(identifier)
 	var price := base_price if ruined else 40 + damage
 	# Only an active fire on this building prevents repair. An unrelated fire or
 	# service trip elsewhere in the city must not disable construction globally.
@@ -2463,7 +2557,7 @@ func restore_grid_ruin(identifier: String, reserved: bool = false) -> bool:
 	if entry.is_empty() or entry.has("legacy_plot") or not is_ruined(identifier):
 		return false
 	if not reserved:
-		var price := 120
+		var price := ruin_rebuild_cost(identifier)
 		if budget < price:
 			return false
 		budget -= price
@@ -2478,9 +2572,10 @@ func restore_legacy_ruin(index: int, reserved: bool = false) -> bool:
 	if index < 0 or index >= 24 or buildings[index] != "house" or not is_ruined("pine_district_legacy_%d" % index):
 		return false
 	if not reserved:
-		if budget < 120:
+		var legacy_price := ruin_rebuild_cost("pine_district_legacy_%d" % index)
+		if budget < legacy_price:
 			return false
-		budget -= 120
+		budget -= legacy_price
 	var identifier := "pine_district_legacy_%d" % index
 	fire_damage.erase(identifier)
 	fire_ruins.erase(identifier)
@@ -2786,10 +2881,26 @@ func tick(delta: float, movement_allowed: bool = true, movement_fraction: float 
 			incident_clock = 0.0
 		if tick_city_problems(delta):
 			changed = true
+	if construction_job.is_empty() and not parallel_construction_jobs.is_empty():
+		construction_job = parallel_construction_jobs.pop_front()
+		changed = true
+	var build_delta := delta * construction_speed()
 	if not construction_job.is_empty():
-		construction_job.remaining = maxf(0.0, float(construction_job.remaining) - delta)
+		var main_delta := build_delta if str(construction_job.get("kind", "")) != "departing" else delta
+		construction_job.remaining = maxf(0.0, float(construction_job.remaining) - main_delta)
 		if float(construction_job.remaining) <= 0.0:
 			_finish_construction()
+			changed = true
+	for pending: Dictionary in parallel_construction_jobs.duplicate():
+		pending.remaining = maxf(0.0, float(pending.remaining) - build_delta)
+		if float(pending.remaining) <= 0.0:
+			parallel_construction_jobs.erase(pending)
+			if _apply_construction(pending):
+				parallel_finished.append(pending)
+				evaluate_campaign_stage()
+			else:
+				budget += int(pending.get("cost", 0))
+			save_game()
 			changed = true
 	for raw_id in fires.keys():
 		var identifier := str(raw_id)
@@ -2812,6 +2923,15 @@ func tick(delta: float, movement_allowed: bool = true, movement_fraction: float 
 					var neighbor := fire_spread_target(identifier)
 					if neighbor != "":
 						fires[neighbor] = {"phase": "warning", "warning_left": 16.0, "elapsed": 0.0, "danger": 1, "spread_checked": false, "cause": "spread_from_neighbor"}
+			if house_damage(identifier) >= 100 and boost_active("fire_shield"):
+				fire_damage[identifier] = 90.0
+				fires.erase(identifier)
+				if job == "fire" and target_instance_id == identifier:
+					begin_primary_fire_return()
+				if fire_jobs.has(identifier):
+					begin_secondary_fire_return(identifier)
+				changed = true
+				continue
 			if house_damage(identifier) >= 100:
 				fire_ruins[identifier] = true
 				fires.erase(identifier)
@@ -3344,7 +3464,7 @@ func save_game() -> void:
 		"signal_fixed": signal_fixed, "buildings": buildings, "job": job, "job_phase": job_phase, "route": points, "target_instance_id": target_instance_id, "depot_instance_id": depot_instance_id,
 		"route_index": route_index, "vehicle": [vehicle.x, vehicle.y, vehicle.z],
 		"repair_left": repair_left, "job_problem_id": job_problem_id, "income_clock": income_clock, "service_neglect_clock": service_neglect_clock, "housing_neglect_clock": housing_neglect_clock, "housing_neglect": housing_neglect, "public_discontent_clock": public_discontent_clock, "transit": transit.data(), "fire_triggered": fire_triggered, "fires": active_fires, "fire_damage": fire_damage,
-		"fire_ruins": fire_ruins, "fire_jobs": encoded_fire_jobs, "job_vehicle_id": job_vehicle_id, "jam_cleared": jam_cleared, "police_job": encoded_police_job, "construction_job": construction_job,
+		"fire_ruins": fire_ruins, "fire_jobs": encoded_fire_jobs, "job_vehicle_id": job_vehicle_id, "jam_cleared": jam_cleared, "police_job": encoded_police_job, "construction_job": construction_job, "parallel_construction_jobs": parallel_construction_jobs, "boosts": boosts, "quest_next_unix": quest_next_unix, "quest_serial": quest_serial,
 		"incident_seed": incident_seed, "incident_rng_state": str(incident_rng.state), "incident_clock": incident_clock, "incidents": incidents,
 		"last_incident_type": last_incident_type, "incident_type_cooldowns": incident_type_cooldowns, "fire_cooldown_left": fire_cooldown_left, "farm_stock": farm_stock, "day_time": day_time, "battery_charge": battery_charge, "farm_grain": farm_grain, "farm_flour": farm_flour, "farm_blueprint": farm_blueprint, "market_order_amount": market_order_amount, "market_order_reward": market_order_reward, "market_order_days_left": market_order_days_left, "market_order_fresh": market_order_fresh, "market_order_id": market_order_id, "market_order_serial": market_order_serial, "market_order_history": market_order_history, "notification_history": notification_history,
 		"district_house_limit": district_house_limit, "district_tasks": district_tasks, "external_locations": external_locations.data()}
@@ -3769,6 +3889,18 @@ func load_game() -> bool:
 			police_job.route = normalized_police_return
 			police_job.route_index = 0
 	construction_job = loaded_construction
+	parallel_construction_jobs.clear()
+	for raw_parallel: Variant in data.get("parallel_construction_jobs", []):
+		if raw_parallel is Dictionary and float(raw_parallel.get("remaining", 0.0)) > 0.0 and str(raw_parallel.get("kind", "")) != "departing":
+			parallel_construction_jobs.append(raw_parallel)
+	quest_next_unix = int(data.get("quest_next_unix", 0))
+	quest_serial = int(data.get("quest_serial", 0))
+	boosts.clear()
+	var raw_boosts: Variant = data.get("boosts", {})
+	if raw_boosts is Dictionary:
+		for boost_key in raw_boosts:
+			if str(boost_key) in BOOST_IDS:
+				boosts[str(boost_key)] = int(raw_boosts[boost_key])
 	incident_seed = int(data.get("incident_seed", 48291))
 	incident_clock = maxf(0.0, float(data.get("incident_clock", 0.0)))
 	last_incident_type = str(data.get("last_incident_type", ""))

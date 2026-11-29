@@ -1557,3 +1557,9 @@ release-сборке тестовые кнопки и экран не созда
 - Вовлечение: при открытии дороги/очереди локации — праздничный баннер, салют над кампусом и звук; в «Обзоре региона» строка цели «➜ что дальше»; на кнопке обзора точка ●, когда есть доступное действие.
 - События локаций (`ExternalLocations.EVENT_INFO`): раз в 3–5 минут на продуктивном кампусе случается событие (туман в аэропорту, снегопад у депо, шторм над энергокомплексом, засуха на ферме): отдача −50% на ~110 с. Игрок может решить за 400 (возврат 150) в листе локации. Визуал: дымка / снег / дождь и молнии / сухая земля. Сохраняется. Тест `regional_events_test.gd`.
 - Копии сохранений (`scripts/save_transfer.gd`): Настройки → «Копия сохранения…»: сохранить в любой файл/на Google Диск через системное окно выбора (DisplayServer.file_dialog_show), загрузить из файла с проверкой, автокопии каждые 5 мин (6 последних) и копия «до загрузки». Не проверено на телефоне: запись в content:// (Диск) зависит от Android SAF в Godot 4.6. Тест `save_transfer_test.gd`.
+
+## Boosts, ruins and quests
+- Ruined (burnt-down) buildings are rebuilt from scratch at full catalogue price (`ruin_rebuild_cost`).
+- Boosts (`Simulation.boosts`, id -> unix expiry, 0 = forever): `queue_day`, `queue_forever` (2nd construction slot, `parallel_construction_jobs`), `speed_day` (construction x2), `fire_shield` (fire cannot ruin a building), `income_day` (x2 income). Purchases are stubbed: free only in debug builds, Google Play Billing to be connected at release.
+- Mini quests (`scripts/quest_game.gd`): 60 s arcade games (fire / pizza / ambulance), offered every ~10 min via the 🎯 button; reward = cash or a 1 h boost.
+- When the HUD is collapsed, its toggle button moves to the top-right corner.

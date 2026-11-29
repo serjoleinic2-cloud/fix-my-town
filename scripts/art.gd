@@ -135,48 +135,55 @@ static func lamp(parent: Node3D, pos: Vector3, pole_height: float = 6.2, angle: 
 	box(node, Vector3(0.35, pole_height, 0), Vector3(0.72, 0.13, 0.16), Color("58666c"))
 	box(node, Vector3(0.62, pole_height - 0.08, 0), Vector3(0.34, 0.16, 0.3), Color("edf0dc"))
 	glow(node, Vector3(0.62, pole_height - 0.2, 0), Vector3(0.3, 0.08, 0.26), Color("ffe6a0"), 1.0, group)
-	# Soft light pools on the ground: a wide ambient circle around the pole and a
-	# brighter ellipse in front of the lamp head (the arm points along +x).
-	light_pool(node, Vector3(0.2, 0.235 - pos.y, 0), Vector2(9.6, 9.6), 0.5, group)
-	light_pool(node, Vector3(2.1, 0.24 - pos.y, 0), Vector2(6.6, 4.6), 0.75, group)
+	# One soft light pool on the ground: a wide ambient circle around the pole
+	# plus a brighter lobe in front of the lamp head (the arm points along +x).
+	# A single baked quad keeps overdraw and draw calls low on phones.
+	if LIGHT_POOLS:
+		light_pool(node, Vector3(POOL_CENTER_X, 0.235 - pos.y, 0), group)
 	return node
 
+# Set to false to measure the cost of the night light pools on a device.
+const LIGHT_POOLS := true
+const POOL_SIZE := Vector2(10.6, 7.0)
+const POOL_CENTER_X := 0.7
 static var pool_mesh: QuadMesh
-static var pool_materials: Dictionary = {}
+static var pool_material: StandardMaterial3D
 static var pool_texture_cache: ImageTexture
 
 static func pool_texture() -> ImageTexture:
 	if pool_texture_cache == null:
-		var image := Image.create(64, 64, false, Image.FORMAT_RGBA8)
-		for y in range(64):
-			for x in range(64):
-				var d := Vector2(x - 31.5, y - 31.5).length() / 32.0
-				var a := clampf(1.0 - d, 0.0, 1.0)
-				a = a * a * (3.0 - 2.0 * a)
-				image.set_pixel(x, y, Color(1, 1, 1, a))
+		var width := 64
+		var height := 44
+		var image := Image.create(width, height, false, Image.FORMAT_RGBA8)
+		for y in range(height):
+			for x in range(width):
+				var local_x := ((x + 0.5) / width - 0.5) * POOL_SIZE.x + POOL_CENTER_X
+				var local_z := ((y + 0.5) / height - 0.5) * POOL_SIZE.y
+				var ambient := clampf(1.0 - Vector2(local_x - 0.2, local_z).length() / 3.45, 0.0, 1.0)
+				var front := clampf(1.0 - Vector2((local_x - 2.1) / 3.3, local_z / 2.2).length(), 0.0, 1.0)
+				ambient = ambient * ambient * (3.0 - 2.0 * ambient) * 0.5
+				front = front * front * (3.0 - 2.0 * front) * 0.75
+				var alpha := 1.0 - (1.0 - ambient) * (1.0 - front)
+				image.set_pixel(x, y, Color(1, 1, 1, alpha))
 		pool_texture_cache = ImageTexture.create_from_image(image)
 	return pool_texture_cache
 
-static func light_pool(parent: Node3D, pos: Vector3, extent: Vector2, strength: float, group: String) -> MeshInstance3D:
+static func light_pool(parent: Node3D, pos: Vector3, group: String) -> MeshInstance3D:
 	if pool_mesh == null:
 		pool_mesh = QuadMesh.new()
-		pool_mesh.size = Vector2.ONE
+		pool_mesh.size = POOL_SIZE
 		pool_mesh.orientation = PlaneMesh.FACE_Y
-	var key := str(strength)
-	if not pool_materials.has(key):
-		var material := StandardMaterial3D.new()
-		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-		material.albedo_texture = pool_texture()
-		material.albedo_color = Color(1.0, 0.86, 0.5, strength)
-		pool_materials[key] = material
+		pool_material = StandardMaterial3D.new()
+		pool_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		pool_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		pool_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		pool_material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		pool_material.albedo_texture = pool_texture()
+		pool_material.albedo_color = Color(1.0, 0.86, 0.5, 1.0)
 	var item := MeshInstance3D.new()
 	item.mesh = pool_mesh
-	item.material_override = pool_materials[key]
+	item.material_override = pool_material
 	item.position = pos
-	item.scale = Vector3(extent.x, 1.0, extent.y)
 	item.set_meta("dynamic", true)
 	item.add_to_group(group)
 	item.visible = lamps_on if group == "night_lamps" else night_on

@@ -105,6 +105,11 @@ var audio_button: Button
 var orders_button: Button
 var boosts_button: Button
 var quest_button: Button
+var mission_handle: Button
+var mission_open := true
+var mission_slide := 0.0
+var mission_tween: Tween
+var event_notice: Button
 var quest_game: Control
 var quest_check_clock := 0.0
 var reset_button: Button
@@ -609,6 +614,18 @@ func build_ui() -> void:
 	progress_bar.add_theme_stylebox_override("background", style(Color("dbddd9"), 6))
 	progress_bar.add_theme_stylebox_override("fill", style(Color("3c9ed8"), 6))
 	mission_column.add_child(progress_bar)
+	mission_handle = button(screen, "›", toggle_mission, true)
+	mission_handle.name = "MissionHandle"
+	mission_handle.add_theme_font_size_override("font_size", 22)
+	event_notice = button(screen, "", open_event_notice, true)
+	event_notice.name = "EventNotice"
+	event_notice.add_theme_font_size_override("font_size", 19)
+	event_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	event_notice.add_theme_stylebox_override("normal", style(Color("ffe9e4"), 18, Color("d9534f")))
+	event_notice.add_theme_stylebox_override("hover", style(Color("ffddd5"), 18, Color("d9534f")))
+	event_notice.add_theme_stylebox_override("pressed", style(Color("ffcfc5"), 18, Color("b83e3a")))
+	event_notice.add_theme_color_override("font_color", Color("a1352c"))
+	event_notice.visible = false
 	fire_notice = card(screen, Color("fff5ec"))
 	fire_notice.name = "FireDispatchNotice"
 	fire_notice.add_theme_stylebox_override("panel", style(Color("fff5ec"), 14, Color("db7651")))
@@ -718,11 +735,11 @@ func build_ui() -> void:
 	hud_toggle_button.add_theme_stylebox_override("normal", style(Color("d6eafa"), 14, Color("6daed1")))
 	hud_toggle_button.add_theme_stylebox_override("hover", style(Color("c4e2f4"), 14, Color("4d96bd")))
 	hud_toggle_button.add_theme_stylebox_override("pressed", style(Color("acd5ee"), 14, Color("347da8")))
-	region_overview_button = button(screen, "🗺", toggle_region_overview, true)
+	region_overview_button = button(screen, tr_text("Регион", "Map"), toggle_region_overview, true)
 	region_overview_button.name = "RegionOverviewButton"
 	region_overview_button.custom_minimum_size = Vector2(76, 62)
 	region_overview_button.size = Vector2(76, 62)
-	region_overview_button.add_theme_font_size_override("font_size", 28)
+	region_overview_button.add_theme_font_size_override("font_size", 15)
 	region_overview_button.tooltip_text = tr_text("Показать город и внешние локации", "Show the city and regional landmarks")
 	region_chip_row = GridContainer.new()
 	region_chip_row.name = "RegionChips"
@@ -818,9 +835,21 @@ func update_layout() -> void:
 	var tool_x: float = size_value.x - safe_right - 76.0
 	var tool_y: float = (safe_top + 78.0) if hud_collapsed else (hud.position.y + hud.size.y + 8.0)
 	region_overview_button.position = Vector2(tool_x, tool_y)
-	boosts_button.position = Vector2(tool_x - 84.0, tool_y) if not hud_collapsed else Vector2(tool_x, tool_y + 70.0)
-	region_chip_row.position = Vector2(safe_left, hud.position.y + hud.size.y + 78)
-	region_goal_label.position = Vector2(safe_left, hud.position.y + hud.size.y + 214)
+	if hud_collapsed:
+		boosts_button.position = Vector2(tool_x, tool_y)
+		region_overview_button.position = Vector2(tool_x, tool_y + 70.0)
+	else:
+		boosts_button.position = Vector2(tool_x - 84.0, tool_y)
+	if hud_collapsed:
+		# Chips share one row with the boosts button at the top of the screen.
+		region_chip_row.columns = 4
+		region_chip_row.position = Vector2(safe_left, tool_y + 8.0)
+		region_chip_row.size = Vector2(maxf(200.0, tool_x - safe_left - 8.0), 46)
+		region_goal_label.position = Vector2(safe_left, tool_y + 70.0 + 62.0)
+	else:
+		region_chip_row.columns = 2
+		region_chip_row.position = Vector2(safe_left, hud.position.y + hud.size.y + 78)
+		region_goal_label.position = Vector2(safe_left, hud.position.y + hud.size.y + 214)
 	region_goal_label.size = Vector2(maxf(200.0, size_value.x - safe_left - safe_right), 60)
 	var budget_card := hud.find_child("BudgetCard", true, false)
 	var rating_card := hud.find_child("RatingCard", true, false)
@@ -855,10 +884,15 @@ func update_layout() -> void:
 	nav_style.content_margin_bottom = safe_bottom
 	navbar.add_theme_stylebox_override("panel", nav_style)
 	mission.position = Vector2(safe_left, navbar.position.y - 108)
-	mission.size = Vector2(size_value.x - safe_left - safe_right, 88)
+	mission.size = Vector2(size_value.x - safe_left - safe_right - 34.0, 88)
 	if game.empty_city_mode:
 		mission.position.y -= 22
 		mission.size.y = 110
+	mission_handle.size = Vector2(30, mission.size.y)
+	mission_handle.position = Vector2(size_value.x - safe_right - 30.0, mission.position.y)
+	event_notice.position = Vector2(safe_left, mission.position.y)
+	event_notice.size = Vector2(size_value.x - safe_left - safe_right, mission.size.y)
+	apply_mission_slide()
 	fire_notice.position = Vector2(safe_left, tools.position.y + tools.size.y + 8)
 	fire_notice.size = Vector2(size_value.x - safe_left - safe_right, 72)
 	if not top_status_embedded:
@@ -1117,7 +1151,7 @@ func rebuild_regional_forest() -> void:
 func update_region_button_badge() -> void:
 	if region_overview_button == null or region_overview_active:
 		return
-	region_overview_button.text = "🗺●" if region_has_action() else "🗺"
+	region_overview_button.text = tr_text("Регион", "Map") + (" ●" if region_has_action() else "")
 
 var last_region_event: String = ""
 
@@ -1869,8 +1903,9 @@ func rebuild_region_chips() -> void:
 		var warn := "⚠ " if game.external_locations.event_active(location_id) else ""
 		var chip := button(region_chip_row, warn + "%s %d/%d" % [region_short_name(location_id), done, total], open_region_sheet.bind(location_id))
 		chip.name = "RegionChip_%s" % location_id
-		chip.custom_minimum_size = Vector2(150, 52)
-		chip.add_theme_font_size_override("font_size", 15)
+		chip.custom_minimum_size = Vector2(0, 46) if hud_collapsed else Vector2(150, 52)
+		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		chip.add_theme_font_size_override("font_size", 13 if hud_collapsed else 15)
 
 func region_next_action() -> Dictionary:
 	var locations: ExternalLocations = game.external_locations
@@ -2607,7 +2642,7 @@ const BOOST_CATALOG := [
 	{"id": "queue_day", "icon": "🏠", "ru": "Вторая очередь · 24 ч", "en": "Second queue · 24 h", "ru_d": "Две стройки одновременно на сутки.", "en_d": "Two builds at once for a day.", "price": "$0.99", "seconds": 86400},
 	{"id": "queue_forever", "icon": "🏠", "ru": "Вторая очередь · навсегда", "en": "Second queue · forever", "ru_d": "Вторая бригада строителей — навсегда.", "en_d": "A second crew, permanently.", "price": "$4.99", "seconds": 0},
 	{"id": "speed_day", "icon": "⏩", "ru": "Ускорение ×2 · 24 ч", "en": "Speed ×2 · 24 h", "ru_d": "Стройка идёт вдвое быстрее сутки.", "en_d": "Construction twice as fast for a day.", "price": "$1.99", "seconds": 86400},
-	{"id": "fire_shield", "icon": "🛡", "ru": "Огнестойкость · 24 ч", "en": "Fireproofing · 24 h", "ru_d": "Пожар не сожжёт здание дотла, пока буст активен.", "en_d": "Fires cannot burn a building to the ground while active.", "price": "$1.49", "seconds": 86400},
+	{"id": "fire_shield", "icon": "🔥", "ru": "Огнестойкость · 24 ч", "en": "Fireproofing · 24 h", "ru_d": "Пожар не сожжёт здание дотла, пока буст активен.", "en_d": "Fires cannot burn a building to the ground while active.", "price": "$1.49", "seconds": 86400},
 	{"id": "income_day", "icon": "💰", "ru": "Доход ×2 · 24 ч", "en": "Income ×2 · 24 h", "ru_d": "Здания приносят вдвое больше денег сутки.", "en_d": "Buildings earn twice as much for a day.", "price": "$1.99", "seconds": 86400},
 ]
 
@@ -5291,6 +5326,8 @@ func toggle_hud() -> void:
 	if audio != null:
 		audio.play_ui("tap")
 	update_layout()
+	if region_overview_active:
+		rebuild_region_chips()
 
 func start_quest() -> void:
 	if quest_game != null or not game.quest_available():
@@ -5328,6 +5365,7 @@ func update_quest_button(delta: float) -> void:
 	quest_check_clock -= delta
 	if quest_check_clock <= 0.0:
 		quest_check_clock = 1.0
+		update_mission_visibility()
 		quest_button.visible = quest_game == null and game.quest_available()
 		quest_button.tooltip_text = tr_text("Мини-квест: ", "Mini quest: ") + QuestGame.title_of(game.quest_kind(), game.language)
 	if quest_button.visible:
@@ -7185,12 +7223,49 @@ func request_demolition(index: int) -> void:
 	dialog.close_requested.connect(dialog.queue_free)
 	popup_safe_dialog(dialog, Vector2i(480, 570))
 
+func apply_mission_slide() -> void:
+	if mission == null:
+		return
+	var closed_x: float = screen.size.x + 12.0
+	mission.position.x = lerpf(safe_left, closed_x, mission_slide)
+	mission_handle.text = "›" if mission_open else "‹"
+
+func toggle_mission() -> void:
+	mission_open = not mission_open
+	if mission_tween != null:
+		mission_tween.kill()
+	mission_tween = create_tween()
+	mission_tween.tween_method(func(value: float) -> void:
+		mission_slide = value
+		apply_mission_slide(), mission_slide, 0.0 if mission_open else 1.0, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+func open_event_notice() -> void:
+	var location_id: String = game.external_locations.active_event_location()
+	if location_id != "":
+		open_region_sheet(location_id)
+
+func update_event_notice() -> void:
+	if event_notice == null:
+		return
+	var location_id: String = game.external_locations.active_event_location()
+	var show_event: bool = location_id != "" and not sheet.visible
+	event_notice.visible = show_event
+	if show_event:
+		var info := region_event_summary(location_id)
+		event_notice.text = "⚠ %s\n%s" % [tr_text(str(info.title_ru), str(info.title_en)), tr_text("Нажмите, чтобы решить · %d", "Tap to fix · %d") % ExternalLocations.EVENT_FIX_COST]
+	if mission.visible and show_event:
+		mission.hide()
+	mission_handle.visible = mission.visible and not show_event
+
 func update_mission_visibility() -> void:
 	if game.empty_city_mode:
 		var stage_content_ready: bool = game.campaign_stage != 11 or game.territory.river_frontier_ready()
 		mission.visible = not sheet.visible and not game.campaign_complete_pending and stage_content_ready
 	else:
 		mission.visible = not sheet.visible and (not game.completed or completion_left > 0)
+	if event_notice != null and game.external_locations.active_event_location() != "":
+		mission.visible = false
+	update_event_notice()
 
 func maybe_offer_subsidy() -> void:
 	if not game.can_offer_subsidy() or (subsidy_dialog != null and is_instance_valid(subsidy_dialog)):

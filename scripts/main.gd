@@ -1177,7 +1177,7 @@ func sync_region_events() -> void:
 func refresh_regional_campuses() -> void:
 	for location_id: String in regional_campuses:
 		var campus: RegionalCampus = regional_campuses[location_id]
-		campus.apply_state(game.campaign_stage, game.external_locations)
+		campus.apply_state(game.campaign_stage, game.external_locations, game.territory)
 
 func build_regional_horizon_fog() -> void:
 	# One mist ring around every campus footprint; see regional_fog.gd.

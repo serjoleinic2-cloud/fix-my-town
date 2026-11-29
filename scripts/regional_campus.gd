@@ -5,6 +5,7 @@ extends Node3D
 ## modules that appear one by one as the player builds them. Every module has
 ## its own moving details so the place visibly lives.
 class_name RegionalCampus
+const TerritoryGrid = preload("res://scripts/territory_grid.gd")
 
 const Art = preload("res://scripts/art.gd")
 const ExternalLocations = preload("res://scripts/external_locations.gd")
@@ -209,7 +210,9 @@ func build_base() -> void:
 		box(self, Vector3(x * (size.x * 0.5 + 0.7), 0.5, 0), Vector3(0.4, 0.6, size.y + 1.6), Color("c9c6b8"))
 	box(self, Vector3(0, 0.5, -size.y * 0.5 - 0.7), Vector3(size.x + 1.6, 0.6, 0.4), Color("c9c6b8"))
 	for x in [-1, 1]:
-		box(self, Vector3(x * (size.x * 0.5 - 0.7), 0.5, size.y * 0.5 + 0.7), Vector3(size.x * 0.5 - 4.0, 0.6, 0.4), Color("c9c6b8"))
+		var front_inner := 5.7
+		var front_outer := size.x * 0.5 + 0.9
+		box(self, Vector3(x * (front_inner + front_outer) * 0.5, 0.5, size.y * 0.5 + 0.7), Vector3(front_outer - front_inner, 0.6, 0.4), Color("c9c6b8"))
 		box(self, Vector3(x * 5.2, 2.2, size.y * 0.5 + 0.7), Vector3(0.9, 4.2, 0.9), Color("8b8d88"))
 	box(self, Vector3(0, 4.3, size.y * 0.5 + 0.7), Vector3(11.4, 0.7, 0.9), Color("65727a"))
 	var title := Label3D.new()
@@ -225,24 +228,46 @@ func build_base() -> void:
 	for x in [-6.0, 6.0]:
 		Art.lamp(self, Vector3(x, 0.2, size.y * 0.5 + 2.5), 5.2, 0.0, "night_glow")
 
+const ROAD_SEGMENT := 4.8
+var road_segments: Array[Dictionary] = []
+var road_vehicles: Array[Node3D] = []
+
 func build_access_road() -> void:
 	var length: float = ROAD_LENGTH.get(location_id, 40.0)
 	var z0 := size.y * 0.5 + 1.4
-	box(road_group, Vector3(0, 0.16, z0 + length * 0.5), Vector3(7.4, 0.12, length), Color("49545a"))
-	for strip in [-3.9, 3.9]:
-		box(road_group, Vector3(strip, 0.2, z0 + length * 0.5), Vector3(0.9, 0.1, length), Color("d7d2c1"))
-	var dashes := int(length / 5.0)
-	for d in range(dashes):
-		box(road_group, Vector3(0, 0.23, z0 + 2.5 + float(d) * 5.0), Vector3(0.3, 0.05, 2.6), Color("f2e8a0"))
-	for d in range(int(length / 12.0)):
-		var z := z0 + 6.0 + float(d) * 12.0
-		Art.lamp(road_group, Vector3(-4.8, 0.2, z), 5.0, 0.0, "night_glow")
-		Art.lamp(road_group, Vector3(4.8, 0.2, z), 5.0, PI, "night_glow")
+	var count := int(ceil(length / ROAD_SEGMENT))
+	var seg := length / float(count)
+	for i in range(count):
+		var zc := z0 + (float(i) + 0.5) * seg
+		var node := Node3D.new()
+		node.name = "RoadSegment%d" % i
+		road_group.add_child(node)
+		var bridge := Node3D.new()
+		bridge.name = "BridgeDeck"
+		bridge.visible = false
+		node.add_child(bridge)
+		box(node, Vector3(0, 0.16, zc), Vector3(7.4, 0.12, seg + 0.02), Color("49545a"))
+		for strip in [-3.9, 3.9]:
+			box(node, Vector3(strip, 0.2, zc), Vector3(0.9, 0.1, seg + 0.02), Color("d7d2c1"))
+		box(node, Vector3(0, 0.23, zc), Vector3(0.3, 0.05, seg * 0.55), Color("f2e8a0"))
+		# Bridge deck: raised slab with parapets, shown only over the river.
+		box(bridge, Vector3(0, 0.34, zc), Vector3(8.2, 0.3, seg + 0.02), Color("8b9298"))
+		for side in [-1.0, 1.0]:
+			box(bridge, Vector3(side * 4.0, 0.85, zc), Vector3(0.3, 0.7, seg + 0.02), Color("e8ebe6"))
+			box(bridge, Vector3(side * 3.0, 0.1, zc), Vector3(0.7, 0.4, 0.7), Color("6d757b"))
+		var lamp_node := Node3D.new()
+		node.add_child(lamp_node)
+		if i % 2 == 1:
+			Art.lamp(lamp_node, Vector3(-4.8, 0.2, zc), 5.0, 0.0, "night_glow")
+			Art.lamp(lamp_node, Vector3(4.8, 0.2, zc), 5.0, PI, "night_glow")
+		road_segments.append({"node": node, "bridge": bridge, "z": zc})
 	# A service vehicle shuttles between the city edge and the gate.
 	var colors := {"airport": Color("e9b53a"), "rail_depot": Color("c75a3f"), "energy_complex": Color("3f8fc7"), "farm_campus": Color("6f9a4e")}
 	var service := vehicle(road_group, colors.get(location_id, Color("d0d0d0")), 3.4, 1.5, 1.2)
+	road_vehicles.append(service)
 	shuttle(service, Vector3(1.8, 0, z0 + length - 2.0), Vector3(1.8, 0, z0 + 3.0), 6.0, 4.0)
 	var back := vehicle(road_group, Color("e6e2d4"), 2.6, 1.2, 0.9)
+	road_vehicles.append(back)
 	shuttle(back, Vector3(-1.8, 0, z0 + 3.0), Vector3(-1.8, 0, z0 + length - 2.0), 5.0, 6.0, 3.0)
 
 func build_road_marker() -> void:
@@ -294,7 +319,7 @@ func build_airport() -> void:
 
 	# Module 1: runway with markings, edge lights and landing/departing aircraft.
 	g = module_groups[1]
-	box(g, Vector3(0, 0.3, -14), Vector3(54, 0.12, 6.4), Color("3f484d"))
+	box(g, Vector3(0, 0.3, -14), Vector3(57.2, 0.12, 6.4), Color("3f484d"))
 	for d in range(-12, 13):
 		box(g, Vector3(float(d) * 2.1, 0.38, -14), Vector3(1.2, 0.04, 0.3), Color("efefe4"))
 	for z in [-1.6, -0.5, 0.5, 1.6]:
@@ -676,8 +701,9 @@ func airport_details() -> void:
 		glow(g, Vector3(2.8, 0.5, -11.0 + float(n) * 1.9), Vector3(0.25, 0.25, 0.25), Color("7dd3ff"))
 		glow(g, Vector3(7.2, 0.5, -11.0 + float(n) * 1.9), Vector3(0.25, 0.25, 0.25), Color("7dd3ff"))
 	for n in range(10):
-		var approach := glow(g, Vector3(-31.0 - float(n) * 5.0, 0.7, -14.0), Vector3(0.5, 0.5, 2.4 if n % 3 == 0 else 0.9), Color("fffbe0"))
-		night_blink(approach, 2.0, -float(n) * 0.6)
+		# Sequenced flashers run along the paved centreline, never over grass.
+		var approach := glow(g, Vector3(-27.0 + float(n) * 2.6, 0.46, -14.0), Vector3(0.9, 0.12, 0.5), Color("fffbe0"))
+		night_blink(approach, 2.0, -float(n) * 0.3)
 	for n in range(4):
 		glow(g, Vector3(-20.0 + float(n) * 1.0, 0.6, -19.0), Vector3(0.5, 0.4, 0.5), Color("ff4a3f") if n < 2 else Color("fffbe0"))
 	# Ground crew at the stand and service vehicles.
@@ -1227,7 +1253,39 @@ func event_tick(delta: float) -> void:
 		else:
 			lightning_light.light_energy = maxf(0.0, lightning_light.light_energy - delta * 25.0)
 
-func apply_state(stage: int, locations: ExternalLocations) -> void:
+# Trim the access road against the city: it stops at the first building and
+# becomes a bridge where it crosses the river.
+func fit_road_to_city(territory: TerritoryGrid) -> void:
+	if territory == null or road_segments.is_empty():
+		return
+	var blocked := false
+	var any_hidden := false
+	for entry in road_segments:
+		var node: Node3D = entry.node
+		var bridge: Node3D = entry.bridge
+		var over_river := false
+		var over_building := false
+		for lateral in [0.0, -3.9, 3.9]:
+			var world_point := to_global(Vector3(lateral, 0.0, float(entry.z)))
+			var col := roundi((world_point.x - TerritoryGrid.ORIGIN.x) / TerritoryGrid.CELL_SIZE)
+			var row := roundi((world_point.z - TerritoryGrid.ORIGIN.z) / TerritoryGrid.CELL_SIZE)
+			if not territory.in_bounds(col, row):
+				continue
+			if territory.is_river_cell(col, row):
+				over_river = true
+			elif not territory.building_at(col, row).is_empty():
+				over_building = true
+		if over_building:
+			blocked = true
+		node.visible = not blocked
+		bridge.visible = over_river and not blocked
+		any_hidden = any_hidden or blocked
+	for vehicle_node in road_vehicles:
+		vehicle_node.visible = not any_hidden
+
+func apply_state(stage: int, locations: ExternalLocations, territory: TerritoryGrid = null) -> void:
+	if territory != null:
+		fit_road_to_city(territory)
 	var road := locations.road_built(location_id)
 	road_group.visible = road
 	road_marker.visible = (not road) and stage >= locations.road_stage(location_id)

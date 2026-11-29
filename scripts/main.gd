@@ -11,6 +11,7 @@ const GroundRoadVisuals = preload("res://scripts/ground_road_visuals.gd")
 const CitizenPool = preload("res://scripts/citizen_pool.gd")
 const WorldStatusIndicators = preload("res://scripts/world_status_indicators.gd")
 const ExternalLocations = preload("res://scripts/external_locations.gd")
+const SaveTransfer = preload("res://scripts/save_transfer.gd")
 const RegionalFog = preload("res://scripts/regional_fog.gd")
 const RegionalCampus = preload("res://scripts/regional_campus.gd")
 const INK = Color("252c38")
@@ -27,6 +28,7 @@ var territory_visuals: Node3D
 var external_location_visuals: Node3D
 var regional_fog: Node3D
 var regional_refresh_clock: float = 0.0
+var backup_clock: float = 20.0
 var regional_campuses: Dictionary = {}
 var external_location_elapsed: float = 0.0
 var clean_start_visual: bool = false
@@ -4558,6 +4560,10 @@ func _process(delta: float) -> void:
 	for campus: RegionalCampus in regional_campuses.values():
 		campus.animate(delta)
 	RegionalFog.animate(regional_fog, external_location_elapsed)
+	backup_clock -= delta
+	if backup_clock <= 0.0:
+		backup_clock = 300.0
+		autosave_backup()
 	regional_refresh_clock -= delta
 	if regional_refresh_clock <= 0.0:
 		regional_refresh_clock = 0.6
@@ -4866,6 +4872,7 @@ func open_settings() -> void:
 	var zoom_row := hbox(column)
 	button(zoom_row, "−", change_zoom.bind(7.0))
 	button(zoom_row, "+", change_zoom.bind(-7.0))
+	button(column, tr_text("Копия сохранения…", "Save backup…"), open_save_transfer)
 	button(column, t("audio"), open_audio_settings)
 	reset_button = button(column, t("reset"), confirm_reset)
 	dialog.confirmed.connect(dialog.queue_free)
@@ -4873,6 +4880,114 @@ func open_settings() -> void:
 	add_child(dialog)
 	decorate_dialog(dialog)
 	popup_safe_dialog(dialog, Vector2i(450, 770))
+# ------------------------------------------------------ save copies
+func open_save_transfer() -> void:
+	var dialog := AcceptDialog.new()
+	dialog.theme = ui_theme
+	dialog.title = tr_text("Копия сохранения", "Save backup")
+	dialog.ok_button_text = t("audio_done")
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 12)
+	dialog.add_child(column)
+	var note := label(18, column, tr_text("Сохраните город куда угодно: в память телефона, на Google Диск или другое облако через системное окно выбора.", "Save your city anywhere: phone storage, Google Drive or another cloud through the system picker."))
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.custom_minimum_size.x = 400
+	var export_button := button(column, tr_text("Сохранить в файл / на Диск…", "Save to file / Drive…"), pick_export_location.bind(dialog), true)
+	export_button.name = "SaveExport"
+	var import_button := button(column, tr_text("Загрузить из файла…", "Load from file…"), pick_import_file.bind(dialog))
+	import_button.name = "SaveImport"
+	var backups := SaveTransfer.backups()
+	label(18, column, tr_text("Автокопии (последние)", "Automatic copies (latest)"), true)
+	if backups.is_empty():
+		label(16, column, tr_text("Пока нет — копия делается каждые 5 минут и перед загрузкой.", "None yet — a copy is made every 5 minutes and before a load."))
+	for index in range(mini(4, backups.size())):
+		var file_name: String = backups[index]
+		var restore := button(column, restore_caption(file_name), confirm_restore_backup.bind(file_name, dialog))
+		restore.add_theme_font_size_override("font_size", 18)
+		restore.custom_minimum_size.y = 56
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.close_requested.connect(dialog.queue_free)
+	add_child(dialog)
+	decorate_dialog(dialog)
+	popup_safe_dialog(dialog, Vector2i(450, 700))
+
+func restore_caption(file_name: String) -> String:
+	var base := file_name.get_basename()
+	var parts := base.split("_")
+	var kind := tr_text("до загрузки", "before load") if parts[0] == "before" else tr_text("авто", "auto")
+	var stamp := parts[parts.size() - 2] + " " + parts[parts.size() - 1] if parts.size() >= 2 else base
+	if stamp.length() >= 15:
+		stamp = "%s.%s %s:%s" % [stamp.substr(6, 2), stamp.substr(4, 2), stamp.substr(9, 2), stamp.substr(11, 2)]
+	return tr_text("Восстановить: %s · %s", "Restore: %s · %s") % [kind, stamp]
+
+func can_use_native_file_dialog() -> bool:
+	return DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE)
+
+func pick_export_location(dialog: Window) -> void:
+	game.save_game()
+	var name := SaveTransfer.export_name()
+	if not can_use_native_file_dialog():
+		var fallback := "user://exports/" + name
+		DirAccess.make_dir_recursive_absolute("user://exports")
+		var done := SaveTransfer.export_to(fallback, game.save_path)
+		show_short_notice(tr_text("Копия сохранена: %s", "Copy saved: %s") % ProjectSettings.globalize_path(fallback) if done else tr_text("Не удалось сохранить копию", "Could not save the copy"), 6.0)
+		return
+	DisplayServer.file_dialog_show(tr_text("Сохранить город", "Save city"), "", name, false, DisplayServer.FILE_DIALOG_MODE_SAVE_FILE, PackedStringArray(["*.json ; Fix My Town"]), on_export_location_picked)
+
+func on_export_location_picked(status: bool, paths: PackedStringArray, _filter: int) -> void:
+	if not status or paths.is_empty():
+		return
+	var ok := SaveTransfer.export_to(paths[0], game.save_path)
+	show_short_notice(tr_text("Город сохранён в выбранное место.", "City saved to the chosen place.") if ok else tr_text("Не удалось записать в это место. Выберите другое, например «Загрузки».", "Could not write there. Pick another place, such as Downloads."), 6.0)
+
+func pick_import_file(dialog: Window) -> void:
+	if not can_use_native_file_dialog():
+		show_short_notice(tr_text("Выбор файла недоступен на этом устройстве.", "File picking is not available on this device."), 5.0)
+		return
+	DisplayServer.file_dialog_show(tr_text("Загрузить город", "Load city"), "", "", false, DisplayServer.FILE_DIALOG_MODE_OPEN_FILE, PackedStringArray(["*.json ; Fix My Town"]), on_import_file_picked)
+
+func on_import_file_picked(status: bool, paths: PackedStringArray, _filter: int) -> void:
+	if not status or paths.is_empty():
+		return
+	var text := SaveTransfer.read_text(paths[0])
+	var info := SaveTransfer.inspect(text)
+	if not bool(info.get("ok", false)):
+		show_short_notice(tr_text("Это не сохранение Fix My Town или файл повреждён.", "This is not a Fix My Town save, or the file is damaged."), 6.0)
+		return
+	confirm_import(text, info)
+
+func confirm_import(text: String, info: Dictionary) -> void:
+	var dialog := ConfirmationDialog.new()
+	dialog.theme = ui_theme
+	dialog.title = t("confirm")
+	dialog.dialog_text = tr_text("Заменить текущий город сохранением из файла (этап %d)? Текущий город сначала сохранится в автокопию.", "Replace the current city with the file (stage %d)? The current city is backed up first.") % int(info.stage)
+	dialog.ok_button_text = t("ok")
+	dialog.cancel_button_text = t("cancel")
+	add_child(dialog)
+	dialog.confirmed.connect(func():
+		game.save_game()
+		var result := SaveTransfer.import_text(text, game.save_path)
+		if bool(result.get("ok", false)):
+			get_tree().reload_current_scene()
+		else:
+			show_short_notice(tr_text("Не удалось загрузить сохранение.", "Could not load the save."), 5.0))
+	dialog.close_requested.connect(dialog.queue_free)
+	dialog.canceled.connect(dialog.queue_free)
+	decorate_dialog(dialog)
+	popup_safe_dialog(dialog)
+
+func confirm_restore_backup(file_name: String, dialog: Window) -> void:
+	var text := SaveTransfer.read_text(SaveTransfer.BACKUP_DIR + "/" + file_name)
+	var info := SaveTransfer.inspect(text)
+	if not bool(info.get("ok", false)):
+		show_short_notice(tr_text("Эта копия повреждена.", "This copy is damaged."), 4.0)
+		return
+	dialog.queue_free()
+	confirm_import(text, info)
+
+func autosave_backup() -> void:
+	SaveTransfer.make_backup(game.save_path, "auto")
+
 func confirm_reset() -> void:
 	var dialog := ConfirmationDialog.new()
 	dialog.theme = ui_theme

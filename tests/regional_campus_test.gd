@@ -57,6 +57,8 @@ func run() -> void:
 	check(scene.region_goal_label.text.begins_with("➜"), "Goal text is shown in the overview")
 	scene.show_region_celebration("farm_campus", "Test", "Detail")
 	check(scene.region_banner != null and scene.region_banner.visible, "Celebration banner shows")
+	scene.open_save_transfer()
+	check(scene.find_child("SaveExport", true, false) != null and scene.find_child("SaveImport", true, false) != null, "Save transfer dialog has export and import")
 	if failures == 0:
 		print("regional_campus_test passed")
 	quit(failures)

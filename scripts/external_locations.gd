@@ -74,12 +74,31 @@ const MODULES := {
 	]
 }
 
+# Random regional events: one at a time on a campus that already produces
+# something. Until it is fixed (or runs out) the campus yields half.
+const EVENT_INFO := {
+	"airport": {"kind": "fog", "title_ru": "Туман в аэропорту", "title_en": "Fog at the airport", "effect_ru": "Рейсы задерживаются: отдача аэропорта −50%.", "effect_en": "Flights are delayed: airport output −50%.", "fix_ru": "Включить светосигнальное оборудование", "fix_en": "Switch on the approach lighting"},
+	"rail_depot": {"kind": "snow", "title_ru": "Снегопад на путях депо", "title_en": "Snowfall on the depot tracks", "effect_ru": "Поезда идут медленнее: отдача депо −50%.", "effect_en": "Trains run slower: depot output −50%.", "fix_ru": "Выслать снегоуборочный поезд", "fix_en": "Send the snow-clearing train"},
+	"energy_complex": {"kind": "storm", "title_ru": "Шторм над энергокомплексом", "title_en": "Storm over the energy complex", "effect_ru": "Часть оборудования остановлена: выработка −50%.", "effect_en": "Equipment is shut down: output −50%.", "fix_ru": "Вызвать аварийную бригаду", "fix_en": "Call the emergency crew"},
+	"farm_campus": {"kind": "drought", "title_ru": "Засуха на ферме", "title_en": "Drought at the farm", "effect_ru": "Поля сохнут: бонус урожая −50%.", "effect_en": "Fields dry out: harvest bonus −50%.", "fix_ru": "Запустить полив", "fix_en": "Start the irrigation"}
+}
+const EVENT_FIX_COST := 400
+const EVENT_FIX_REWARD := 150
+const EVENT_DURATION := 110.0
+const EVENT_MIN_GAP := 180.0
+const EVENT_MAX_GAP := 320.0
+
 var entries: Dictionary = {}
+var event_clock: float = 0.0
+var event_gap: float = 200.0
+var event_rng := RandomNumberGenerator.new()
 
 func _init() -> void:
 	reset()
 
 func reset() -> void:
+	event_clock = 0.0
+	event_gap = 200.0
 	entries.clear()
 	for location_id: String in DEFINITIONS:
 		entries[location_id] = {
@@ -94,11 +113,14 @@ func reset() -> void:
 			"materials_factor": 0.0,
 			"orders_factor": 0.0,
 			"rating_factor": 0.0,
-			"failure_clock": 0.0
+			"failure_clock": 0.0,
+			"event_left": 0.0
 		}
 
 func data() -> Dictionary:
-	return entries.duplicate(true)
+	var result := entries.duplicate(true)
+	result["_meta"] = {"event_clock": event_clock, "event_gap": event_gap}
+	return result
 
 func load_data(raw: Variant) -> void:
 	reset()
@@ -118,10 +140,15 @@ func load_data(raw: Variant) -> void:
 		target.road_built = bool(stored.get("road_built", false))
 		target.visual_level = clampi(int(stored.get("visual_level", 0)), 0, 3)
 		target.animation_enabled = bool(stored.get("animation_enabled", false)) and target.state == "active"
-		for key in ["energy_factor", "materials_factor", "orders_factor", "rating_factor", "failure_clock"]:
+		for key in ["energy_factor", "materials_factor", "orders_factor", "rating_factor", "failure_clock", "event_left"]:
 			var value: Variant = stored.get(key, 0.0)
 			if value is int or value is float:
 				target[key] = maxf(0.0, float(value))
+
+	var meta: Variant = raw.get("_meta", {})
+	if meta is Dictionary:
+		event_clock = maxf(0.0, float(meta.get("event_clock", 0.0)))
+		event_gap = clampf(float(meta.get("event_gap", 200.0)), EVENT_MIN_GAP, EVENT_MAX_GAP)
 
 func is_visible(location_id: String) -> bool:
 	return DEFINITIONS.has(location_id)
@@ -181,8 +208,63 @@ func total_of(key: String) -> float:
 	for location_id: String in MODULES:
 		for index in range(module_count(location_id)):
 			if module_built(location_id, index):
-				total += float(module_def(location_id, index).get(key, 0.0))
+				var amount := float(module_def(location_id, index).get(key, 0.0))
+				if key in ["income", "power", "farm_boost"] and event_active(location_id):
+					amount *= 0.5
+				total += amount
 	return total
 
 func total_income() -> int:
 	return int(round(total_of("income")))
+
+# ---------------------------------------------------------------- events
+
+func event_active(location_id: String) -> bool:
+	return float(entries.get(location_id, {}).get("event_left", 0.0)) > 0.0
+
+func event_kind(location_id: String) -> String:
+	return str(EVENT_INFO.get(location_id, {}).get("kind", "")) if event_active(location_id) else ""
+
+func active_event_location() -> String:
+	for location_id: String in EVENT_INFO:
+		if event_active(location_id):
+			return location_id
+	return ""
+
+func start_event(location_id: String) -> bool:
+	if not EVENT_INFO.has(location_id) or not entries.has(location_id) or active_event_location() != "":
+		return false
+	entries[location_id].event_left = EVENT_DURATION
+	return true
+
+func resolve_event(location_id: String) -> bool:
+	if not event_active(location_id):
+		return false
+	entries[location_id].event_left = 0.0
+	event_clock = 0.0
+	event_gap = event_rng.randf_range(EVENT_MIN_GAP, EVENT_MAX_GAP)
+	return true
+
+# Returns the location that just got an event, "" otherwise; "ended:<id>" when one ran out.
+func tick_events(delta: float) -> String:
+	var running := active_event_location()
+	if running != "":
+		entries[running].event_left = maxf(0.0, float(entries[running].event_left) - delta)
+		if not event_active(running):
+			event_clock = 0.0
+			event_gap = event_rng.randf_range(EVENT_MIN_GAP, EVENT_MAX_GAP)
+			return "ended:" + running
+		return ""
+	var candidates: Array = []
+	for location_id: String in EVENT_INFO:
+		if road_built(location_id) and built_count(location_id) > 0:
+			candidates.append(location_id)
+	if candidates.is_empty():
+		return ""
+	event_clock += delta
+	if event_clock < event_gap:
+		return ""
+	var chosen: String = candidates[event_rng.randi() % candidates.size()]
+	if start_event(chosen):
+		return chosen
+	return ""

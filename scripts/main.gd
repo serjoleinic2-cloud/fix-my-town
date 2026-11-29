@@ -1089,6 +1089,27 @@ func update_region_button_badge() -> void:
 	var base := tr_text("Обзор региона", "Region overview")
 	region_overview_button.text = base + (" ●" if region_has_action() else "")
 
+var last_region_event: String = ""
+
+func region_event_summary(location_id: String) -> Dictionary:
+	return ExternalLocations.EVENT_INFO.get(location_id, {})
+
+func sync_region_events() -> void:
+	for location_id: String in regional_campuses:
+		(regional_campuses[location_id] as RegionalCampus).set_event(game.external_locations.event_kind(location_id))
+	for entry in game.region_event_log:
+		var text_value := str(entry)
+		if text_value.begins_with("ended:"):
+			var ended_info := region_event_summary(text_value.substr(6))
+			show_short_notice(tr_text("Всё наладилось: %s закончилось.", "All clear: %s is over.") % tr_text(str(ended_info.get("title_ru", "")).to_lower(), str(ended_info.get("title_en", "")).to_lower()), 4.0)
+		else:
+			var info := region_event_summary(text_value)
+			show_region_celebration(text_value, tr_text(str(info.title_ru), str(info.title_en)), tr_text(str(info.effect_ru), str(info.effect_en)), false)
+			audio.play("warning", "Effects")
+			if region_overview_active:
+				rebuild_region_chips()
+	game.region_event_log.clear()
+
 func refresh_regional_campuses() -> void:
 	for location_id: String in regional_campuses:
 		var campus: RegionalCampus = regional_campuses[location_id]
@@ -1782,13 +1803,18 @@ func rebuild_region_chips() -> void:
 		var definition: Dictionary = ExternalLocations.DEFINITIONS[location_id]
 		var total: int = game.external_locations.module_count(location_id)
 		var done: int = game.external_locations.built_count(location_id)
-		var chip := button(region_chip_row, "%s %d/%d" % [region_short_name(location_id), done, total], open_region_sheet.bind(location_id))
+		var warn := "⚠ " if game.external_locations.event_active(location_id) else ""
+		var chip := button(region_chip_row, warn + "%s %d/%d" % [region_short_name(location_id), done, total], open_region_sheet.bind(location_id))
 		chip.name = "RegionChip_%s" % location_id
 		chip.custom_minimum_size = Vector2(150, 52)
 		chip.add_theme_font_size_override("font_size", 15)
 
 func region_next_action() -> Dictionary:
 	var locations: ExternalLocations = game.external_locations
+	var event_location := locations.active_event_location()
+	if event_location != "":
+		var info := region_event_summary(event_location)
+		return {"id": event_location, "text": tr_text("%s — нажмите, чтобы решить (%d)", "%s — tap to fix (%d)") % [tr_text(str(info.title_ru), str(info.title_en)), ExternalLocations.EVENT_FIX_COST]}
 	var next_stage := 999
 	for location_id: String in ExternalLocations.DEFINITIONS:
 		var short_name := region_short_name(location_id)
@@ -1809,7 +1835,7 @@ func region_next_action() -> Dictionary:
 func region_has_action() -> bool:
 	return str(region_next_action().id) != ""
 
-func show_region_celebration(location_id: String, title: String, detail: String) -> void:
+func show_region_celebration(location_id: String, title: String, detail: String, good := true) -> void:
 	if region_banner == null:
 		region_banner = PanelContainer.new()
 		region_banner.name = "RegionBanner"
@@ -1824,8 +1850,10 @@ func show_region_celebration(location_id: String, title: String, detail: String)
 		region_banner_detail = label(18, column, "")
 		region_banner_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		screen.add_child(region_banner)
-	region_banner_title.text = "★ " + title
+	region_banner_title.text = ("★ " if good else "⚠ ") + title
 	region_banner_detail.text = detail
+	region_banner.add_theme_stylebox_override("panel", style(Color("fff6df") if good else Color("ffe9e4"), 22, Color("e0a93a") if good else Color("d9534f")))
+	region_banner_title.add_theme_color_override("font_color", Color("8a5a12") if good else Color("a1352c"))
 	var width := maxf(260.0, screen.size.x - safe_left - safe_right - 48.0)
 	region_banner.custom_minimum_size = Vector2(width, 0)
 	region_banner.size = Vector2(width, 0)
@@ -1843,8 +1871,9 @@ func show_region_celebration(location_id: String, title: String, detail: String)
 	region_banner_tween.chain().tween_interval(4.5)
 	region_banner_tween.chain().tween_property(region_banner, "modulate:a", 0.0, 0.8)
 	region_banner_tween.chain().tween_callback(region_banner.hide)
-	audio.play("level_up", "Effects")
-	if regional_campuses.has(location_id):
+	if good:
+		audio.play("level_up", "Effects")
+	if good and regional_campuses.has(location_id):
 		spawn_celebration_burst((regional_campuses[location_id] as Node3D).position + Vector3(0, 6, 0))
 
 func spawn_celebration_burst(position_value: Vector3) -> void:
@@ -1915,6 +1944,25 @@ func build_region_sheet() -> void:
 	var locations: ExternalLocations = game.external_locations
 	var intro := label(17, sheet_column, tr_text("Строится по частям: сначала дорога, затем четыре очереди. Каждая приносит городу пользу.", "Built in parts: first a road, then four phases. Each one benefits the city."))
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if locations.event_active(location_id):
+		var info := region_event_summary(location_id)
+		var alert := label(19, sheet_column, "⚠ " + tr_text(str(info.title_ru), str(info.title_en)), true)
+		alert.add_theme_color_override("font_color", Color("a1352c"))
+		var effect := label(16, sheet_column, tr_text(str(info.effect_ru), str(info.effect_en)))
+		effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var fix_button := button(sheet_column, tr_text(str(info.fix_ru), str(info.fix_en)) + " · %d" % ExternalLocations.EVENT_FIX_COST, func():
+			var result: String = game.region_resolve_event(location_id)
+			if result == "ok":
+				show_short_notice(tr_text("Проблема решена, служба вернула %d монет за оперативность.", "Fixed! The crew refunded %d coins for the quick work.") % ExternalLocations.EVENT_FIX_REWARD, 4.0)
+			else:
+				show_short_notice(region_error_text(result), 3.0)
+			sync_region_events()
+			refresh_regional_campuses()
+			rebuild_region_chips()
+			refresh()
+		, true)
+		fix_button.name = "RegionEventFix"
+		fix_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var road_stage_needed := locations.road_stage(location_id)
 	if locations.road_built(location_id):
 		label(19, sheet_column, tr_text("✔ Подъездная дорога построена", "✔ Access road built"), true)
@@ -4513,6 +4561,7 @@ func _process(delta: float) -> void:
 	regional_refresh_clock -= delta
 	if regional_refresh_clock <= 0.0:
 		regional_refresh_clock = 0.6
+		sync_region_events()
 		update_region_button_badge()
 		refresh_regional_campuses()
 	completion_left = maxf(0, completion_left - delta)

@@ -909,6 +909,19 @@ func wind_strength() -> float:
 	return clampf(0.55 + 0.45 * sin(day_time * TAU * 2.3), 0.1, 1.0)
 
 # Regional campuses: access road first, then four parts in order.
+var region_event_log: Array = []
+
+func region_resolve_event(location_id: String) -> String:
+	if not external_locations.event_active(location_id):
+		return "none"
+	if budget < ExternalLocations.EVENT_FIX_COST:
+		return "money"
+	budget -= ExternalLocations.EVENT_FIX_COST
+	external_locations.resolve_event(location_id)
+	budget += ExternalLocations.EVENT_FIX_REWARD
+	save_game()
+	return "ok"
+
 func region_build_road(location_id: String) -> String:
 	if not ExternalLocations.DEFINITIONS.has(location_id):
 		return "unknown"
@@ -2743,6 +2756,10 @@ func tick(delta: float, movement_allowed: bool = true, movement_fraction: float 
 		for cooldown_type in incident_type_cooldowns.keys():
 			incident_type_cooldowns[cooldown_type] = maxf(0.0, float(incident_type_cooldowns[cooldown_type]) - delta)
 	if movement_allowed and empty_city_mode:
+		var region_event := external_locations.tick_events(delta)
+		if region_event != "":
+			region_event_log.append(region_event)
+			changed = true
 		housing_neglect_clock += maxf(0.0, delta)
 		if housing_neglect_clock >= 60.0:
 			var neglect_cycles := floori(housing_neglect_clock / 60.0)

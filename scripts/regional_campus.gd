@@ -1121,6 +1121,112 @@ func build_farm() -> void:
 
 # ---------------------------------------------------------------- state
 
+# ------------------------------------------------------------ events
+var event_kind: String = ""
+var event_root: Node3D
+var event_nodes: Dictionary = {}
+var lightning_light: OmniLight3D
+var lightning_clock: float = 0.0
+
+func particle_box(amount: int, lifetime: float, gravity: Vector3, quad_size: Vector2, color: Color, velocity := 0.0) -> CPUParticles3D:
+	var particles := CPUParticles3D.new()
+	particles.amount = amount
+	particles.lifetime = lifetime
+	particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	particles.emission_box_extents = Vector3(size.x * 0.6, 1.0, size.y * 0.6)
+	particles.position = Vector3(0, 16.0, 0)
+	particles.gravity = gravity
+	particles.initial_velocity_min = velocity * 0.5
+	particles.initial_velocity_max = velocity
+	particles.direction = Vector3(1, 0, 0.3)
+	particles.spread = 25.0
+	var quad := QuadMesh.new()
+	quad.size = quad_size
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	quad.material = material
+	particles.mesh = quad
+	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return particles
+
+func mist_puffs() -> Node3D:
+	var root := Node3D.new()
+	var gradient := Gradient.new()
+	gradient.colors = PackedColorArray([Color(1, 1, 1, 0.75), Color(1, 1, 1, 0.0)])
+	var texture := GradientTexture2D.new()
+	texture.gradient = gradient
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(0.5, 0.0)
+	texture.width = 128
+	texture.height = 128
+	var generator := RandomNumberGenerator.new()
+	generator.seed = 91
+	for n in range(16):
+		var puff := Sprite3D.new()
+		puff.texture = texture
+		puff.pixel_size = 0.2
+		puff.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		puff.modulate = Color(0.93, 0.95, 0.96, 0.8)
+		puff.position = Vector3(generator.randf_range(-size.x * 0.55, size.x * 0.55), generator.randf_range(2.0, 9.0), generator.randf_range(-size.y * 0.55, size.y * 0.55))
+		puff.scale = Vector3.ONE * generator.randf_range(0.8, 1.5)
+		root.add_child(puff)
+		anims.append({"k": "walk", "n": puff, "o": puff.position, "a": generator.randf_range(2.0, 5.0), "s": generator.randf_range(0.15, 0.35), "p": float(n)})
+	return root
+
+func set_event(kind: String) -> void:
+	if kind == event_kind:
+		return
+	event_kind = kind
+	if event_root == null:
+		event_root = Node3D.new()
+		event_root.name = "EventEffects"
+		add_child(event_root)
+	for key: String in event_nodes:
+		(event_nodes[key] as Node3D).visible = key == kind
+	if kind == "" or event_nodes.has(kind):
+		return
+	var node: Node3D
+	match kind:
+		"fog":
+			node = mist_puffs()
+		"snow":
+			node = Node3D.new()
+			node.add_child(particle_box(180, 4.5, Vector3(0, -2.6, 0), Vector2(0.28, 0.28), Color(1, 1, 1, 0.9), 1.5))
+			box(node, Vector3(0, 0.34, 0), Vector3(size.x + 3.0, 0.1, size.y + 3.0), Color("eef3f5"))
+		"storm":
+			node = Node3D.new()
+			node.add_child(particle_box(260, 0.8, Vector3(-6, -38.0, 0), Vector2(0.07, 1.0), Color(0.7, 0.8, 0.95, 0.6), 2.0))
+			lightning_light = OmniLight3D.new()
+			lightning_light.position = Vector3(0, 14, 0)
+			lightning_light.omni_range = 70.0
+			lightning_light.light_energy = 0.0
+			lightning_light.light_color = Color("dfe8ff")
+			node.add_child(lightning_light)
+			node.add_child(mist_puffs())
+			for child in node.get_children():
+				if child is Node3D and child.get_child_count() > 0 and child.get_child(0) is Sprite3D:
+					for puff in child.get_children():
+						(puff as Sprite3D).modulate = Color(0.45, 0.48, 0.55, 0.7)
+		"drought":
+			node = Node3D.new()
+			box(node, Vector3(0, 0.36, 0), Vector3(size.x * 0.9, 0.08, size.y * 0.9), Color("cfb872"))
+	if node != null:
+		event_root.add_child(node)
+		event_nodes[kind] = node
+
+func event_tick(delta: float) -> void:
+	if event_kind == "storm" and lightning_light != null:
+		lightning_clock -= delta
+		if lightning_clock <= 0.0:
+			lightning_clock = randf_range(2.5, 6.0)
+			lightning_light.light_energy = 6.0
+		else:
+			lightning_light.light_energy = maxf(0.0, lightning_light.light_energy - delta * 25.0)
+
 func apply_state(stage: int, locations: ExternalLocations) -> void:
 	var road := locations.road_built(location_id)
 	road_group.visible = road
@@ -1143,6 +1249,7 @@ func smooth_step(value: float) -> float:
 
 func animate(delta: float) -> void:
 	clock += delta
+	event_tick(delta)
 	for entry in growing.duplicate():
 		entry.t += delta
 		var progress: float = clampf(entry.t / 1.3, 0.0, 1.0)
@@ -1273,6 +1380,8 @@ func animate(delta: float) -> void:
 				person.flip_h = (dx < 0.0) if forward else (dx > 0.0)
 			"flight":
 				flight_pose(node, a, clock)
+				if event_kind == "fog":
+					node.visible = false
 			"wander":
 				wander_step(a, delta)
 

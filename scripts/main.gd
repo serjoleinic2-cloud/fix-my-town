@@ -79,7 +79,7 @@ var region_banner: PanelContainer
 var region_banner_title: Label
 var region_banner_detail: Label
 var region_banner_tween: Tween
-var region_goal_label: Label
+var region_goal_label: Button
 var regional_forest: Node3D
 var region_chip_row: GridContainer
 var region_overview_previous_size: float = 76.0
@@ -694,7 +694,10 @@ func build_ui() -> void:
 	energy_panel.reparent(hud_grid)
 	state_button.reparent(hud_grid)
 	orders_button.reparent(hud_grid)
-	boosts_button.reparent(hud_grid)
+	boosts_button.reparent(screen)
+	boosts_button.custom_minimum_size = Vector2(76, 62)
+	boosts_button.size = Vector2(76, 62)
+	boosts_button.add_theme_font_size_override("font_size", 28)
 	top_row.hide()
 	energy_bottom_row.hide()
 	status_column.hide()
@@ -715,10 +718,11 @@ func build_ui() -> void:
 	hud_toggle_button.add_theme_stylebox_override("normal", style(Color("d6eafa"), 14, Color("6daed1")))
 	hud_toggle_button.add_theme_stylebox_override("hover", style(Color("c4e2f4"), 14, Color("4d96bd")))
 	hud_toggle_button.add_theme_stylebox_override("pressed", style(Color("acd5ee"), 14, Color("347da8")))
-	region_overview_button = button(screen, "Обзор региона", toggle_region_overview, true)
+	region_overview_button = button(screen, "🗺", toggle_region_overview, true)
 	region_overview_button.name = "RegionOverviewButton"
-	region_overview_button.custom_minimum_size = Vector2(190, 62)
-	region_overview_button.add_theme_font_size_override("font_size", 16)
+	region_overview_button.custom_minimum_size = Vector2(76, 62)
+	region_overview_button.size = Vector2(76, 62)
+	region_overview_button.add_theme_font_size_override("font_size", 28)
 	region_overview_button.tooltip_text = tr_text("Показать город и внешние локации", "Show the city and regional landmarks")
 	region_chip_row = GridContainer.new()
 	region_chip_row.name = "RegionChips"
@@ -727,12 +731,11 @@ func build_ui() -> void:
 	region_chip_row.add_theme_constant_override("v_separation", 6)
 	region_chip_row.visible = false
 	screen.add_child(region_chip_row)
-	region_goal_label = label(16, screen, "")
+	region_goal_label = button(screen, "", open_region_goal, true)
 	region_goal_label.name = "RegionGoal"
 	region_goal_label.visible = false
-	region_goal_label.add_theme_color_override("font_color", Color("2f4a38"))
-	region_goal_label.add_theme_color_override("font_outline_color", Color("f4f7ee"))
-	region_goal_label.add_theme_constant_override("outline_size", 6)
+	region_goal_label.add_theme_font_size_override("font_size", 17)
+	region_goal_label.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	region_goal_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sheet = card(screen)
 	sheet.resized.connect(func():
@@ -810,7 +813,12 @@ func update_layout() -> void:
 	hud_toggle_button.size = Vector2(68, 62)
 	hud_toggle_button.text = "‹" if hud_collapsed else "›"
 	call_deferred("align_hud_toggle")
-	region_overview_button.position = Vector2(safe_left, hud.position.y + hud.size.y + 8)
+	# Right-hand column of round tools: collapse arrow (top-right when the HUD is
+	# hidden), region map, boosts. Never overlaps the HUD cells.
+	var tool_x: float = size_value.x - safe_right - 76.0
+	var tool_y: float = (safe_top + 78.0) if hud_collapsed else (hud.position.y + hud.size.y + 8.0)
+	region_overview_button.position = Vector2(tool_x, tool_y)
+	boosts_button.position = Vector2(tool_x - 84.0, tool_y) if not hud_collapsed else Vector2(tool_x, tool_y + 70.0)
 	region_chip_row.position = Vector2(safe_left, hud.position.y + hud.size.y + 78)
 	region_goal_label.position = Vector2(safe_left, hud.position.y + hud.size.y + 214)
 	region_goal_label.size = Vector2(maxf(200.0, size_value.x - safe_left - safe_right), 60)
@@ -863,6 +871,7 @@ func update_layout() -> void:
 	var service_mode: bool = selection_kind in ["signal", "leak"]
 	var fullscreen_menu: bool = selection_kind in ["catalog", "catalog_detail", "catalog_legacy_placement", "land_cell", "grid_house", "grid_upgrade", "grid_road", "district_status"]
 	region_overview_button.visible = not fullscreen_menu
+	boosts_button.visible = not fullscreen_menu and selection_kind != "boosts"
 	navbar.visible = not service_mode
 	harvest_all_button.set_meta("menu_hidden", fullscreen_menu or service_mode)
 	update_harvest_button()
@@ -1046,10 +1055,10 @@ func forest_blocked(point: Vector2) -> bool:
 		var campus: RegionalCampus = regional_campuses[location_id]
 		var local := campus.to_local(Vector3(point.x, 0, point.y))
 		var half: Vector2 = campus.size * 0.5
-		if absf(local.x) < half.x + 9.0 and absf(local.z) < half.y + 9.0:
+		if absf(local.x) < half.x + 14.0 and absf(local.z) < half.y + 14.0:
 			return true
 		var road_length: float = RegionalCampus.ROAD_LENGTH.get(location_id, 40.0)
-		if absf(local.x) < 9.0 and local.z > 0.0 and local.z < half.y + road_length + 6.0:
+		if absf(local.x) < 12.0 and local.z > 0.0 and local.z < half.y + road_length + 6.0:
 			return true
 		if location_id == "rail_depot" and local.x > RegionalCampus.LINE_FAR - 40.0 and local.x < RegionalCampus.LINE_PORTAL + 24.0 and local.z > -40.0 and local.z < 6.0:
 			return true
@@ -1108,8 +1117,7 @@ func rebuild_regional_forest() -> void:
 func update_region_button_badge() -> void:
 	if region_overview_button == null or region_overview_active:
 		return
-	var base := tr_text("Обзор региона", "Region overview")
-	region_overview_button.text = base + (" ●" if region_has_action() else "")
+	region_overview_button.text = "🗺●" if region_has_action() else "🗺"
 
 var last_region_event: String = ""
 
@@ -1826,7 +1834,7 @@ func toggle_region_overview() -> void:
 			fog_visuals.visible = false
 		camera.size = 430.0
 		set_camera_focus(Vector3(0, 0, 0))
-		region_overview_button.text = tr_text("Вернуть масштаб", "Return zoom")
+		region_overview_button.text = "✕"
 		rebuild_region_chips()
 	else:
 		region_overview_active = false
@@ -1834,10 +1842,15 @@ func toggle_region_overview() -> void:
 			fog_visuals.visible = true
 		camera.size = clampf(region_overview_previous_size, 45.0, 260.0)
 		set_camera_focus(region_overview_previous_focus)
-		region_overview_button.text = tr_text("Обзор региона", "Region overview")
+		update_region_button_badge()
 		region_chip_row.visible = false
 		if selection_kind == "region":
 			close_sheet()
+
+func open_region_goal() -> void:
+	var action := region_next_action()
+	if str(action.id) != "":
+		open_region_sheet(str(action.id))
 
 func rebuild_region_chips() -> void:
 	for child in region_chip_row.get_children():
@@ -1846,7 +1859,9 @@ func rebuild_region_chips() -> void:
 	region_goal_label.visible = region_overview_active
 	if not region_overview_active:
 		return
-	region_goal_label.text = "➜ " + str(region_next_action().text)
+	var goal_action := region_next_action()
+	region_goal_label.text = "➜ " + str(goal_action.text)
+	region_goal_label.disabled = str(goal_action.id) == ""
 	for location_id: String in ExternalLocations.DEFINITIONS:
 		var definition: Dictionary = ExternalLocations.DEFINITIONS[location_id]
 		var total: int = game.external_locations.module_count(location_id)
@@ -1868,14 +1883,14 @@ func region_next_action() -> Dictionary:
 		var short_name := region_short_name(location_id)
 		if not locations.road_built(location_id):
 			if game.campaign_stage >= locations.road_stage(location_id):
-				return {"id": location_id, "text": tr_text("%s: проложите дорогу (%d)", "%s: build the road (%d)") % [short_name, ExternalLocations.ROAD_COST]}
+				return {"id": location_id, "text": tr_text("%s: нажмите — проложить дорогу за %d", "%s: tap to build the road for %d") % [short_name, ExternalLocations.ROAD_COST]}
 			next_stage = mini(next_stage, locations.road_stage(location_id))
 			continue
 		for index in range(locations.module_count(location_id)):
 			var state := locations.module_state(location_id, index, game.campaign_stage)
 			var module: Dictionary = locations.module_def(location_id, index)
 			if state == "available":
-				return {"id": location_id, "text": tr_text("%s: построить «%s» (%d) — %s", "%s: build “%s” (%d) — %s") % [short_name, tr_text(str(module.title_ru), str(module.title_en)), int(module.cost), tr_text(str(module.gives_ru), str(module.gives_en))]}
+				return {"id": location_id, "text": tr_text("%s: нажмите — построить «%s» за %d (%s)", "%s: tap to build “%s” for %d (%s)") % [short_name, tr_text(str(module.title_ru), str(module.title_en)), int(module.cost), tr_text(str(module.gives_ru), str(module.gives_en))]}
 			if state == "locked":
 				next_stage = mini(next_stage, int(module.stage))
 	return {"id": "", "text": tr_text("Следующие части откроются по мере роста города (этап %d)", "More parts open as the city grows (stage %d)") % next_stage}
@@ -2589,8 +2604,8 @@ func update_orders_badge() -> void:
 	orders_button.tooltip_text = tr_text("Заказы города · непрочитанных: %d", "City orders · unread: %d") % unread
 
 const BOOST_CATALOG := [
-	{"id": "queue_day", "icon": "🏗", "ru": "Вторая очередь · 24 ч", "en": "Second queue · 24 h", "ru_d": "Две стройки одновременно на сутки.", "en_d": "Two builds at once for a day.", "price": "$0.99", "seconds": 86400},
-	{"id": "queue_forever", "icon": "🏗", "ru": "Вторая очередь · навсегда", "en": "Second queue · forever", "ru_d": "Вторая бригада строителей — навсегда.", "en_d": "A second crew, permanently.", "price": "$4.99", "seconds": 0},
+	{"id": "queue_day", "icon": "🏠", "ru": "Вторая очередь · 24 ч", "en": "Second queue · 24 h", "ru_d": "Две стройки одновременно на сутки.", "en_d": "Two builds at once for a day.", "price": "$0.99", "seconds": 86400},
+	{"id": "queue_forever", "icon": "🏠", "ru": "Вторая очередь · навсегда", "en": "Second queue · forever", "ru_d": "Вторая бригада строителей — навсегда.", "en_d": "A second crew, permanently.", "price": "$4.99", "seconds": 0},
 	{"id": "speed_day", "icon": "⏩", "ru": "Ускорение ×2 · 24 ч", "en": "Speed ×2 · 24 h", "ru_d": "Стройка идёт вдвое быстрее сутки.", "en_d": "Construction twice as fast for a day.", "price": "$1.99", "seconds": 86400},
 	{"id": "fire_shield", "icon": "🛡", "ru": "Огнестойкость · 24 ч", "en": "Fireproofing · 24 h", "ru_d": "Пожар не сожжёт здание дотла, пока буст активен.", "en_d": "Fires cannot burn a building to the ground while active.", "price": "$1.49", "seconds": 86400},
 	{"id": "income_day", "icon": "💰", "ru": "Доход ×2 · 24 ч", "en": "Income ×2 · 24 h", "ru_d": "Здания приносят вдвое больше денег сутки.", "en_d": "Buildings earn twice as much for a day.", "price": "$1.99", "seconds": 86400},
@@ -3544,6 +3559,9 @@ func refresh() -> void:
 	# Keep the compact top card readable on S21+; the full rating label remains
 	# available in the District sheet.
 	rating_label.text = "%d" % game.happiness()
+	var mood_now: int = game.happiness()
+	rating_label.add_theme_color_override("font_color", Color("2e9b3a") if mood_now >= 60 else (Color("c98a12") if mood_now >= 35 else Color("c6382c")))
+	rating_label.tooltip_text = tr_text("Радость жителей", "Resident happiness")
 	language_button.text = "EN" if game.language == "ru" else "RU"
 	for key in nav_buttons:
 		var item: Button = nav_buttons[key]

@@ -37,18 +37,20 @@ func setup(kind_id: String, lang: String) -> void:
 	kind = kind_id if KINDS.has(kind_id) else "fire"
 	language = lang
 	rng.randomize()
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	# The parent HUD layer has no size of its own, so cover the viewport explicitly.
+	var view := get_viewport_rect().size
+	position = Vector2.ZERO
+	size = view
+	z_index = 300
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var dim := ColorRect.new()
-	dim.color = Color(0.05, 0.08, 0.12, 0.82)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.05, 0.08, 0.12, 0.97)
+	dim.position = Vector2.ZERO
+	dim.size = view
 	add_child(dim)
 	var column := VBoxContainer.new()
-	column.set_anchors_preset(Control.PRESET_FULL_RECT)
-	column.offset_left = 18
-	column.offset_right = -18
-	column.offset_top = 70
-	column.offset_bottom = -70
+	column.position = Vector2(18, 70)
+	column.size = Vector2(view.x - 36.0, view.y - 140.0)
 	column.add_theme_constant_override("separation", 10)
 	add_child(column)
 	var info: Dictionary = KINDS[kind]

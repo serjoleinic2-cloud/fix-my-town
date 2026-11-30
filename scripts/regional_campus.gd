@@ -10,9 +10,9 @@ const TerritoryGrid = preload("res://scripts/territory_grid.gd")
 const Art = preload("res://scripts/art.gd")
 const ExternalLocations = preload("res://scripts/external_locations.gd")
 
-const YAW := {"airport": PI * 0.5, "rail_depot": -PI * 0.5, "energy_complex": 0.0, "farm_campus": PI}
-const ROAD_LENGTH := {"airport": 34.0, "rail_depot": 58.0, "energy_complex": 50.0, "farm_campus": 46.0}
-const PAD_COLOR := {"airport": Color("8e9a86"), "rail_depot": Color("958f7f"), "energy_complex": Color("8d9b84"), "farm_campus": Color("86a059")}
+const YAW := {"airport": PI * 0.5, "rail_depot": -PI * 0.5, "energy_complex": 0.0, "farm_campus": PI, "port": PI}
+const ROAD_LENGTH := {"airport": 34.0, "rail_depot": 58.0, "energy_complex": 50.0, "farm_campus": 46.0, "port": 34.0}
+const PAD_COLOR := {"airport": Color("8e9a86"), "rail_depot": Color("958f7f"), "energy_complex": Color("8d9b84"), "farm_campus": Color("86a059"), "port": Color("9aa3a0")}
 
 var location_id: String = ""
 var size: Vector2 = Vector2(43.2, 43.2)
@@ -63,6 +63,7 @@ func setup(id: String) -> void:
 		"rail_depot": build_depot()
 		"energy_complex": build_energy()
 		"farm_campus": build_farm()
+		"port": build_port()
 
 # Merge the static meshes of each module (call after the node is in the tree).
 func finalize() -> void:
@@ -262,7 +263,7 @@ func build_access_road() -> void:
 			Art.lamp(lamp_node, Vector3(4.8, 0.2, zc), 5.0, PI, "night_glow")
 		road_segments.append({"node": node, "bridge": bridge, "z": zc})
 	# A service vehicle shuttles between the city edge and the gate.
-	var colors := {"airport": Color("e9b53a"), "rail_depot": Color("c75a3f"), "energy_complex": Color("3f8fc7"), "farm_campus": Color("6f9a4e")}
+	var colors := {"airport": Color("e9b53a"), "rail_depot": Color("c75a3f"), "energy_complex": Color("3f8fc7"), "farm_campus": Color("6f9a4e"), "port": Color("2f7fb0")}
 	var service := vehicle(road_group, colors.get(location_id, Color("d0d0d0")), 3.4, 1.5, 1.2)
 	road_vehicles.append(service)
 	shuttle(service, Vector3(1.8, 0, z0 + length - 2.0), Vector3(1.8, 0, z0 + 3.0), 6.0, 4.0)
@@ -1026,6 +1027,119 @@ func build_energy() -> void:
 	box(g, Vector3(-4, 3.9, -8), Vector3(5.6, 0.5, 4.6), Color("55636b"))
 	Art.night_windows(g, [{"center": Vector3(-4, 2.0, -8), "size": Vector3(5, 3.4, 4), "floors": 1}], 3, 87, 0.8)
 	energy_details()
+
+# ------------------------------------------------------------ harbour
+# Local frame (yaw PI): +z faces the city (gate), -z is the sea, -x the river.
+
+func container_stack(parent: Node3D, origin: Vector3, columns: int, rows: int, levels: int, seed_value: int) -> void:
+	var palette := [Color("c9503f"), Color("3f78b5"), Color("e0a93a"), Color("4f9a62"), Color("d9d4c4"), Color("8a5a3c")]
+	for c in range(columns):
+		for r in range(rows):
+			for l in range(levels):
+				var color: Color = palette[(c * 3 + r * 5 + l * 2 + seed_value) % palette.size()]
+				box(parent, origin + Vector3(float(c) * 2.7, 0.7 + float(l) * 1.3, float(r) * 1.3), Vector3(2.5, 1.2, 1.15), color)
+
+func boat(parent: Node3D, hull: Color, length: float, width: float) -> Node3D:
+	var node := Node3D.new()
+	parent.add_child(node)
+	box(node, Vector3(0, 0.45, 0), Vector3(width, 0.8, length), hull)
+	box(node, Vector3(0, 0.95, length * 0.5 + 0.3), Vector3(width * 0.6, 0.6, 1.0), hull)
+	box(node, Vector3(0, 1.5, -length * 0.15), Vector3(width * 0.7, 0.9, length * 0.25), Color("f1efe6"))
+	box(node, Vector3(0, 2.1, -length * 0.15), Vector3(width * 0.5, 0.35, length * 0.2), Color("3f6e9a"))
+	return node
+
+func build_port() -> void:
+	# Water: sea beyond the south edge and a river mouth that widens into it.
+	var water := Color("3f8fc2")
+	var sea_edge := -size.y * 0.5 - 1.0
+	box(self, Vector3(0, 0.0, sea_edge - 150.0), Vector3(900, 0.1, 300), water)
+	var channel := [[8.0, 44.0], [10.0, 28.0], [14.0, 10.0], [22.0, -6.0]]
+	for i in range(channel.size()):
+		var width: float = channel[i][0]
+		var z0: float = channel[i][1]
+		box(self, Vector3(37.0, 0.02, z0 - 8.0), Vector3(width, 0.1, 17.0), water)
+	box(self, Vector3(37.0, 0.02, -22.0), Vector3(26.0, 0.1, 12.0), water)
+	# Concrete quay along the sea edge and a short river wall.
+	box(self, Vector3(0, 0.3, -size.y * 0.5 + 0.8), Vector3(size.x, 0.3, 2.4), Color("b9bcb4"))
+	for n in range(12):
+		cyl(self, Vector3(-size.x * 0.5 + 3.0 + float(n) * 4.8, 0.75, -size.y * 0.5 - 0.1), 0.25, 0.7, Color("3f4549"), 1.0, 6)
+
+	# Module 0: wooden pier into the sea, fishing boats, fish stalls.
+	var g := module_groups[0]
+	box(g, Vector3(-12, 0.45, -31), Vector3(3.2, 0.25, 22), Color("8a6a46"))
+	box(g, Vector3(-6, 0.45, -35), Vector3(9, 0.25, 2.4), Color("8a6a46"))
+	for n in range(6):
+		box(g, Vector3(-13.4, 0.2, -22.0 - float(n) * 3.6), Vector3(0.3, 1.0, 0.3), Color("5b4633"))
+		box(g, Vector3(-10.6, 0.2, -22.0 - float(n) * 3.6), Vector3(0.3, 1.0, 0.3), Color("5b4633"))
+	var fisher := boat(g, Color("c9503f"), 5.0, 1.8)
+	fisher.position = Vector3(-16.0, 0.05, -32.0)
+	dynamic(fisher)
+	shuttle(fisher, Vector3(-18, 0.05, -34), Vector3(-18, 0.05, -90), 1.6, 20.0, 0.0)
+	var fisher2 := boat(g, Color("3f78b5"), 4.2, 1.6)
+	dynamic(fisher2)
+	shuttle(fisher2, Vector3(2, 0.05, -34), Vector3(14, 0.05, -80), 1.3, 24.0, 12.0)
+	for n in range(3):
+		box(g, Vector3(-4.0 + float(n) * 2.6, 1.0, -17.0), Vector3(2.0, 1.2, 1.6), Color("e8e4d0"))
+		box(g, Vector3(-4.0 + float(n) * 2.6, 2.0, -17.0), Vector3(2.4, 0.15, 2.0), Color("d9534f") if n % 2 == 0 else Color("3f78b5"))
+
+	# Module 1: container terminal, portal crane on rails and a cargo ship.
+	g = module_groups[1]
+	container_stack(g, Vector3(2.0, 0.3, -8.0), 5, 3, 3, 0)
+	container_stack(g, Vector3(2.0, 0.3, 0.0), 4, 2, 2, 2)
+	for x in [10.0, 22.0]:
+		box(g, Vector3(x, 4.2, -16.5), Vector3(0.7, 8.4, 0.7), Color("e0a93a"))
+		box(g, Vector3(x, 4.2, -20.5), Vector3(0.7, 8.4, 0.7), Color("e0a93a"))
+	var crane := Node3D.new()
+	crane.position = Vector3(0, 0, 0)
+	g.add_child(crane)
+	for z in [-16.5, -20.5]:
+		box(crane, Vector3(0, 4.2, z), Vector3(0.8, 8.4, 0.8), Color("d9a43a"))
+		box(crane, Vector3(6, 4.2, z), Vector3(0.8, 8.4, 0.8), Color("d9a43a"))
+	box(crane, Vector3(3, 8.6, -18.5), Vector3(7.0, 0.7, 5.5), Color("d9a43a"))
+	box(crane, Vector3(3, 8.8, -29.0), Vector3(1.0, 0.5, 16.0), Color("d9a43a"))
+	box(crane, Vector3(3, 6.8, -27.0), Vector3(0.12, 3.6, 0.12), Color("3f4549"))
+	box(crane, Vector3(3, 5.0, -27.0), Vector3(2.4, 0.6, 1.2), Color("c9503f"))
+	dynamic(crane)
+	shuttle(crane, Vector3(-18, 0, 0), Vector3(8, 0, 0), 1.2, 6.0, 0.0)
+	var ship := Node3D.new()
+	g.add_child(ship)
+	box(ship, Vector3(0, 0.7, 0), Vector3(7.5, 1.6, 30.0), Color("2f4a63"))
+	box(ship, Vector3(0, 1.6, 0), Vector3(7.7, 0.25, 30.2), Color("c9503f"))
+	box(ship, Vector3(0, 3.2, 11.0), Vector3(5.2, 3.0, 5.0), Color("f1efe6"))
+	box(ship, Vector3(0, 5.0, 11.0), Vector3(4.2, 0.6, 3.6), Color("3f6e9a"))
+	container_stack(ship, Vector3(-2.7, 1.7, -11.0), 2, 7, 2, 4)
+	dynamic(ship)
+	shuttle(ship, Vector3(8, 0.05, -120), Vector3(8, 0.05, -36), 3.0, 40.0, 0.0)
+
+	# Module 2: fish market and refrigerated warehouse.
+	g = module_groups[2]
+	box(g, Vector3(18, 2.6, -8), Vector3(12, 5.0, 9), Color("dfe7ea"))
+	box(g, Vector3(18, 5.3, -8), Vector3(12.6, 0.6, 9.6), Color("5d7f95"))
+	box(g, Vector3(18, 1.6, -3.4), Vector3(4.0, 3.0, 0.14), Color("5b6a73"))
+	box(g, Vector3(24.6, 1.0, -8), Vector3(0.8, 2.0, 8), Color("8fb4c9"))
+	var truck := vehicle(g, Color("e9eef0"), 4.0, 1.7, 1.5)
+	shuttle(truck, Vector3(10, 0, 4), Vector3(26, 0, 4), 2.6, 10.0, 3.0)
+	for n in range(4):
+		box(g, Vector3(5.0 + float(n) * 1.8, 0.9, -12.0), Vector3(1.4, 0.9, 1.0), Color("a9c7d6"))
+
+	# Module 3: ferry terminal with a ferry that crosses the bay.
+	g = module_groups[3]
+	box(g, Vector3(-18, 2.0, 4), Vector3(11, 3.6, 8), Color("e8e4d0"))
+	box(g, Vector3(-18, 4.1, 4), Vector3(12, 0.6, 9), Color("2f6ea8"))
+	box(g, Vector3(-18, 1.2, 8.1), Vector3(5.0, 2.2, 0.14), Color("3f4549"))
+	for n in range(4):
+		walker(g, Vector3(-22.0 + float(n) * 2.0, 0.3, 10.0), Vector3(-22.0 + float(n) * 2.0, 0.3, -14.0), Color("f08a2a") if n % 2 == 0 else Color("e8e4d0"), 0.6, 4.0, float(n) * 2.5)
+	var ferry := boat(g, Color("f1efe6"), 16.0, 4.6)
+	box(ferry, Vector3(0, 2.2, 0), Vector3(3.8, 1.2, 9.0), Color("e8f1f6"))
+	dynamic(ferry)
+	shuttle(ferry, Vector3(-30, 0.05, -45), Vector3(-30, 0.05, -140), 2.4, 24.0, 6.0)
+	port_details()
+
+func port_details() -> void:
+	var g := module_groups[0]
+	for n in range(3):
+		tree(g, Vector3(-22.0 + float(n) * 2.0, 0.3, 14.0), 3.0)
+	make_sprite(g, flag_frames(Color("d9534f")), Vector3(26.0, 3.2, 12.0), 0.22, 3.2)
 
 # ------------------------------------------------------------ farm campus
 

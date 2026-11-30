@@ -40,6 +40,15 @@ const DEFINITIONS := {
 		"modules": ["fields", "storage", "animals", "processing"],
 		"position": Vector3(95, 0, 112),
 		"footprint": Vector2(57.6, 43.2)
+	},
+	"port": {
+		"title_ru": "Порт",
+		"title_en": "Harbour",
+		"side": "bottom",
+		"activation_level": 13,
+		"modules": ["pier", "containers", "fishery", "ferry"],
+		"position": Vector3(95, 0, 190),
+		"footprint": Vector2(57.6, 43.2)
 	}
 }
 
@@ -66,6 +75,12 @@ const MODULES := {
 		{"id": "storage", "stage": 18, "cost": 3000, "battery": 3000.0, "title_ru": "Накопители", "title_en": "Storage bank", "gives_ru": "Запас энергии на ночь +3000", "gives_en": "+3000 night reserve"},
 		{"id": "grid", "stage": 19, "cost": 3400, "power": 40.0, "title_ru": "Подстанция", "title_en": "Substation", "gives_ru": "+40 электричества и ровная сеть", "gives_en": "+40 power and a steady grid"}
 	],
+	"port": [
+		{"id": "pier", "stage": 13, "cost": 2200, "income": 25, "title_ru": "Причал", "title_en": "Pier", "gives_ru": "Рыбацкие лодки: +25 монет за цикл", "gives_en": "Fishing boats: +25 coins per cycle"},
+		{"id": "containers", "stage": 14, "cost": 3000, "income": 35, "order_bonus": 0.15, "title_ru": "Контейнерный терминал", "title_en": "Container terminal", "gives_ru": "Заказы +15% и +35 монет за цикл", "gives_en": "Orders +15% and +35 coins per cycle"},
+		{"id": "fishery", "stage": 15, "cost": 2600, "income": 20, "farm_boost": 0.10, "title_ru": "Рыбный рынок и холодильник", "title_en": "Fish market and cold store", "gives_ru": "+10% урожая и +20 монет за цикл", "gives_en": "+10% yield and +20 coins per cycle"},
+		{"id": "ferry", "stage": 16, "cost": 3400, "income": 45, "title_ru": "Паромный терминал", "title_en": "Ferry terminal", "gives_ru": "Пассажиры парома: +45 монет за цикл", "gives_en": "Ferry passengers: +45 coins per cycle"}
+	],
 	"farm_campus": [
 		{"id": "fields", "stage": 12, "cost": 2000, "farm_boost": 0.15, "title_ru": "Большие поля", "title_en": "Large fields", "gives_ru": "Ферма даёт на 15% больше", "gives_en": "Farms yield 15% more"},
 		{"id": "processing", "stage": 13, "cost": 2400, "farm_boost": 0.10, "income": 20, "title_ru": "Переработка", "title_en": "Processing", "gives_ru": "+10% урожая и +20 монет за цикл", "gives_en": "+10% yield and +20 coins per cycle"},
@@ -80,6 +95,7 @@ const EVENT_INFO := {
 	"airport": {"kind": "fog", "title_ru": "Туман в аэропорту", "title_en": "Fog at the airport", "effect_ru": "Рейсы задерживаются: отдача аэропорта −50%.", "effect_en": "Flights are delayed: airport output −50%.", "fix_ru": "Включить светосигнальное оборудование", "fix_en": "Switch on the approach lighting"},
 	"rail_depot": {"kind": "snow", "title_ru": "Снегопад на путях депо", "title_en": "Snowfall on the depot tracks", "effect_ru": "Поезда идут медленнее: отдача депо −50%.", "effect_en": "Trains run slower: depot output −50%.", "fix_ru": "Выслать снегоуборочный поезд", "fix_en": "Send the snow-clearing train"},
 	"energy_complex": {"kind": "storm", "title_ru": "Шторм над энергокомплексом", "title_en": "Storm over the energy complex", "effect_ru": "Часть оборудования остановлена: выработка −50%.", "effect_en": "Equipment is shut down: output −50%.", "fix_ru": "Вызвать аварийную бригаду", "fix_en": "Call the emergency crew"},
+	"port": {"kind": "storm", "title_ru": "Шторм в порту", "title_en": "Storm in the harbour", "effect_ru": "Суда стоят на рейде: отдача порта −50%.", "effect_en": "Ships wait offshore: harbour output −50%.", "fix_ru": "Закрепить суда и краны", "fix_en": "Secure the ships and cranes"},
 	"farm_campus": {"kind": "drought", "title_ru": "Засуха на ферме", "title_en": "Drought at the farm", "effect_ru": "Поля сохнут: бонус урожая −50%.", "effect_en": "Fields dry out: harvest bonus −50%.", "fix_ru": "Запустить полив", "fix_en": "Start the irrigation"}
 }
 const EVENT_FIX_COST := 400

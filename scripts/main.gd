@@ -832,7 +832,9 @@ func update_layout() -> void:
 	call_deferred("align_hud_toggle")
 	# Right-hand column of round tools: collapse arrow (top-right when the HUD is
 	# hidden), region map, boosts. Never overlaps the HUD cells.
-	var tool_x: float = size_value.x - safe_right - 76.0
+	var tool_w: float = maxf(76.0, region_overview_button.get_combined_minimum_size().x)
+	region_overview_button.size.x = tool_w
+	var tool_x: float = size_value.x - safe_right - tool_w
 	var tool_y: float = (safe_top + 78.0) if hud_collapsed else (hud.position.y + hud.size.y + 8.0)
 	region_overview_button.position = Vector2(tool_x, tool_y)
 	if hud_collapsed:
@@ -842,12 +844,12 @@ func update_layout() -> void:
 		boosts_button.position = Vector2(tool_x - 84.0, tool_y)
 	if hud_collapsed:
 		# Chips share one row with the boosts button at the top of the screen.
-		region_chip_row.columns = 4
+		region_chip_row.columns = ExternalLocations.DEFINITIONS.size()
 		region_chip_row.position = Vector2(safe_left, tool_y + 8.0)
 		region_chip_row.size = Vector2(maxf(200.0, tool_x - safe_left - 8.0), 46)
 		region_goal_label.position = Vector2(safe_left, tool_y + 70.0 + 62.0)
 	else:
-		region_chip_row.columns = 2
+		region_chip_row.columns = 3
 		region_chip_row.position = Vector2(safe_left, hud.position.y + hud.size.y + 78)
 		region_goal_label.position = Vector2(safe_left, hud.position.y + hud.size.y + 214)
 	region_goal_label.size = Vector2(maxf(200.0, size_value.x - safe_left - safe_right), 60)
@@ -1112,6 +1114,8 @@ func rebuild_regional_forest() -> void:
 		for col in range(-62, 84):
 			var centre: Vector3 = TerritoryGrid.ORIGIN + Vector3(col * TerritoryGrid.CELL_SIZE, 0, row * TerritoryGrid.CELL_SIZE)
 			if Vector2(centre.x, centre.z).length() > 330.0:
+				continue
+			if centre.z > 208.0 or (centre.z > 130.0 and absf(centre.x - 58.0) < 9.0):
 				continue
 			if game.territory.in_bounds(col, row) and (game.territory.is_revealed(col, row) or game.territory.is_river_cell(col, row)):
 				continue
@@ -1846,7 +1850,7 @@ func set_camera_focus(point: Vector3) -> void:
 	# Regional campuses live outside the 96x96 city grid; the camera must be
 	# allowed to reach their reserved zones instead of snapping them back over
 	# the city.
-	focus_point = Vector3(clampf(point.x, -145, 145), 0, clampf(point.z, -145, 145))
+	focus_point = Vector3(clampf(point.x, -145, 175), 0, clampf(point.z, -145, 215))
 	# Orthographic: distance does not change the picture, but a wide overview
 	# needs the camera far enough back that the near ground is not clipped.
 	camera.position = focus_point + Vector3(70, 88, 70) * maxf(1.0, camera.size / 90.0)
@@ -1910,7 +1914,14 @@ func rebuild_region_chips() -> void:
 		chip.name = "RegionChip_%s" % location_id
 		chip.custom_minimum_size = Vector2(0, 46) if hud_collapsed else Vector2(150, 52)
 		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		chip.add_theme_font_size_override("font_size", 13 if hud_collapsed else 15)
+		chip.add_theme_font_size_override("font_size", 12 if hud_collapsed else 15)
+		if hud_collapsed:
+			chip.text = warn + "%s\n%d/%d" % [region_short_name(location_id), done, total]
+			for style_name in ["normal", "hover", "pressed", "disabled", "focus"]:
+				var compact: StyleBox = chip.get_theme_stylebox(style_name).duplicate()
+				compact.content_margin_left = 3
+				compact.content_margin_right = 3
+				chip.add_theme_stylebox_override(style_name, compact)
 
 func region_next_action() -> Dictionary:
 	var locations: ExternalLocations = game.external_locations
@@ -2015,6 +2026,7 @@ func region_short_name(location_id: String) -> String:
 		"rail_depot": return tr_text("Депо", "Depot")
 		"energy_complex": return tr_text("Энергия", "Energy")
 		"farm_campus": return tr_text("Ферма", "Farm")
+		"port": return tr_text("Порт", "Port")
 	return location_id
 
 func open_region_sheet(location_id: String) -> void:

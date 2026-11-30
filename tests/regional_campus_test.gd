@@ -23,7 +23,7 @@ func run() -> void:
 	scene.game.save_path = "user://regional_campus_test.json"
 	scene.game.budget = 50000
 	scene.game.campaign_stage = 13
-	check(scene.regional_campuses.size() == 4, "Four regional campuses exist")
+	check(scene.regional_campuses.size() == 5, "Five regional campuses exist")
 	for location_id: String in scene.regional_campuses:
 		var campus: RegionalCampus = scene.regional_campuses[location_id]
 		campus.apply_state(1, scene.game.external_locations)
@@ -35,7 +35,7 @@ func run() -> void:
 		for location_id: String in scene.regional_campuses:
 			scene.regional_campuses[location_id].animate(0.2)
 	scene.toggle_region_overview()
-	check(scene.region_chip_row.get_child_count() == 4, "Overview shows one chip per location")
+	check(scene.region_chip_row.get_child_count() == 5, "Overview shows one chip per location")
 	scene.open_region_sheet("farm_campus")
 	check(scene.selection_kind == "region", "Region sheet opens")
 	check(scene.find_child("RegionModule_1", true, false) != null, "Second part has a build button")

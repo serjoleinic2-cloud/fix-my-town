@@ -14,7 +14,7 @@ func _initialize() -> void:
 
 func run() -> void:
 	var locations := ExternalLocations.new()
-	check(locations.entries.size() == ExternalLocations.DEFINITIONS.size() and locations.entries.size() == 4, "Four regional campuses")
+	check(locations.entries.size() == ExternalLocations.DEFINITIONS.size() and locations.entries.size() == 5, "Five regional campuses")
 	for location_id: String in ExternalLocations.DEFINITIONS:
 		check(locations.is_visible(location_id), location_id + " is visible")
 		check(not locations.is_active(location_id), location_id + " is inactive by default")

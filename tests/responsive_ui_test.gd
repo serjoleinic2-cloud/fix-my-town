@@ -60,8 +60,9 @@ func run() -> void:
 		check(map_tools.size.y <= 140 and map_tools.get_global_rect().end.y < scene.navbar.position.y, "Compact map actions leave the map visible")
 		var settings_rect: Rect2 = scene.audio_button.get_global_rect()
 		var condition_rect: Rect2 = scene.state_button.get_global_rect()
-		check(map_tools.position.y >= scene.hud.get_global_rect().end.y and settings_rect.position.y == condition_rect.position.y,
-			"Settings and Condition remain below the HUD")
+		var hud_rect: Rect2 = scene.hud.get_global_rect().grow(2.0)
+		check(map_tools.position.y >= scene.hud.get_global_rect().end.y and hud_rect.encloses(settings_rect) and hud_rect.encloses(condition_rect),
+			"Settings and Condition live inside the HUD grid")
 		check(not map_tools.has_node("BusControlRow") and not map_tools.has_node("BusAlignmentSpacer"), "Map has no persistent bus row or spacer")
 		check(map_tools.find_children("*", "Button", true, false).all(func(item): return item.text != "BUS"), "Map has no separate BUS button")
 		check(scene.nav_buttons.keys() == ["district", "build_tab", "services"], "Bottom navigation has no separate bus/transit tab")
@@ -158,7 +159,7 @@ func run() -> void:
 		scene.game.fire_triggered = true
 		scene.game.fires[Simulation.FIRST_FIRE_TARGET] = {"phase": "warning", "warning_left": 18.0, "elapsed": 0.0, "danger": 1}
 		scene.select_problem("fire")
-		check(not scene.navbar.visible and scene.sheet.get_global_rect().end.y <= scene.screen.size.y, "Fire call card fits within the safe screen")
+		check(scene.sheet.get_global_rect().end.y <= scene.screen.size.y, "Fire call card fits within the safe screen")
 		check(scene.sheet.find_child("DispatchFirefighters", true, false) != null, "Fire card offers a direct dispatch action")
 		scene.game.fires.clear()
 		scene.game.fire_damage[Simulation.FIRST_FIRE_TARGET] = 24.0

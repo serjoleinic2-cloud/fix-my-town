@@ -629,7 +629,7 @@ func build_ui() -> void:
 	fire_notice = card(screen, Color("fff5ec"))
 	fire_notice.name = "FireDispatchNotice"
 	fire_notice.add_theme_stylebox_override("panel", style(Color("fff5ec"), 14, Color("db7651")))
-	fire_notice_label = label(22, fire_notice, "", true)
+	fire_notice_label = label(17, fire_notice, "", true)
 	fire_notice_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	fire_notice.hide()
 	harvest_all_button = button(screen, "", collect_all_farm, true)
@@ -893,8 +893,9 @@ func update_layout() -> void:
 	event_notice.position = Vector2(safe_left, mission.position.y)
 	event_notice.size = Vector2(size_value.x - safe_left - safe_right, mission.size.y)
 	apply_mission_slide()
-	fire_notice.position = Vector2(safe_left, tools.position.y + tools.size.y + 8)
-	fire_notice.size = Vector2(size_value.x - safe_left - safe_right, 72)
+	# Compact toast just above the stage card instead of a wide banner over the HUD.
+	fire_notice.size = Vector2(minf(size_value.x - safe_left - safe_right, 440.0), 58)
+	fire_notice.position = Vector2(safe_left, mission.position.y - 66.0)
 	if not top_status_embedded:
 		day_panel.position = Vector2(safe_left + 8, safe_top + 60)
 		day_panel.size = Vector2(10, 10)
@@ -1661,10 +1662,14 @@ func draw_road_cell(tile_visuals: Node3D, col: int, row: int, center: Vector3) -
 				var dash_size := Vector3(0.62, 0.018, 0.055) if offset.x != 0 else Vector3(0.055, 0.018, 0.62)
 				Art.box(tile_visuals, dash_center, dash_size, markings)
 	if topology in ["straight", "dead_end"] and posmod(col + row, 3) == 0 and not game.territory.is_river_column_cell(col, row):
+		# A lamp tucked behind a building lights nothing the player can see:
+		# keep the pole but skip the costly ground light pool.
 		if Vector2i.LEFT in links or Vector2i.RIGHT in links:
-			Art.lamp(tile_visuals, center + Vector3(0, 0.2, 3.05), 6.2)
+			var shadowed: bool = not game.territory.building_at(col, row + 1).is_empty() or not game.territory.building_at(col, row + 2).is_empty()
+			Art.lamp(tile_visuals, center + Vector3(0, 0.2, 3.05), 6.2, 0.0, "night_glow", not shadowed)
 		else:
-			Art.lamp(tile_visuals, center + Vector3(3.05, 0.2, 0), 6.2, PI / 2)
+			var shadowed_side: bool = not game.territory.building_at(col + 1, row).is_empty() or not game.territory.building_at(col + 2, row).is_empty()
+			Art.lamp(tile_visuals, center + Vector3(3.05, 0.2, 0), 6.2, PI / 2, "night_glow", not shadowed_side)
 	if junction_has_signal(topology) and not game.territory.is_river_column_cell(col, row):
 		var road_light := create_object(territory_visuals, "traffic_signal", "expansion_signal_%d_%d" % [col, row], center)
 		var signal_model: Node = road_light.visual_root.get_child(0) if road_light.visual_root.get_child_count() > 0 else null

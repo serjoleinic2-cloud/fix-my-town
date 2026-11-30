@@ -125,7 +125,7 @@ static func bench(parent: Node3D, pos: Vector3, angle: float = 0, scale_value: f
 	box(node, Vector3(0, 1.1, -0.3), Vector3(1.7, 0.38, 0.12), Color("aa8756"))
 	return node
 
-static func lamp(parent: Node3D, pos: Vector3, pole_height: float = 6.2, angle: float = 0.0, group: String = "night_glow") -> Node3D:
+static func lamp(parent: Node3D, pos: Vector3, pole_height: float = 6.2, angle: float = 0.0, group: String = "night_glow", with_pool: bool = true) -> Node3D:
 	var node := Node3D.new()
 	node.name = "StreetLamp"
 	node.position = pos
@@ -138,7 +138,7 @@ static func lamp(parent: Node3D, pos: Vector3, pole_height: float = 6.2, angle: 
 	# One soft light pool on the ground: a wide ambient circle around the pole
 	# plus a brighter lobe in front of the lamp head (the arm points along +x).
 	# A single baked quad keeps overdraw and draw calls low on phones.
-	if LIGHT_POOLS:
+	if LIGHT_POOLS and with_pool:
 		light_pool(node, Vector3(POOL_CENTER_X, 0.235 - pos.y, 0), group)
 	return node
 

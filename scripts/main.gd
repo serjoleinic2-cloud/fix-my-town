@@ -108,7 +108,7 @@ var quest_button: Button
 var mission_handle: Button
 var event_handle: Button
 var goal_handle: Button
-const HUD_HANDLE_W := 24.0
+const HUD_HANDLE_W := 30.0
 const SIDE_NOTICE_H := 64.0
 # Collapsible side notices: id -> {open, slide, key, unread}
 var side_state := {"event": {"open": false, "slide": 1.0, "key": "", "unread": false}, "goal": {"open": false, "slide": 1.0, "key": "", "unread": false}}
@@ -623,6 +623,12 @@ func build_ui() -> void:
 	mission_handle = button(screen, "›", toggle_mission, true)
 	mission_handle.name = "MissionHandle"
 	mission_handle.add_theme_font_size_override("font_size", 22)
+	mission_handle.custom_minimum_size = Vector2(HUD_HANDLE_W, 0)
+	for style_name in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var thin_mission: StyleBox = mission_handle.get_theme_stylebox(style_name).duplicate()
+		thin_mission.content_margin_left = 0
+		thin_mission.content_margin_right = 0
+		mission_handle.add_theme_stylebox_override(style_name, thin_mission)
 	event_notice = button(screen, "", open_event_notice, true)
 	event_notice.name = "EventNotice"
 	event_notice.add_theme_font_size_override("font_size", 19)
@@ -633,7 +639,7 @@ func build_ui() -> void:
 	event_notice.add_theme_color_override("font_color", Color("a1352c"))
 	event_notice.visible = false
 	event_notice.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	event_handle = thin_handle(screen, "‹", toggle_side_notice.bind("event"), 30)
+	event_handle = thin_handle(screen, "‹", toggle_side_notice.bind("event"), HUD_HANDLE_W)
 	event_handle.name = "EventHandle"
 	fire_notice = card(screen, Color("fff5ec"))
 	fire_notice.name = "FireDispatchNotice"
@@ -763,7 +769,7 @@ func build_ui() -> void:
 	region_goal_label.add_theme_font_size_override("font_size", 17)
 	region_goal_label.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	region_goal_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	goal_handle = thin_handle(screen, "‹", toggle_side_notice.bind("goal"), 30)
+	goal_handle = thin_handle(screen, "‹", toggle_side_notice.bind("goal"), HUD_HANDLE_W)
 	goal_handle.name = "GoalHandle"
 	goal_handle.visible = false
 	sheet = card(screen)
@@ -892,12 +898,12 @@ func update_layout() -> void:
 	nav_style.content_margin_bottom = safe_bottom
 	navbar.add_theme_stylebox_override("panel", nav_style)
 	mission.position = Vector2(safe_left, navbar.position.y - 108)
-	mission.size = Vector2(size_value.x - safe_left - safe_right - 34.0, 88)
+	mission.size = Vector2(size_value.x - safe_left - HUD_HANDLE_W - 4.0, 88)
 	if game.empty_city_mode:
 		mission.position.y -= 22
 		mission.size.y = 110
-	mission_handle.size = Vector2(30, mission.size.y)
-	mission_handle.position = Vector2(size_value.x - safe_right - 30.0, mission.position.y)
+	mission_handle.size = Vector2(HUD_HANDLE_W, mission.size.y)
+	mission_handle.position = Vector2(size_value.x - HUD_HANDLE_W, mission.position.y)
 	apply_mission_slide()
 	layout_side_notices()
 	if not top_status_embedded:
@@ -7348,7 +7354,7 @@ func layout_side_notices() -> void:
 	if event_notice == null or mission == null:
 		return
 	var base_y: float = (mission.position.y if mission.visible else navbar.position.y) - 8.0
-	var width: float = screen.size.x - safe_left - safe_right - 34.0
+	var width: float = screen.size.x - safe_left - HUD_HANDLE_W - 4.0
 	var y: float = base_y
 	for id in ["event", "goal"]:
 		var card_node := side_card(id)
@@ -7361,8 +7367,8 @@ func layout_side_notices() -> void:
 		card_node.size = Vector2(width, SIDE_NOTICE_H)
 		card_node.position = Vector2(lerpf(safe_left, screen.size.x + 12.0, float(state.slide)), y)
 		handle_node.visible = true
-		handle_node.size = Vector2(30, SIDE_NOTICE_H)
-		handle_node.position = Vector2(screen.size.x - safe_right - 30.0, y)
+		handle_node.size = Vector2(HUD_HANDLE_W, SIDE_NOTICE_H)
+		handle_node.position = Vector2(screen.size.x - HUD_HANDLE_W, y)
 		handle_node.text = "›" if bool(state.open) else "‹"
 		y -= 6.0
 	fire_notice.size = Vector2(minf(screen.size.x - safe_left - safe_right, 440.0), 58)

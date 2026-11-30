@@ -509,7 +509,7 @@ func build_depot() -> void:
 	Art.night_windows(g, [{"center": Vector3(12, 3.4, -14), "size": Vector3(16, 6.2, 12), "floors": 2}], 5, 85, 0.6)
 	cyl(g, Vector3(-12, 0.45, -14), 6.0, 0.3, Color("5d6469"), 1.0, 20)
 	var bar := box(g, Vector3(-12, 0.7, -14), Vector3(11.0, 0.3, 1.8), Color("8a949a"))
-	spin(bar, Vector3(0, 1, 0), 0.5)
+	anims.append({"k": "yaw", "n": bar, "amp": 0.6, "s": 0.35})
 	box(bar, Vector3(0, 0.9, 0), Vector3(3.5, 1.5, 1.7), Color("3f6ea8"))
 	for n in range(4):
 		var spark := glow(g, Vector3(8.0 + float(n) * 1.6, 1.2, -7.6), Vector3(0.28, 0.28, 0.28), Color("fff0a0"))
@@ -1451,6 +1451,8 @@ func animate(delta: float) -> void:
 		match a.k:
 			"spin":
 				node.rotation += a.axis * a.s * delta
+			"yaw":
+				node.rotation.y = sin(clock * a.s) * a.amp
 			"blink":
 				var lit := sin(clock * a.s * TAU * 0.5 + a.p) > 0.0
 				if a.get("night", false):

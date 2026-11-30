@@ -106,6 +106,12 @@ var orders_button: Button
 var boosts_button: Button
 var quest_button: Button
 var mission_handle: Button
+var event_handle: Button
+var goal_handle: Button
+const HUD_HANDLE_W := 24.0
+const SIDE_NOTICE_H := 64.0
+# Collapsible side notices: id -> {open, slide, key, unread}
+var side_state := {"event": {"open": false, "slide": 1.0, "key": "", "unread": false}, "goal": {"open": false, "slide": 1.0, "key": "", "unread": false}}
 var mission_open := true
 var mission_slide := 0.0
 var mission_tween: Tween
@@ -626,6 +632,9 @@ func build_ui() -> void:
 	event_notice.add_theme_stylebox_override("pressed", style(Color("ffcfc5"), 18, Color("b83e3a")))
 	event_notice.add_theme_color_override("font_color", Color("a1352c"))
 	event_notice.visible = false
+	event_notice.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	event_handle = thin_handle(screen, "‹", toggle_side_notice.bind("event"), 30)
+	event_handle.name = "EventHandle"
 	fire_notice = card(screen, Color("fff5ec"))
 	fire_notice.name = "FireDispatchNotice"
 	fire_notice.add_theme_stylebox_override("panel", style(Color("fff5ec"), 14, Color("db7651")))
@@ -720,7 +729,7 @@ func build_ui() -> void:
 	status_column.hide()
 	controls_row.hide()
 	top_status_embedded = true
-	quest_button = button(screen, "🎯", start_quest, true)
+	quest_button = button(screen, "★", start_quest, true)
 	quest_button.name = "QuestButton"
 	quest_button.custom_minimum_size = Vector2(84, 84)
 	quest_button.size = Vector2(84, 84)
@@ -728,13 +737,13 @@ func build_ui() -> void:
 	quest_button.visible = false
 	hud_toggle_button = button(screen, "›", toggle_hud, true)
 	hud_toggle_button.name = "HudToggleButton"
-	hud_toggle_button.custom_minimum_size = Vector2(68, 62)
-	hud_toggle_button.add_theme_font_size_override("font_size", 30)
-	hud_toggle_button.add_theme_color_override("font_color", Color("2f8fca"))
-	hud_toggle_button.add_theme_color_override("font_hover_color", Color("2377ad"))
-	hud_toggle_button.add_theme_stylebox_override("normal", style(Color("d6eafa"), 14, Color("6daed1")))
-	hud_toggle_button.add_theme_stylebox_override("hover", style(Color("c4e2f4"), 14, Color("4d96bd")))
-	hud_toggle_button.add_theme_stylebox_override("pressed", style(Color("acd5ee"), 14, Color("347da8")))
+	hud_toggle_button.custom_minimum_size = Vector2(HUD_HANDLE_W, 0)
+	hud_toggle_button.add_theme_font_size_override("font_size", 22)
+	for style_name in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var thin: StyleBox = hud_toggle_button.get_theme_stylebox(style_name).duplicate()
+		thin.content_margin_left = 0
+		thin.content_margin_right = 0
+		hud_toggle_button.add_theme_stylebox_override(style_name, thin)
 	region_overview_button = button(screen, tr_text("Регион", "Map"), toggle_region_overview, true)
 	region_overview_button.name = "RegionOverviewButton"
 	region_overview_button.custom_minimum_size = Vector2(76, 62)
@@ -754,6 +763,9 @@ func build_ui() -> void:
 	region_goal_label.add_theme_font_size_override("font_size", 17)
 	region_goal_label.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	region_goal_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	goal_handle = thin_handle(screen, "‹", toggle_side_notice.bind("goal"), 30)
+	goal_handle.name = "GoalHandle"
+	goal_handle.visible = false
 	sheet = card(screen)
 	sheet.resized.connect(func():
 		if not updating_layout:
@@ -817,7 +829,7 @@ func update_layout() -> void:
 			safe_left = maxf(safe_left, safe.position.x * ratio + 8)
 			safe_right = maxf(safe_right, (physical.x - safe.end.x) * ratio + 8)
 	hud.position = Vector2(safe_left, safe_top + 10)
-	hud.size = Vector2(minf(size_value.x - safe_left - safe_right, 500.0), 132)
+	hud.size = Vector2(minf(size_value.x - safe_left - HUD_HANDLE_W, 500.0), 132)
 	# Compact cards stay close to their content while the time/energy pair gets
 	# the remaining width on wider portrait screens.
 	var compact_width := hud.size.x
@@ -827,32 +839,26 @@ func update_layout() -> void:
 	# The collapse button sits directly below the menu cell while remaining
 	# outside the panel so it survives a collapsed HUD. Its final position is
 	# aligned from the laid-out menu rectangle below.
-	hud_toggle_button.size = Vector2(68, 62)
 	hud_toggle_button.text = "‹" if hud_collapsed else "›"
 	call_deferred("align_hud_toggle")
-	# Right-hand column of round tools: collapse arrow (top-right when the HUD is
-	# hidden), region map, boosts. Never overlaps the HUD cells.
+	# Right-hand column of round tools: region map. Boosts replaced the collapse
+	# button in the HUD grid; the collapse handle is a thin strip on the edge.
 	var tool_w: float = maxf(76.0, region_overview_button.get_combined_minimum_size().x)
 	region_overview_button.size.x = tool_w
 	var tool_x: float = size_value.x - safe_right - tool_w
 	var tool_y: float = (safe_top + 78.0) if hud_collapsed else (hud.position.y + hud.size.y + 8.0)
 	region_overview_button.position = Vector2(tool_x, tool_y)
-	if hud_collapsed:
-		boosts_button.position = Vector2(tool_x, tool_y)
-		region_overview_button.position = Vector2(tool_x, tool_y + 70.0)
-	else:
-		boosts_button.position = Vector2(tool_x - 84.0, tool_y)
+	boosts_button.size = Vector2(68, 62)
 	if hud_collapsed:
 		# Chips share one row with the boosts button at the top of the screen.
+		var boost_x: float = size_value.x - HUD_HANDLE_W - 4.0 - 68.0
 		region_chip_row.columns = ExternalLocations.DEFINITIONS.size()
-		region_chip_row.position = Vector2(safe_left, tool_y + 8.0)
-		region_chip_row.size = Vector2(maxf(200.0, tool_x - safe_left - 8.0), 46)
-		region_goal_label.position = Vector2(safe_left, tool_y + 70.0 + 62.0)
+		region_chip_row.position = Vector2(safe_left, safe_top + 8.0 + 8.0)
+		region_chip_row.size = Vector2(maxf(200.0, boost_x - safe_left - 6.0), 46)
 	else:
-		region_chip_row.columns = 3
+		region_chip_row.columns = ExternalLocations.DEFINITIONS.size()
 		region_chip_row.position = Vector2(safe_left, hud.position.y + hud.size.y + 78)
-		region_goal_label.position = Vector2(safe_left, hud.position.y + hud.size.y + 214)
-	region_goal_label.size = Vector2(maxf(200.0, size_value.x - safe_left - safe_right), 60)
+		region_chip_row.size = Vector2(maxf(200.0, size_value.x - safe_left - safe_right), 46)
 	var budget_card := hud.find_child("BudgetCard", true, false)
 	var rating_card := hud.find_child("RatingCard", true, false)
 	if budget_card != null:
@@ -892,12 +898,8 @@ func update_layout() -> void:
 		mission.size.y = 110
 	mission_handle.size = Vector2(30, mission.size.y)
 	mission_handle.position = Vector2(size_value.x - safe_right - 30.0, mission.position.y)
-	event_notice.position = Vector2(safe_left, mission.position.y)
-	event_notice.size = Vector2(size_value.x - safe_left - safe_right, mission.size.y)
 	apply_mission_slide()
-	# Compact toast just above the stage card instead of a wide banner over the HUD.
-	fire_notice.size = Vector2(minf(size_value.x - safe_left - safe_right, 440.0), 58)
-	fire_notice.position = Vector2(safe_left, mission.position.y - 66.0)
+	layout_side_notices()
 	if not top_status_embedded:
 		day_panel.position = Vector2(safe_left + 8, safe_top + 60)
 		day_panel.size = Vector2(10, 10)
@@ -1188,8 +1190,12 @@ func sync_region_events() -> void:
 			show_short_notice(tr_text("Всё наладилось: %s закончилось.", "All clear: %s is over.") % tr_text(str(ended_info.get("title_ru", "")).to_lower(), str(ended_info.get("title_en", "")).to_lower()), 4.0)
 		else:
 			var info := region_event_summary(text_value)
-			show_region_celebration(text_value, tr_text(str(info.title_ru), str(info.title_en)), tr_text(str(info.effect_ru), str(info.effect_en)), false)
+			var event_state: Dictionary = side_state["event"]
+			event_state.unread = true
+			event_state.open = false
+			event_state.slide = 1.0
 			audio.play("warning", "Effects")
+			update_event_notice()
 			if region_overview_active:
 				rebuild_region_chips()
 	game.region_event_log.clear()
@@ -1939,12 +1945,13 @@ func rebuild_region_chips() -> void:
 	for child in region_chip_row.get_children():
 		child.queue_free()
 	region_chip_row.visible = region_overview_active
-	region_goal_label.visible = region_overview_active
 	if not region_overview_active:
+		update_side_notices()
 		return
 	var goal_action := region_next_action()
 	region_goal_label.text = "➜ " + str(goal_action.text)
 	region_goal_label.disabled = str(goal_action.id) == ""
+	update_side_notices()
 	for location_id: String in ExternalLocations.DEFINITIONS:
 		var definition: Dictionary = ExternalLocations.DEFINITIONS[location_id]
 		var total: int = game.external_locations.module_count(location_id)
@@ -1952,16 +1959,15 @@ func rebuild_region_chips() -> void:
 		var warn := "⚠ " if game.external_locations.event_active(location_id) else ""
 		var chip := button(region_chip_row, warn + "%s %d/%d" % [region_short_name(location_id), done, total], open_region_sheet.bind(location_id))
 		chip.name = "RegionChip_%s" % location_id
-		chip.custom_minimum_size = Vector2(0, 46) if hud_collapsed else Vector2(150, 52)
+		chip.custom_minimum_size = Vector2(0, 46)
 		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		chip.add_theme_font_size_override("font_size", 12 if hud_collapsed else 15)
-		if hud_collapsed:
-			chip.text = warn + "%s\n%d/%d" % [region_short_name(location_id), done, total]
-			for style_name in ["normal", "hover", "pressed", "disabled", "focus"]:
-				var compact: StyleBox = chip.get_theme_stylebox(style_name).duplicate()
-				compact.content_margin_left = 3
-				compact.content_margin_right = 3
-				chip.add_theme_stylebox_override(style_name, compact)
+		chip.add_theme_font_size_override("font_size", 12)
+		chip.text = warn + "%s\n%d/%d" % [region_short_name(location_id), done, total]
+		for style_name in ["normal", "hover", "pressed", "disabled", "focus"]:
+			var compact: StyleBox = chip.get_theme_stylebox(style_name).duplicate()
+			compact.content_margin_left = 3
+			compact.content_margin_right = 3
+			chip.add_theme_stylebox_override(style_name, compact)
 
 func region_next_action() -> Dictionary:
 	var locations: ExternalLocations = game.external_locations
@@ -4789,6 +4795,7 @@ func _process(delta: float) -> void:
 	if fire_notice_left > 0:
 		fire_notice_left = maxf(0, fire_notice_left - delta)
 		fire_notice.visible = fire_notice_left > 0
+	blink_side_handles()
 	announce_repair_phase()
 	if game.market_order_fresh:
 		game.market_order_fresh = false
@@ -5432,13 +5439,19 @@ func update_quest_button(delta: float) -> void:
 		quest_button.scale = Vector2(pulse, pulse)
 
 func align_hud_toggle() -> void:
-	if hud_toggle_button == null or audio_button == null or not is_instance_valid(audio_button):
+	if hud_toggle_button == null or boosts_button == null:
 		return
+	var edge_x: float = screen.size.x - HUD_HANDLE_W
 	if hud_collapsed:
-		hud_toggle_button.position = Vector2(screen.size.x - safe_right - 76.0, safe_top + 8.0)
+		hud_toggle_button.position = Vector2(edge_x, safe_top + 8.0)
+		hud_toggle_button.size = Vector2(HUD_HANDLE_W, 62)
+		boosts_button.position = Vector2(edge_x - 4.0 - boosts_button.size.x, safe_top + 8.0)
 		return
-	var menu_rect := audio_button.get_global_rect()
-	hud_toggle_button.position = Vector2(menu_rect.position.x, menu_rect.end.y + 4.0)
+	hud_toggle_button.position = Vector2(edge_x, hud.position.y)
+	hud_toggle_button.size = Vector2(HUD_HANDLE_W, hud.size.y)
+	if audio_button != null and is_instance_valid(audio_button):
+		var menu_rect := audio_button.get_global_rect()
+		boosts_button.position = Vector2(menu_rect.position.x, menu_rect.end.y + 4.0)
 
 func order_status_text(status: String) -> String:
 	match status:
@@ -7301,18 +7314,93 @@ func open_event_notice() -> void:
 	if location_id != "":
 		open_region_sheet(location_id)
 
-func update_event_notice() -> void:
-	if event_notice == null:
+func thin_handle(parent: Node, text_value: String, callback: Callable, width: float) -> Button:
+	var handle := button(parent, text_value, callback, true)
+	handle.custom_minimum_size = Vector2(width, 0)
+	handle.add_theme_font_size_override("font_size", 22)
+	for style_name in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var thin: StyleBox = handle.get_theme_stylebox(style_name).duplicate()
+		thin.content_margin_left = 0
+		thin.content_margin_right = 0
+		handle.add_theme_stylebox_override(style_name, thin)
+	handle.visible = false
+	return handle
+
+func side_card(id: String) -> Button:
+	return event_notice if id == "event" else region_goal_label
+
+func side_handle(id: String) -> Button:
+	return event_handle if id == "event" else goal_handle
+
+func toggle_side_notice(id: String) -> void:
+	var state: Dictionary = side_state[id]
+	state.open = not bool(state.open)
+	state.unread = false
+	var target := 0.0 if bool(state.open) else 1.0
+	var tween := create_tween()
+	tween.tween_method(func(value: float) -> void:
+		state.slide = value
+		layout_side_notices(), float(state.slide), target, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+# Notices stack above the stage card, right-aligned, each with its own thin
+# handle. New text makes the handle blink instead of covering the screen.
+func layout_side_notices() -> void:
+	if event_notice == null or mission == null:
 		return
+	var base_y: float = (mission.position.y if mission.visible else navbar.position.y) - 8.0
+	var width: float = screen.size.x - safe_left - safe_right - 34.0
+	var y: float = base_y
+	for id in ["event", "goal"]:
+		var card_node := side_card(id)
+		var handle_node := side_handle(id)
+		if not card_node.visible:
+			handle_node.visible = false
+			continue
+		var state: Dictionary = side_state[id]
+		y -= SIDE_NOTICE_H
+		card_node.size = Vector2(width, SIDE_NOTICE_H)
+		card_node.position = Vector2(lerpf(safe_left, screen.size.x + 12.0, float(state.slide)), y)
+		handle_node.visible = true
+		handle_node.size = Vector2(30, SIDE_NOTICE_H)
+		handle_node.position = Vector2(screen.size.x - safe_right - 30.0, y)
+		handle_node.text = "›" if bool(state.open) else "‹"
+		y -= 6.0
+	fire_notice.size = Vector2(minf(screen.size.x - safe_left - safe_right, 440.0), 58)
+	fire_notice.position = Vector2(safe_left, y - 58.0)
+
+func update_side_notices() -> void:
 	var location_id: String = game.external_locations.active_event_location()
 	var show_event: bool = location_id != "" and not sheet.visible
 	event_notice.visible = show_event
+	var event_text := ""
 	if show_event:
 		var info := region_event_summary(location_id)
-		event_notice.text = "⚠ %s\n%s" % [tr_text(str(info.title_ru), str(info.title_en)), tr_text("Нажмите, чтобы решить · %d", "Tap to fix · %d") % ExternalLocations.EVENT_FIX_COST]
-	if mission.visible and show_event:
-		mission.hide()
-	mission_handle.visible = mission.visible and not show_event
+		event_text = "⚠ %s\n%s" % [tr_text(str(info.title_ru), str(info.title_en)), tr_text("%s Нажмите — решить (%d)", "%s Tap to fix (%d)") % [tr_text(str(info.effect_ru), str(info.effect_en)), ExternalLocations.EVENT_FIX_COST]]
+		event_notice.text = event_text
+	var show_goal: bool = region_overview_active and not sheet.visible and not show_event and region_goal_label.text != ""
+	region_goal_label.visible = show_goal
+	for pair in [["event", event_text if show_event else ""], ["goal", region_goal_label.text if show_goal else ""]]:
+		var state: Dictionary = side_state[str(pair[0])]
+		var key := str(pair[1])
+		if key != str(state.key):
+			if key != "" and str(state.key) == "":
+				state.unread = true
+				state.open = false
+				state.slide = 1.0
+			elif key != "":
+				state.unread = true
+			state.key = key
+	mission_handle.visible = mission.visible
+	layout_side_notices()
+
+func blink_side_handles() -> void:
+	var pulse := 0.55 + 0.45 * absf(sin(Time.get_ticks_msec() / 260.0))
+	for id in ["event", "goal"]:
+		var handle_node := side_handle(id)
+		handle_node.modulate = Color(1.0, 0.75 + 0.25 * pulse, 0.45 + 0.55 * pulse) if bool(side_state[id].unread) and handle_node.visible else Color.WHITE
+
+func update_event_notice() -> void:
+	update_side_notices()
 
 func update_mission_visibility() -> void:
 	if game.empty_city_mode:
@@ -7320,8 +7408,6 @@ func update_mission_visibility() -> void:
 		mission.visible = not sheet.visible and not game.campaign_complete_pending and stage_content_ready
 	else:
 		mission.visible = not sheet.visible and (not game.completed or completion_left > 0)
-	if event_notice != null and game.external_locations.active_event_location() != "":
-		mission.visible = false
 	update_event_notice()
 
 func maybe_offer_subsidy() -> void:

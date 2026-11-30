@@ -1087,7 +1087,22 @@ func build_external_location_placeholders() -> void:
 	rebuild_regional_forest()
 	update_region_button_badge()
 
+var fog_forest_limits := PackedFloat32Array()
+var outer_river: Node3D
+var outer_river_x := -9999.0
+
+func river_world_x() -> float:
+	var cols: Vector2i = game.territory.river_cols
+	return TerritoryGrid.ORIGIN.x + (float(cols.x) + float(cols.y)) * 0.5 * TerritoryGrid.CELL_SIZE
+
 func forest_blocked(point: Vector2) -> bool:
+	if not fog_forest_limits.is_empty():
+		var angle := fposmod(atan2(point.y, point.x), TAU)
+		var index := int(angle / TAU * float(fog_forest_limits.size())) % fog_forest_limits.size()
+		if point.length() > fog_forest_limits[index]:
+			return true
+	if outer_river != null and outer_river.visible and absf(point.x - outer_river_x) < 9.0 and point.y < 140.0:
+		return true
 	for location_id: String in regional_campuses:
 		var campus: RegionalCampus = regional_campuses[location_id]
 		var local := campus.to_local(Vector3(point.x, 0, point.y))
@@ -1179,7 +1194,31 @@ func sync_region_events() -> void:
 				rebuild_region_chips()
 	game.region_event_log.clear()
 
+func sync_outer_river() -> void:
+	# The river does not stop at the revealed edge of the city: it runs north
+	# into the fog and south through the harbour to the sea.
+	var active: bool = game.territory.river_frontier_enabled
+	var x := river_world_x()
+	if outer_river == null:
+		outer_river = Node3D.new()
+		outer_river.name = "OuterRiver"
+		world.add_child(outer_river)
+	var changed := active and absf(x - outer_river_x) > 0.01
+	if changed:
+		for child in outer_river.get_children():
+			child.queue_free()
+		var strip := Art.box(outer_river, Vector3(x, 0.0, -140.0), Vector3(TerritoryGrid.CELL_SIZE * 2.0, 0.1, 560.0), Color("3f8fc2"))
+		strip.name = "RiverStrip"
+		outer_river_x = x
+		var port: RegionalCampus = regional_campuses.get("port")
+		if port != null:
+			port.set_channel_world_x(x)
+	outer_river.visible = active
+	if changed:
+		rebuild_regional_forest()
+
 func refresh_regional_campuses() -> void:
+	sync_outer_river()
 	for location_id: String in regional_campuses:
 		var campus: RegionalCampus = regional_campuses[location_id]
 		campus.apply_state(game.campaign_stage, game.external_locations, game.territory)
@@ -1193,6 +1232,7 @@ func build_regional_horizon_fog() -> void:
 		var centre := Vector2(definition.position.x, definition.position.z)
 		rects.append(Rect2(centre - size * 0.5, size))
 	regional_fog = RegionalFog.build(world, rects)
+	fog_forest_limits = RegionalFog.forest_limits(rects)
 
 func create_object(parent: Node3D, type_id: String, persistent_id: String, point: Vector3) -> Node3D:
 	var object := GameObjectScene.instantiate()

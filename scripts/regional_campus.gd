@@ -1048,17 +1048,28 @@ func boat(parent: Node3D, hull: Color, length: float, width: float) -> Node3D:
 	box(node, Vector3(0, 2.1, -length * 0.15), Vector3(width * 0.5, 0.35, length * 0.2), Color("3f6e9a"))
 	return node
 
+var channel_group: Node3D
+
+# Line the harbour channel up with the real river (yaw PI mirrors local x).
+func set_channel_world_x(world_x: float) -> void:
+	if channel_group != null:
+		channel_group.position.x = clampf(position.x - world_x, 34.0, 60.0)
+
 func build_port() -> void:
 	# Water: sea beyond the south edge and a river mouth that widens into it.
 	var water := Color("3f8fc2")
 	var sea_edge := -size.y * 0.5 - 1.0
 	box(self, Vector3(0, 0.0, sea_edge - 150.0), Vector3(900, 0.1, 300), water)
-	var channel := [[8.0, 44.0], [10.0, 28.0], [14.0, 10.0], [22.0, -6.0]]
+	channel_group = Node3D.new()
+	channel_group.name = "RiverChannel"
+	add_child(channel_group)
+	var channel := [[9.6, 60.0], [10.0, 28.0], [14.0, 10.0], [22.0, -6.0]]
 	for i in range(channel.size()):
 		var width: float = channel[i][0]
 		var z0: float = channel[i][1]
-		box(self, Vector3(37.0, 0.02, z0 - 8.0), Vector3(width, 0.1, 17.0), water)
-	box(self, Vector3(37.0, 0.02, -22.0), Vector3(26.0, 0.1, 12.0), water)
+		box(channel_group, Vector3(0.0, 0.02, z0 - 8.0), Vector3(width, 0.1, 17.0 if i > 0 else 34.0), water)
+	box(channel_group, Vector3(0.0, 0.02, -22.0), Vector3(26.0, 0.1, 12.0), water)
+	channel_group.position.x = 37.0
 	# Concrete quay along the sea edge and a short river wall.
 	box(self, Vector3(0, 0.3, -size.y * 0.5 + 0.8), Vector3(size.x, 0.3, 2.4), Color("b9bcb4"))
 	for n in range(12):

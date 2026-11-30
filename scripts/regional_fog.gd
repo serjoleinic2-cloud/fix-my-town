@@ -30,6 +30,18 @@ static func clear_radius(angle: float, rects: Array, margin: float) -> float:
 		r += 2.0
 	return result
 
+# Per-segment distance past which no trees are planted: trees stand taller than
+# the ground mist, so anything inside the dense part of the fog would poke
+# through it and only cost performance.
+const FOREST_DEPTH := 46.0
+static func forest_limits(rects: Array) -> PackedFloat32Array:
+	var limits := PackedFloat32Array()
+	for i in range(SEGMENTS):
+		var angle := TAU * float(i) / float(SEGMENTS)
+		var wave := sin(angle * 3.0 + 0.7) * 6.0 + sin(angle * 7.0) * 3.5
+		limits.append(clear_radius(angle, rects, 10.0) + 6.0 + wave + FOREST_DEPTH)
+	return limits
+
 static func build(parent: Node3D, rects: Array) -> Node3D:
 	var root := Node3D.new()
 	root.name = "RegionalHorizonFog"

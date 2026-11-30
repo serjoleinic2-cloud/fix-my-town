@@ -22,6 +22,8 @@ func run():
 	scene.scenery.animate(8)
 	if mode.begins_with("full") or mode.begins_with("partial"):
 		scene.game.campaign_stage = 19
+		scene.game.territory.river_frontier_enabled = true
+		scene.game.territory.river_cols = Vector2i(30, 31)
 		for id in scene.game.external_locations.entries:
 			scene.game.external_locations.build_road(id)
 			var count := 4 if mode.begins_with("full") else 1

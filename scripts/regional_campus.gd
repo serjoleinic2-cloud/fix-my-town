@@ -597,6 +597,13 @@ func make_sprite(parent: Node3D, frames: Array, pos: Vector3, pixel := 0.16, fps
 		anims.append({"k": "frames", "n": sprite, "f": frames, "fps": fps, "p": randf() * 3.0})
 	return sprite
 
+func flag_pole(parent: Node3D, frames: Array, pos: Vector3, pixel: float, fps: float) -> void:
+	# The sprite's own mast column sits on the node origin, with a real pole underneath.
+	var sprite := make_sprite(parent, frames, pos, pixel, fps)
+	sprite.offset = Vector2(6.5, 0.0)
+	var base_y := pos.y - 5.0 * pixel
+	box(parent, Vector3(pos.x, base_y - 1.4, pos.z), Vector3(0.14, 2.8, 0.14), Color("8a949a"))
+
 func walker(parent: Node3D, a: Vector3, b: Vector3, shirt: Color, speed := 0.8, dwell := 3.0, phase := 0.0) -> void:
 	var sprite := make_sprite(parent, person_frames(shirt), a + Vector3(0, 0.75, 0), 0.16)
 	anims.append({"k": "swalk", "n": sprite, "a": a + Vector3(0, 0.75, 0), "b": b + Vector3(0, 0.75, 0), "f": person_frames(shirt), "s": speed, "d": dwell, "p": phase})
@@ -1202,11 +1209,14 @@ func build_farm() -> void:
 			box(g, Vector3(cx - 5.2 + float(furrow) * 1.5, 0.5, cz + 6.5), Vector3(0.8, 0.16, 11), crops[(n + furrow) % crops.size()])
 	cyl(g, Vector3(-7.5, 0.4, 14.0), 6.5, 0.12, Color("7fae56"), 1.0, 24)
 	cyl(g, Vector3(-7.5, 1.2, 14.0), 0.25, 1.6, Color("8a949a"), 1.0, 6)
-	var arm := box(g, Vector3(-7.5, 1.9, 14.0), Vector3(12.0, 0.2, 0.2), Color("b9c0c4"))
-	for k in range(6):
-		box(arm, Vector3(-5.0 + float(k) * 2.0, -0.6, 0), Vector3(0.12, 1.2, 0.12), Color("8a949a"))
-	box(arm, Vector3(6.0, -0.6, 0), Vector3(0.9, 0.9, 0.6), Color("c9503f"))
-	spin(arm, Vector3(0, 1, 0), 0.35)
+	var pivot := Node3D.new()
+	pivot.position = Vector3(-7.5, 1.9, 14.0)
+	g.add_child(pivot)
+	var arm := box(pivot, Vector3(3.1, 0, 0), Vector3(6.2, 0.2, 0.2), Color("b9c0c4"))
+	for k in range(3):
+		box(pivot, Vector3(1.2 + float(k) * 2.0, -0.95, 0), Vector3(0.12, 1.9, 0.12), Color("8a949a"))
+		box(pivot, Vector3(1.2 + float(k) * 2.0, -1.8, 0), Vector3(0.5, 0.12, 0.5), Color("5d6469"))
+	spin(pivot, Vector3(0, 1, 0), 0.35)
 	var tractor := vehicle(g, Color("3f8a4a"), 3.0, 1.6, 1.3)
 	box(tractor, Vector3(0, 1.2, -0.9), Vector3(1.3, 1.0, 1.0), Color("2f6e3a"))
 	loop(tractor, [Vector3(-26, 0, 4), Vector3(-17, 0, 4), Vector3(-17, 0, 12), Vector3(-26, 0, 12)], 2.4)

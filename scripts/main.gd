@@ -5440,9 +5440,9 @@ func on_quest_finished(kind: String, success: bool) -> void:
 			for entry: Dictionary in BOOST_CATALOG:
 				if str(entry.id) == boost_name:
 					detail = tr_text("Награда: буст «%s» на 1 час", "Reward: boost “%s” for 1 hour") % tr_text(str(entry.ru), str(entry.en))
-		show_region_celebration("", tr_text("Успели! ", "Done! ") + title, detail, true)
+		show_short_notice("★ " + title + (" · " + detail if detail != "" else ""), 5.0)
 	else:
-		show_region_celebration("", title, tr_text("Не успели — в следующий раз получится!", "Too slow — next time!"), false)
+		show_short_notice(title + " · " + tr_text("не успели, в следующий раз получится!", "too slow, next time!"), 4.0)
 	refresh()
 
 func update_quest_button(delta: float) -> void:

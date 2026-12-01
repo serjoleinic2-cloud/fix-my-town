@@ -13,6 +13,7 @@ const WorldStatusIndicators = preload("res://scripts/world_status_indicators.gd"
 const ExternalLocations = preload("res://scripts/external_locations.gd")
 const SaveTransfer = preload("res://scripts/save_transfer.gd")
 const QuestGame = preload("res://scripts/quest_game.gd")
+const AmbulanceDrive = preload("res://scripts/ambulance_drive.gd")
 const RegionalFog = preload("res://scripts/regional_fog.gd")
 const RegionalCampus = preload("res://scripts/regional_campus.gd")
 const INK = Color("252c38")
@@ -5406,7 +5407,7 @@ func start_quest() -> void:
 	if quest_game != null or not game.quest_available():
 		return
 	var kind: String = game.quest_kind()
-	quest_game = QuestGame.new()
+	quest_game = AmbulanceDrive.new() if kind == "ambulance" else QuestGame.new()
 	screen.add_child(quest_game)
 	quest_game.setup(kind, game.language)
 	quest_game.finished.connect(on_quest_finished)

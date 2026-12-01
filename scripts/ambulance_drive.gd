@@ -1,0 +1,631 @@
+extends Control
+
+# 3D mini game: drive an ambulance through a cosy town with a virtual joystick,
+# stop in front of infected houses (do not touch the joystick) and heal them
+# in CURE_TIME seconds. Same API as quest_game.gd (setup + finished signal).
+
+signal finished(kind: String, success: bool)
+
+const DURATION := 90.0
+const GOAL := 5
+const MAX_MISSED := 3
+const CURE_TIME := 5.0
+const INFECTION_LIFE := 50.0
+const MAX_ACTIVE := 3
+const PITCH_ROAD := 24.0
+const BLOCK_HALF := 8.0
+const MAX_SPEED := 15.0
+const MAX_REVERSE := 5.0
+const ACCEL := 10.0
+const BRAKE := 20.0
+const WHEEL_BASE := 3.4
+const MAX_STEER := 0.6
+const CAR_RADIUS := 1.5
+const STOP_RADIUS := 3.2
+const MAP_LIMIT := 56.0
+
+var language := "ru"
+var kind := "ambulance"
+var viewport_3d: SubViewport
+var camera: Camera3D
+var overlay: Control
+var joystick: Control
+var timer_label: Label
+var score_label: Label
+var hint_label: Label
+var car: Node3D
+var car_body: Node3D
+var wheels: Array[Node3D] = []
+var bar_materials: Array[StandardMaterial3D] = []
+var houses: Array[Dictionary] = []
+var active: Array[Dictionary] = []
+var rng := RandomNumberGenerator.new()
+
+# car state (x, z plane); forward = (sin h, cos h)
+var car_pos := Vector2(0.0, 30.0)
+var heading := PI
+var speed := 0.0
+var yaw_rate := 0.0
+var accel_long := 0.0
+var pitch := 0.0
+var pitch_vel := 0.0
+var roll := 0.0
+var roll_vel := 0.0
+var wheel_spin := 0.0
+var steer_visual := 0.0
+
+var joy := Vector2.ZERO
+var joy_touch := false
+var keyboard := Vector2.ZERO
+var time_left := DURATION
+var score := 0
+var missed := 0
+var spawn_clock := 0.0
+var cure_progress := 0.0
+var siren_clock := 0.0
+var running := false
+var ended := false
+var batches := {}
+
+static func title_of(_kind: String, lang: String) -> String:
+	return "Диспетчер скорой" if lang == "ru" else "Ambulance driver"
+
+func setup(kind_id: String, lang: String) -> void:
+	kind = kind_id
+	language = lang
+	rng.randomize()
+	var view := get_viewport_rect().size
+	position = Vector2.ZERO
+	size = view
+	z_index = 300
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	var container := SubViewportContainer.new()
+	container.stretch = true
+	container.position = Vector2.ZERO
+	container.size = view
+	container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(container)
+	viewport_3d = SubViewport.new()
+	viewport_3d.own_world_3d = true
+	viewport_3d.size = Vector2i(int(view.x), int(view.y))
+	viewport_3d.handle_input_locally = false
+	viewport_3d.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	container.add_child(viewport_3d)
+	build_world()
+	build_car()
+	overlay = Control.new()
+	overlay.position = Vector2.ZERO
+	overlay.size = view
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.draw.connect(draw_overlay)
+	add_child(overlay)
+	build_hud(view)
+	for i in range(2):
+		spawn_infection()
+	spawn_clock = 6.0
+	update_camera(1.0)
+	refresh_labels()
+	running = true
+
+# ---------------------------------------------------------------- world
+
+func batch_of(key: String, mesh: Mesh, unshaded: bool = false) -> Dictionary:
+	if not batches.has(key):
+		var material := StandardMaterial3D.new()
+		material.vertex_color_use_as_albedo = true
+		material.roughness = 1.0
+		if unshaded:
+			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		batches[key] = {"mesh": mesh, "material": material, "xf": [] as Array[Transform3D], "col": [] as Array[Color]}
+	return batches[key]
+
+func put(key: String, mesh: Mesh, pos: Vector3, scale: Vector3, color: Color, yaw: float = 0.0, unshaded: bool = false) -> void:
+	var entry := batch_of(key, mesh, unshaded)
+	var basis := Basis(Vector3.UP, yaw).scaled(scale)
+	(entry.xf as Array).append(Transform3D(basis, pos))
+	(entry.col as Array).append(color)
+
+func flush_batches(root: Node3D) -> void:
+	for key in batches:
+		var entry: Dictionary = batches[key]
+		var multi := MultiMesh.new()
+		multi.transform_format = MultiMesh.TRANSFORM_3D
+		multi.use_colors = true
+		multi.mesh = entry.mesh
+		var count: int = (entry.xf as Array).size()
+		multi.instance_count = count
+		for i in range(count):
+			multi.set_instance_transform(i, (entry.xf as Array)[i])
+			multi.set_instance_color(i, (entry.col as Array)[i])
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = multi
+		node.material_override = entry.material
+		node.name = "Batch_" + str(key)
+		root.add_child(node)
+	batches.clear()
+
+func box_mesh() -> BoxMesh:
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3.ONE
+	return mesh
+
+func build_world() -> void:
+	var root := Node3D.new()
+	root.name = "World"
+	viewport_3d.add_child(root)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("a9d4ee")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("fff1dc")
+	env.ambient_light_energy = 0.75
+	var world_env := WorldEnvironment.new()
+	world_env.environment = env
+	root.add_child(world_env)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-58, -32, 0)
+	sun.light_energy = 0.9
+	sun.shadow_enabled = false
+	root.add_child(sun)
+	camera = Camera3D.new()
+	camera.keep_aspect = Camera3D.KEEP_WIDTH
+	camera.fov = 41.0
+	camera.near = 1.0
+	camera.far = 220.0
+	root.add_child(camera)
+	camera.current = true
+
+	var grass := Color("86b861")
+	var asphalt := Color("565b63")
+	var kerb := Color("cdc8ba")
+	var lawn := Color("77ad55")
+	var cube := box_mesh()
+	put("box", cube, Vector3(0, -0.2, 0), Vector3(150, 0.4, 150), grass)
+	var cylinder := CylinderMesh.new()
+	cylinder.top_radius = 0.5
+	cylinder.bottom_radius = 0.5
+	cylinder.height = 1.0
+	cylinder.radial_segments = 8
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.5
+	sphere.height = 1.0
+	sphere.radial_segments = 8
+	sphere.rings = 4
+	var prism := PrismMesh.new()
+	prism.size = Vector3.ONE
+	var lines := [-48.0, -24.0, 0.0, 24.0, 48.0]
+	for line in lines:
+		put("box", cube, Vector3(line, 0.02, 0), Vector3(8.0, 0.08, 104.0), asphalt)
+		put("box", cube, Vector3(0, 0.03, line), Vector3(104.0, 0.08, 8.0), asphalt)
+		for step in range(-50, 50, 6):
+			put("box", cube, Vector3(line, 0.09, float(step) + 1.5), Vector3(0.22, 0.02, 2.6), Color("e8dfa8"))
+			put("box", cube, Vector3(float(step) + 1.5, 0.095, line), Vector3(2.6, 0.02, 0.22), Color("e8dfa8"))
+	var palette := [Color("e9c46a"), Color("f4a261"), Color("e76f51"), Color("8ecae6"), Color("f2e8cf"), Color("b7d9a8"), Color("d9a5c0"), Color("f6d58e")]
+	var roofs := [Color("a63d2f"), Color("7a4b3a"), Color("5b6c8f"), Color("8a3b3b")]
+	var centres := [-36.0, -12.0, 12.0, 36.0]
+	var index := 0
+	for bx in centres:
+		for bz in centres:
+			put("box", cube, Vector3(bx, 0.07, bz), Vector3(BLOCK_HALF * 2.0, 0.2, BLOCK_HALF * 2.0), kerb)
+			put("box", cube, Vector3(bx, 0.19, bz), Vector3(BLOCK_HALF * 2.0 - 1.4, 0.1, BLOCK_HALF * 2.0 - 1.4), lawn)
+			for hx in [-4.0, 4.0]:
+				for side in [-1.0, 1.0]:
+					var colour: Color = palette[(index * 3 + int(hx) + int(side) * 5 + 40) % palette.size()]
+					var roof: Color = roofs[(index + int(hx) + 8) % roofs.size()]
+					var tall := 4.0 + float((index * 7 + int(hx) + 9) % 3)
+					var centre := Vector3(bx + hx, 0.0, bz + side * 4.5)
+					put("box", cube, centre + Vector3(0, tall * 0.5 + 0.2, 0), Vector3(6.0, tall, 5.0), colour)
+					put("prism", prism, centre + Vector3(0, tall + 1.2, 0), Vector3(6.6, 2.4, 5.6), roof, 0.0 if side > 0.0 else 0.0)
+					var door_z: float = centre.z + side * 2.52
+					put("box", cube, Vector3(centre.x, 1.2, door_z), Vector3(1.1, 2.0, 0.12), Color("6b4430"))
+					put("box", cube, Vector3(centre.x, 1.0, door_z + side * 1.4), Vector3(1.3, 0.05, 2.6), Color("d9d3c2"))
+					for wx in [-1.9, 1.9]:
+						put("box", cube, Vector3(centre.x + wx, tall * 0.62 + 0.2, door_z), Vector3(1.0, 1.1, 0.1), Color("fdf3c4"))
+					var stop := Vector3(centre.x, 0.0, bz + side * (BLOCK_HALF + 2.0))
+					houses.append({"id": houses.size(), "centre": centre, "stop": stop, "rect": Rect2(centre.x - 3.2, centre.z - 2.7, 6.4, 5.4), "infected": false, "age": 0.0, "node": null, "ring": null, "height": tall})
+					index += 1
+			# curb-side decorations: lamps, bench, flower beds, trees, fountain
+			for side in [-1.0, 1.0]:
+				var edge_z: float = bz + side * 7.5
+				for lx in [-1.8, 1.8]:
+					put("pole", cylinder, Vector3(bx + lx, 1.8, edge_z), Vector3(0.18, 3.6, 0.18), Color("40464d"))
+					put("glow", sphere, Vector3(bx + lx, 3.8, edge_z), Vector3(0.6, 0.6, 0.6), Color("ffe9a3"), 0.0, true)
+				put("box", cube, Vector3(bx, 0.5, edge_z), Vector3(1.8, 0.12, 0.6), Color("8a5a36"))
+				put("box", cube, Vector3(bx, 0.85, edge_z + side * 0.28), Vector3(1.8, 0.4, 0.1), Color("8a5a36"))
+				for fx in [-6.2, 6.2]:
+					put("box", cube, Vector3(bx + fx, 0.4, edge_z), Vector3(1.6, 0.4, 0.7), Color("7b5a3c"))
+					put("glow", sphere, Vector3(bx + fx - 0.4, 0.75, edge_z), Vector3(0.45, 0.45, 0.45), Color("e85d75"), 0.0, true)
+					put("glow", sphere, Vector3(bx + fx + 0.4, 0.75, edge_z), Vector3(0.45, 0.45, 0.45), Color("ffd24a"), 0.0, true)
+			for tx in [-7.4, 7.4]:
+				put("trunk", cylinder, Vector3(bx + tx, 0.9, bz), Vector3(0.45, 1.8, 0.45), Color("6f4b2e"))
+				put("crown", sphere, Vector3(bx + tx, 2.9, bz), Vector3(2.6, 2.6, 2.6), Color("4f9a4a"))
+			put("box", cube, Vector3(bx, 0.45, bz), Vector3(2.4, 0.5, 2.4), Color("b8b6ad"))
+			put("glow", sphere, Vector3(bx, 0.9, bz), Vector3(1.6, 0.5, 1.6), Color("7fc4e8"), 0.0, true)
+	flush_batches(root)
+
+func build_car() -> void:
+	car = Node3D.new()
+	car.name = "Ambulance"
+	viewport_3d.get_child(0).add_child(car)
+	car_body = Node3D.new()
+	car.add_child(car_body)
+	body_part(car_body, Vector3(0, 1.0, -0.2), Vector3(2.3, 1.3, 3.7), Color("f4f6f8"))
+	body_part(car_body, Vector3(0, 0.75, 1.9), Vector3(2.2, 0.8, 1.4), Color("f4f6f8"))
+	body_part(car_body, Vector3(0, 1.45, 1.35), Vector3(2.0, 0.7, 0.95), Color("2a3744"))
+	body_part(car_body, Vector3(0, 0.5, 2.62), Vector3(2.3, 0.35, 0.2), Color("6c747c"))
+	body_part(car_body, Vector3(0, 0.5, -2.1), Vector3(2.3, 0.35, 0.2), Color("6c747c"))
+	body_part(car_body, Vector3(0, 1.0, -0.2), Vector3(2.34, 0.28, 3.72), Color("d83a34"))
+	body_part(car_body, Vector3(0, 1.69, -0.5), Vector3(0.28, 0.04, 1.2), Color("d83a34"))
+	body_part(car_body, Vector3(0, 1.69, -0.5), Vector3(1.2, 0.04, 0.28), Color("d83a34"))
+	for sx in [-1.0, 1.0]:
+		body_part(car_body, Vector3(sx * 1.17, 1.15, -0.5), Vector3(0.04, 0.9, 0.28), Color("d83a34"))
+		body_part(car_body, Vector3(sx * 1.17, 1.15, -0.5), Vector3(0.04, 0.28, 0.9), Color("d83a34"))
+		body_part(car_body, Vector3(sx * 0.7, 0.6, 2.62), Vector3(0.36, 0.2, 0.06), Color("fff2a8"))
+	for sx in [-0.55, 0.55]:
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color("e53935") if sx < 0.0 else Color("1e6fe0")
+		material.emission_enabled = true
+		material.emission = material.albedo_color
+		material.emission_energy_multiplier = 1.5
+		var bar := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.9, 0.28, 0.5)
+		bar.mesh = mesh
+		bar.material_override = material
+		bar.position = Vector3(sx, 1.82, 1.3)
+		car_body.add_child(bar)
+		bar_materials.append(material)
+	for corner in [Vector3(-1.1, 0.42, 1.55), Vector3(1.1, 0.42, 1.55), Vector3(-1.1, 0.42, -1.5), Vector3(1.1, 0.42, -1.5)]:
+		var wheel := Node3D.new()
+		wheel.position = corner
+		car.add_child(wheel)
+		var tyre := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.45
+		cyl.bottom_radius = 0.45
+		cyl.height = 0.35
+		cyl.radial_segments = 10
+		tyre.mesh = cyl
+		tyre.rotation_degrees = Vector3(0, 0, 90)
+		var tyre_material := StandardMaterial3D.new()
+		tyre_material.albedo_color = Color("22262b")
+		tyre.material_override = tyre_material
+		wheel.add_child(tyre)
+		body_part(wheel, Vector3(0, 0, 0), Vector3(0.38, 0.5, 0.2), Color("b8bec4"))
+		wheels.append(wheel)
+	apply_car_transform()
+
+func body_part(parent: Node3D, pos: Vector3, scale: Vector3, color: Color) -> void:
+	var part := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = scale
+	part.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.8
+	part.material_override = material
+	part.position = pos
+	parent.add_child(part)
+
+# ---------------------------------------------------------------- hud
+
+func build_hud(view: Vector2) -> void:
+	var top := HBoxContainer.new()
+	top.position = Vector2(16, 14)
+	top.size = Vector2(view.x - 32.0, 44)
+	add_child(top)
+	timer_label = Label.new()
+	timer_label.add_theme_font_size_override("font_size", 28)
+	timer_label.add_theme_color_override("font_color", Color("ffd24a"))
+	timer_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	timer_label.add_theme_constant_override("outline_size", 6)
+	timer_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(timer_label)
+	score_label = Label.new()
+	score_label.add_theme_font_size_override("font_size", 28)
+	score_label.add_theme_color_override("font_color", Color("8be36b"))
+	score_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	score_label.add_theme_constant_override("outline_size", 6)
+	top.add_child(score_label)
+	hint_label = Label.new()
+	hint_label.position = Vector2(16, 60)
+	hint_label.size = Vector2(view.x - 32.0, 52)
+	hint_label.add_theme_font_size_override("font_size", 17)
+	hint_label.add_theme_color_override("font_color", Color.WHITE)
+	hint_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	hint_label.add_theme_constant_override("outline_size", 5)
+	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint_label.text = "Езжайте к домам с вирусом 🦠, остановитесь у подъезда и не трогайте джойстик — лечение 5 сек." if language == "ru" else "Drive to infected houses 🦠, stop at the entrance and release the joystick: healing takes 5 s."
+	add_child(hint_label)
+	var quit := Button.new()
+	quit.text = "✕"
+	quit.position = Vector2(16, view.y - 76)
+	quit.size = Vector2(60, 60)
+	quit.add_theme_font_size_override("font_size", 26)
+	quit.pressed.connect(_end.bind(false))
+	add_child(quit)
+	joystick = Control.new()
+	joystick.position = Vector2(view.x * 0.35, view.y * 0.55)
+	joystick.size = Vector2(view.x * 0.65, view.y * 0.45)
+	joystick.mouse_filter = Control.MOUSE_FILTER_STOP
+	joystick.gui_input.connect(on_joystick_input)
+	add_child(joystick)
+
+func joy_center() -> Vector2:
+	return Vector2(size.x - 130.0, size.y - 160.0)
+
+func on_joystick_input(event: InputEvent) -> void:
+	var local_to_screen := joystick.position
+	if event is InputEventMouseButton:
+		if event.pressed:
+			joy_touch = true
+			update_joy(event.position + local_to_screen)
+		else:
+			joy_touch = false
+			joy = Vector2.ZERO
+			overlay.queue_redraw()
+	elif event is InputEventMouseMotion and joy_touch:
+		update_joy(event.position + local_to_screen)
+
+func update_joy(point: Vector2) -> void:
+	var offset := (point - joy_center()) / 84.0
+	joy = offset.limit_length(1.0)
+	overlay.queue_redraw()
+
+func draw_overlay() -> void:
+	var center := joy_center()
+	overlay.draw_circle(center, 84.0, Color(1, 1, 1, 0.16))
+	overlay.draw_arc(center, 84.0, 0.0, TAU, 48, Color(1, 1, 1, 0.55), 3.0)
+	overlay.draw_circle(center + joy * 84.0, 36.0, Color(1, 1, 1, 0.55 if joy_touch else 0.32))
+	if camera == null:
+		return
+	var view := size
+	for entry in active:
+		var world: Vector3 = (entry.centre as Vector3) + Vector3(0, float(entry.height) + 4.0, 0)
+		var screen_pos: Vector2 = camera.unproject_position(world)
+		var behind: bool = camera.is_position_behind(world)
+		var margin := 44.0
+		var inside: bool = not behind and screen_pos.x > margin and screen_pos.x < view.x - margin and screen_pos.y > 110.0 and screen_pos.y < view.y - margin
+		if inside:
+			if cure_progress > 0.0 and entry == nearest_cure_target():
+				overlay.draw_arc(screen_pos, 34.0, -PI / 2.0, -PI / 2.0 + TAU * cure_progress / CURE_TIME, 40, Color("6bd66b"), 9.0)
+				overlay.draw_string(ThemeDB.fallback_font, screen_pos + Vector2(-8, 10), str(ceili(CURE_TIME - cure_progress)), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color.WHITE)
+			continue
+		var centre := view * 0.5
+		var direction: Vector2 = (screen_pos - centre)
+		if behind:
+			direction = -direction
+		if direction.length() < 1.0:
+			continue
+		direction = direction.normalized()
+		var t := 9999.0
+		if absf(direction.x) > 0.001:
+			t = minf(t, (view.x * 0.5 - margin) / absf(direction.x))
+		if absf(direction.y) > 0.001:
+			t = minf(t, (view.y * 0.5 - margin - 40.0) / absf(direction.y))
+		var tip := centre + direction * t
+		var side := Vector2(-direction.y, direction.x)
+		overlay.draw_colored_polygon(PackedVector2Array([tip + direction * 18.0, tip - direction * 14.0 + side * 16.0, tip - direction * 14.0 - side * 16.0]), Color("7be36b"))
+		overlay.draw_string(ThemeDB.fallback_font, tip - direction * 30.0 - Vector2(9, -8), "🦠", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color.WHITE)
+
+func refresh_labels() -> void:
+	timer_label.text = "⏱ %d" % ceili(time_left)
+	score_label.text = "%d / %d   ✗ %d/%d" % [score, GOAL, missed, MAX_MISSED]
+
+# ---------------------------------------------------------------- game
+
+func spawn_infection() -> void:
+	var candidates: Array[Dictionary] = []
+	for house in houses:
+		if bool(house.infected):
+			continue
+		var stop: Vector3 = house.stop
+		if Vector2(stop.x, stop.z).distance_to(car_pos) > 24.0:
+			candidates.append(house)
+	if candidates.is_empty():
+		return
+	var house: Dictionary = candidates[rng.randi_range(0, candidates.size() - 1)]
+	house.infected = true
+	house.age = 0.0
+	var virus := Node3D.new()
+	var centre: Vector3 = house.centre
+	virus.position = centre + Vector3(0, float(house.height) + 4.0, 0)
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color("7be36b")
+	material.emission_enabled = true
+	material.emission = Color("39b54a")
+	material.emission_energy_multiplier = 1.2
+	var core := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.9
+	sphere.height = 1.8
+	sphere.radial_segments = 10
+	sphere.rings = 6
+	core.mesh = sphere
+	core.material_override = material
+	virus.add_child(core)
+	for i in range(8):
+		var spike := MeshInstance3D.new()
+		var spike_mesh := SphereMesh.new()
+		spike_mesh.radius = 0.28
+		spike_mesh.height = 0.56
+		spike_mesh.radial_segments = 6
+		spike_mesh.rings = 3
+		spike.mesh = spike_mesh
+		spike.material_override = material
+		var a := float(i) / 8.0 * TAU
+		spike.position = Vector3(cos(a) * 1.15, sin(a * 2.0) * 0.5, sin(a) * 1.15)
+		virus.add_child(spike)
+	viewport_3d.get_child(0).add_child(virus)
+	house.node = virus
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = STOP_RADIUS - 0.5
+	torus.outer_radius = STOP_RADIUS
+	torus.rings = 24
+	torus.ring_segments = 6
+	ring.mesh = torus
+	var ring_material := StandardMaterial3D.new()
+	ring_material.albedo_color = Color("7be36b")
+	ring_material.emission_enabled = true
+	ring_material.emission = Color("39b54a")
+	ring_material.emission_energy_multiplier = 1.0
+	ring_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring.material_override = ring_material
+	ring.scale = Vector3(1, 0.05, 1)
+	ring.position = (house.stop as Vector3) + Vector3(0, 0.16, 0)
+	viewport_3d.get_child(0).add_child(ring)
+	house.ring = ring
+	active.append(house)
+
+func clear_infection(house: Dictionary) -> void:
+	house.infected = false
+	active.erase(house)
+	if is_instance_valid(house.node):
+		(house.node as Node).queue_free()
+	if is_instance_valid(house.ring):
+		(house.ring as Node).queue_free()
+	house.node = null
+	house.ring = null
+
+func nearest_cure_target() -> Dictionary:
+	for entry in active:
+		var stop: Vector3 = entry.stop
+		if Vector2(stop.x, stop.z).distance_to(car_pos) <= STOP_RADIUS:
+			return entry
+	return {}
+
+func _process(delta: float) -> void:
+	if not running or ended:
+		return
+	var dt := minf(delta, 0.05)
+	time_left = maxf(0.0, time_left - dt)
+	var input := joy if joy.length() > 0.05 else keyboard_input()
+	drive(dt, input)
+	update_cure(dt, input)
+	update_world(dt)
+	spawn_clock -= dt
+	if spawn_clock <= 0.0 and active.size() < MAX_ACTIVE:
+		spawn_infection()
+		spawn_clock = rng.randf_range(6.0, 10.0)
+	for entry in active.duplicate():
+		entry.age = float(entry.age) + dt
+		if float(entry.age) >= INFECTION_LIFE:
+			clear_infection(entry)
+			missed += 1
+			spawn_infection()
+	update_camera(dt * 4.0)
+	refresh_labels()
+	overlay.queue_redraw()
+	if score >= GOAL:
+		_end(true)
+	elif missed > MAX_MISSED or time_left <= 0.0:
+		_end(false)
+
+func keyboard_input() -> Vector2:
+	return Vector2(Input.get_axis("ui_left", "ui_right"), Input.get_axis("ui_up", "ui_down"))
+
+func drive(dt: float, input: Vector2) -> void:
+	var throttle := -input.y
+	var steer := input.x
+	var before := speed
+	var accel := 0.0
+	if throttle > 0.06:
+		accel = (BRAKE if speed < -0.3 else ACCEL) * throttle
+	elif throttle < -0.06:
+		accel = -(BRAKE if speed > 0.3 else ACCEL * 0.6) * -throttle
+	else:
+		accel = -signf(speed) * minf(5.0, absf(speed) / maxf(dt, 0.001))
+	speed += accel * dt
+	speed -= speed * 0.12 * dt
+	speed = clampf(speed, -MAX_REVERSE, MAX_SPEED)
+	var limit := lerpf(1.0, 0.45, clampf(absf(speed) / MAX_SPEED, 0.0, 1.0))
+	steer_visual = lerpf(steer_visual, steer * MAX_STEER * limit, minf(1.0, dt * 10.0))
+	yaw_rate = -speed / WHEEL_BASE * tan(steer_visual)
+	heading += yaw_rate * dt
+	var forward := Vector2(sin(heading), cos(heading))
+	car_pos += forward * speed * dt
+	accel_long = (speed - before) / maxf(dt, 0.001)
+	resolve_collisions()
+	wheel_spin += speed * dt / 0.45
+
+func resolve_collisions() -> void:
+	car_pos.x = clampf(car_pos.x, -MAP_LIMIT, MAP_LIMIT)
+	car_pos.y = clampf(car_pos.y, -MAP_LIMIT, MAP_LIMIT)
+	for house in houses:
+		var rect: Rect2 = house.rect
+		if absf(rect.get_center().x - car_pos.x) > 8.0 or absf(rect.get_center().y - car_pos.y) > 8.0:
+			continue
+		var nearest := Vector2(clampf(car_pos.x, rect.position.x, rect.end.x), clampf(car_pos.y, rect.position.y, rect.end.y))
+		var offset := car_pos - nearest
+		var distance := offset.length()
+		if distance < CAR_RADIUS:
+			var normal := offset / distance if distance > 0.001 else Vector2(0, 1)
+			car_pos = nearest + normal * CAR_RADIUS
+			speed *= 0.4
+
+func update_cure(dt: float, input: Vector2) -> void:
+	var target := nearest_cure_target()
+	if target.is_empty():
+		cure_progress = maxf(0.0, cure_progress - dt * 2.0)
+		hint_for(false)
+		return
+	var still := absf(speed) < 0.7 and input.length() < 0.12
+	if still:
+		cure_progress += dt
+		if cure_progress >= CURE_TIME:
+			cure_progress = 0.0
+			clear_infection(target)
+			score += 1
+			spawn_clock = minf(spawn_clock, 2.5)
+	else:
+		cure_progress = maxf(0.0, cure_progress - dt * 1.5)
+
+func hint_for(_near: bool) -> void:
+	pass
+
+func update_world(dt: float) -> void:
+	siren_clock += dt
+	hint_label.visible = time_left > DURATION - 9.0
+	var phase := int(siren_clock * 4.0) % 2
+	if bar_materials.size() == 2:
+		bar_materials[0].emission_energy_multiplier = 2.6 if phase == 0 else 0.15
+		bar_materials[1].emission_energy_multiplier = 0.15 if phase == 0 else 2.6
+	for entry in active:
+		if is_instance_valid(entry.node):
+			(entry.node as Node3D).rotation.y += dt * 1.6
+			(entry.node as Node3D).position.y = (entry.centre as Vector3).y + float(entry.height) + 4.0 + sin(siren_clock * 3.0 + float(entry.id)) * 0.35
+		if is_instance_valid(entry.ring):
+			var pulse := 1.0 + 0.06 * sin(siren_clock * 5.0)
+			(entry.ring as Node3D).scale = Vector3(pulse, 0.05, pulse)
+	# spring-damper body motion: nose lifts on throttle, dips on braking, lean in turns
+	var pitch_target := clampf(-accel_long * 0.012, -0.1, 0.1)
+	var lateral := speed * yaw_rate
+	var roll_target := clampf(lateral * 0.012, -0.12, 0.12)
+	pitch_vel += ((pitch_target - pitch) * 90.0 - pitch_vel * 7.0) * dt
+	pitch += pitch_vel * dt
+	roll_vel += ((roll_target - roll) * 80.0 - roll_vel * 6.5) * dt
+	roll += roll_vel * dt
+	apply_car_transform()
+
+func apply_car_transform() -> void:
+	car.position = Vector3(car_pos.x, 0.0, car_pos.y)
+	car.rotation = Vector3(0, heading, 0)
+	car_body.rotation = Vector3(pitch, 0, roll)
+	for i in range(wheels.size()):
+		if i < 2:
+			wheels[i].rotation = Vector3(0, steer_visual, 0)
+
+func update_camera(weight: float) -> void:
+	var focus := Vector3(car_pos.x, 0.0, car_pos.y) + Vector3(sin(heading), 0.0, cos(heading)) * clampf(speed, 0.0, 15.0) * 0.5
+	var wanted := focus + Vector3(0, 34.0, 17.0)
+	camera.position = camera.position.lerp(wanted, clampf(weight, 0.0, 1.0))
+	camera.look_at(Vector3(camera.position.x, 0.0, camera.position.z - 17.0), Vector3.UP)
+
+func _end(success: bool) -> void:
+	if ended:
+		return
+	ended = true
+	running = false
+	finished.emit(kind, success)

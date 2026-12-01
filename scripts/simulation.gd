@@ -1743,7 +1743,8 @@ var boosts: Dictionary = {}
 var parallel_finished: Array[Dictionary] = []
 
 # Timed arcade quests: next one becomes available at this unix time.
-const QUEST_ROTATION := ["fire", "pizza", "ambulance"]
+# Only the 3D ambulance game is active for now; fire and pizza quests need rework.
+const QUEST_ROTATION := ["ambulance"]
 const QUEST_COOLDOWN := 600
 var quest_next_unix := 0
 var quest_serial := 0
@@ -3548,7 +3549,7 @@ func save_game() -> void:
 		"signal_fixed": signal_fixed, "buildings": buildings, "job": job, "job_phase": job_phase, "route": points, "target_instance_id": target_instance_id, "depot_instance_id": depot_instance_id,
 		"route_index": route_index, "vehicle": [vehicle.x, vehicle.y, vehicle.z],
 		"repair_left": repair_left, "job_problem_id": job_problem_id, "income_clock": income_clock, "service_neglect_clock": service_neglect_clock, "housing_neglect_clock": housing_neglect_clock, "housing_neglect": housing_neglect, "public_discontent_clock": public_discontent_clock, "transit": transit.data(), "fire_triggered": fire_triggered, "fires": active_fires, "fire_damage": fire_damage,
-		"fire_ruins": fire_ruins, "fire_jobs": encoded_fire_jobs, "job_vehicle_id": job_vehicle_id, "jam_cleared": jam_cleared, "police_job": encoded_police_job, "construction_job": construction_job, "parallel_construction_jobs": parallel_construction_jobs, "boosts": boosts, "quest_next_unix": quest_next_unix, "quest_serial": quest_serial,
+		"fire_ruins": fire_ruins, "fire_jobs": encoded_fire_jobs, "job_vehicle_id": job_vehicle_id, "jam_cleared": jam_cleared, "police_job": encoded_police_job, "construction_job": construction_job, "parallel_construction_jobs": parallel_construction_jobs, "boosts": boosts, "quest_next_unix": quest_next_unix, "quest_serial": quest_serial, "quest_ambulance_only": true,
 		"incident_seed": incident_seed, "incident_rng_state": str(incident_rng.state), "incident_clock": incident_clock, "incidents": incidents,
 		"last_incident_type": last_incident_type, "incident_type_cooldowns": incident_type_cooldowns, "fire_cooldown_left": fire_cooldown_left, "farm_stock": farm_stock, "day_time": day_time, "battery_charge": battery_charge, "farm_grain": farm_grain, "farm_flour": farm_flour, "farm_blueprint": farm_blueprint, "season_days": season_days, "market_order_amount": market_order_amount, "market_order_reward": market_order_reward, "market_order_days_left": market_order_days_left, "market_order_fresh": market_order_fresh, "market_order_id": market_order_id, "market_order_serial": market_order_serial, "market_order_history": market_order_history, "notification_history": notification_history,
 		"district_house_limit": district_house_limit, "district_tasks": district_tasks, "external_locations": external_locations.data()}
@@ -3978,6 +3979,8 @@ func load_game() -> bool:
 		if raw_parallel is Dictionary and float(raw_parallel.get("remaining", 0.0)) > 0.0 and str(raw_parallel.get("kind", "")) != "departing":
 			parallel_construction_jobs.append(raw_parallel)
 	quest_next_unix = int(data.get("quest_next_unix", 0))
+	if not data.has("quest_ambulance_only"):
+		quest_next_unix = 1  # first launch of the new ambulance game: available at once
 	quest_serial = int(data.get("quest_serial", 0))
 	boosts.clear()
 	var raw_boosts: Variant = data.get("boosts", {})

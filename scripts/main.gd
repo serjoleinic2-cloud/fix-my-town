@@ -109,7 +109,7 @@ var quest_button: Button
 var mission_handle: Button
 var event_handle: Button
 var goal_handle: Button
-const HUD_HANDLE_W := 30.0
+const HUD_HANDLE_W := 40.0
 const SIDE_NOTICE_H := 64.0
 # Collapsible side notices: id -> {open, slide, key, unread}
 var side_state := {"event": {"open": false, "slide": 1.0, "key": "", "unread": false}, "goal": {"open": false, "slide": 1.0, "key": "", "unread": false}}
@@ -953,7 +953,8 @@ func update_layout() -> void:
 		sheet.position.y = size_value.y - required
 	else:
 		sheet.position = Vector2(safe_left, navbar.position.y - action_height - 12)
-		sheet.size = Vector2(size_value.x - safe_left - safe_right, maxf(action_height, sheet.get_combined_minimum_size().y))
+		var max_sheet_h: float = maxf(200.0, navbar.position.y - 12.0 - (safe_top + 8.0))
+		sheet.size = Vector2(size_value.x - safe_left - safe_right, minf(maxf(action_height, sheet.get_combined_minimum_size().y), max_sheet_h))
 		sheet.position.y = navbar.position.y - sheet.size.y - 12
 	if size_value.x < 620 or mode_switcher.get_child_count() >= 4:
 		mode_switcher.position = Vector2(safe_left, tools.position.y + tools.size.y + 8)
@@ -4034,7 +4035,7 @@ func build_sheet() -> void:
 	clear_children(sheet_column)
 	clear_children(mode_switcher)
 	city_problem_timer_label = null
-	configure_building_card_scroll(selection_kind in ["grid_house", "grid_upgrade", "catalog_detail"])
+	configure_building_card_scroll(selection_kind in ["grid_house", "grid_upgrade", "catalog_detail", "region"])
 	mode_switcher.hide()
 	sheet.add_theme_stylebox_override("panel", style(PAPER, 22))
 	sheet.visible = selection_kind != "" and selection_kind != "construction_job"
@@ -7366,6 +7367,9 @@ func apply_mission_slide() -> void:
 
 func toggle_mission() -> void:
 	mission_open = not mission_open
+	if mission_open:
+		for side_id in side_state:
+			set_side_open(side_id, false)
 	if mission_tween != null:
 		mission_tween.kill()
 	mission_tween = create_tween()
@@ -7397,10 +7401,22 @@ func side_handle(id: String) -> Button:
 	return event_handle if id == "event" else goal_handle
 
 func toggle_side_notice(id: String) -> void:
+	set_side_open(id, not bool(side_state[id].open))
+
+# Only one slide-out panel is open at a time, so notices never pile up.
+func set_side_open(id: String, open_value: bool) -> void:
 	var state: Dictionary = side_state[id]
-	state.open = not bool(state.open)
+	if bool(state.open) == open_value:
+		return
+	state.open = open_value
 	state.unread = false
-	var target := 0.0 if bool(state.open) else 1.0
+	if open_value:
+		for other_id in side_state:
+			if other_id != id:
+				set_side_open(other_id, false)
+		if mission_open:
+			toggle_mission()
+	var target := 0.0 if open_value else 1.0
 	var tween := create_tween()
 	tween.tween_method(func(value: float) -> void:
 		state.slide = value

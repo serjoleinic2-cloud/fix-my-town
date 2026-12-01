@@ -70,7 +70,7 @@ func run() -> void:
 	game.power_ratio = 0.2
 	check(game.leisure_environment(theatre) == 0, "Without power leisure buildings give nothing")
 	# Stages continue to 19 and persist.
-	check(Simulation.MAX_CAMPAIGN_STAGE == 19 and game.campaign_stage_title(19) != "", "The campaign now reaches stage 19")
+	check(Simulation.MAX_CAMPAIGN_STAGE == 20 and game.campaign_stage_title(20) != "", "The campaign now reaches stage 20")
 	game.campaign_stage = 18
 	game.day_time = 0.77
 	game.battery_charge = 123.0

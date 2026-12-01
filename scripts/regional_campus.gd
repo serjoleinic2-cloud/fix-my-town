@@ -21,6 +21,7 @@ var plot_markers: Array[Node3D] = []
 var lines_group: Node3D
 var road_group: Node3D
 var road_marker: Node3D
+var link_marker: Node3D
 var anims: Array = []
 var built_cache: Array[bool] = [false, false, false, false]
 var road_cache: bool = false
@@ -58,6 +59,11 @@ func setup(id: String) -> void:
 	road_marker.visible = false
 	add_child(road_marker)
 	build_road_marker()
+	link_marker = Node3D.new()
+	link_marker.name = "CityLinkNeeded"
+	link_marker.visible = false
+	add_child(link_marker)
+	build_link_marker()
 	match id:
 		"airport": build_airport()
 		"rail_depot": build_depot()
@@ -270,6 +276,28 @@ func build_access_road() -> void:
 	var back := vehicle(road_group, Color("e6e2d4"), 2.6, 1.2, 0.9)
 	road_vehicles.append(back)
 	shuttle(back, Vector3(-1.8, 0, z0 + 3.0), Vector3(-1.8, 0, z0 + length - 2.0), 5.0, 6.0, 3.0)
+
+func build_link_marker() -> void:
+	# Barrier at the end of the access road: the city street must reach it.
+	var z: float = size.y * 0.5 + 1.4 + float(ROAD_LENGTH.get(location_id, 40.0)) + 1.5
+	for x in [-3.6, 3.6]:
+		box(link_marker, Vector3(x, 1.2, z), Vector3(0.4, 2.4, 0.4), Color("f4f0e6"))
+	box(link_marker, Vector3(0, 1.9, z), Vector3(7.6, 0.45, 0.3), Color("ee7b2f"))
+	for step in range(-3, 4, 2):
+		box(link_marker, Vector3(float(step), 1.9, z + 0.18), Vector3(0.9, 0.46, 0.06), Color("f7f3e8"))
+	var beacon := Node3D.new()
+	link_marker.add_child(beacon)
+	cyl(beacon, Vector3(0, 3.0, z), 0.5, 0.7, Color("ffb23a"), 0.0, 8)
+	blink(beacon, 2.4)
+	var text := Label3D.new()
+	text.text = "Проложите дорогу города сюда"
+	text.font_size = 48
+	text.pixel_size = 0.03
+	text.modulate = Color("ffe9a8")
+	text.outline_size = 10
+	text.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	text.position = Vector3(0, 4.6, z)
+	link_marker.add_child(text)
 
 func build_road_marker() -> void:
 	var z := size.y * 0.5 + 6.0
@@ -1424,6 +1452,7 @@ func apply_state(stage: int, locations: ExternalLocations, territory: TerritoryG
 	var road := locations.road_built(location_id)
 	road_group.visible = road
 	road_marker.visible = (not road) and stage >= locations.road_stage(location_id)
+	link_marker.visible = road and not locations.is_linked(location_id)
 	for index in range(4):
 		var built := locations.module_built(location_id, index)
 		var group := module_groups[index]

@@ -5,6 +5,8 @@ const TerritoryGrid = preload("res://scripts/territory_grid.gd")
 const ExternalLocations = preload("res://scripts/external_locations.gd")
 var transit = Transit.new()
 var territory = TerritoryGrid.new()
+var link_clock := 0.0
+var link_events: Array[String] = []
 var external_locations = ExternalLocations.new()
 const WATER_AFFECTED_HOMES = [12, 16, 20]
 const AMENITY_RADIUS: float = 22.0
@@ -193,6 +195,8 @@ func start_empty_city() -> void:
 	market_order_history.clear()
 	notification_history.clear()
 	external_locations.reset()
+	external_locations.linked.clear()
+	links_ready = false
 	season_days = 0
 	season_notice = ""
 	day_time = 0.35
@@ -979,6 +983,17 @@ func region_resolve_event(location_id: String) -> String:
 	budget += ExternalLocations.EVENT_FIX_REWARD
 	save_game()
 	return "ok"
+
+var links_ready := false
+
+func refresh_location_links() -> void:
+	for location_id: String in ExternalLocations.DEFINITIONS:
+		var now: bool = territory.gate_linked(ExternalLocations.gate_cell(location_id)) if external_locations.road_built(location_id) else false
+		var before: bool = external_locations.is_linked(location_id)
+		external_locations.linked[location_id] = now
+		if now and not before and links_ready:
+			link_events.append(location_id)
+	links_ready = true
 
 func region_build_road(location_id: String) -> String:
 	if not ExternalLocations.DEFINITIONS.has(location_id):
@@ -2916,6 +2931,10 @@ func tick(delta: float, movement_allowed: bool = true, movement_fraction: float 
 		for cooldown_type in incident_type_cooldowns.keys():
 			incident_type_cooldowns[cooldown_type] = maxf(0.0, float(incident_type_cooldowns[cooldown_type]) - delta)
 	if movement_allowed and empty_city_mode:
+		link_clock += delta
+		if link_clock >= 1.0:
+			link_clock = 0.0
+			refresh_location_links()
 		var region_event := external_locations.tick_events(delta)
 		if region_event != "":
 			region_event_log.append(region_event)

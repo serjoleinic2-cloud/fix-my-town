@@ -219,6 +219,22 @@ func build_module(location_id: String, index: int) -> void:
 	entries[location_id].state = "active"
 	entries[location_id].animation_enabled = true
 
+# World point where each access road meets the town (the end of the road).
+# A location is "linked" when a city street reaches the cell next to it.
+const GATES := {
+	"energy_complex": Vector2(0.0, -39.0), "rail_depot": Vector2(19.0, -28.0), "airport": Vector2(-48.0, 0.0),
+	"farm_campus": Vector2(95.0, 43.0), "port": Vector2(95.0, 133.0)
+}
+const UNLINKED_FACTOR := 0.5
+var linked := {}
+
+static func gate_cell(location_id: String) -> Vector2i:
+	var gate: Vector2 = GATES.get(location_id, Vector2.ZERO)
+	return Vector2i(roundi((gate.x + 57.6) / 4.8), roundi((gate.y + 43.2) / 4.8))
+
+func is_linked(location_id: String) -> bool:
+	return bool(linked.get(location_id, false))
+
 func total_of(key: String) -> float:
 	var total := 0.0
 	for location_id: String in MODULES:
@@ -227,6 +243,8 @@ func total_of(key: String) -> float:
 				var amount := float(module_def(location_id, index).get(key, 0.0))
 				if key in ["income", "power", "farm_boost"] and event_active(location_id):
 					amount *= 0.5
+				if key in ["income", "order_bonus", "farm_boost"] and not is_linked(location_id):
+					amount *= UNLINKED_FACTOR
 				total += amount
 	return total
 

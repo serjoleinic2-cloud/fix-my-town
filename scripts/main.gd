@@ -2134,6 +2134,14 @@ func build_region_sheet() -> void:
 	var road_stage_needed := locations.road_stage(location_id)
 	if locations.road_built(location_id):
 		label(19, sheet_column, tr_text("✔ Подъездная дорога построена", "✔ Access road built"), true)
+		if locations.is_linked(location_id):
+			var linked_line := label(17, sheet_column, tr_text("✔ Соединена с городом: доход и бонусы полные.", "✔ Linked to the city: full income and bonuses."))
+			linked_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		else:
+			var gate_cell := ExternalLocations.gate_cell(location_id)
+			var unlinked := label(17, sheet_column, tr_text("⚠ Нет связи с городом: доход и бонусы вдвое меньше. Проложите городские дороги до мигающего шлагбаума у конца дороги (клетка %d, %d).", "⚠ Not linked to the city: income and bonuses are halved. Build city streets to the flashing barrier at the end of the road (cell %d, %d).") % [gate_cell.x, gate_cell.y])
+			unlinked.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			unlinked.add_theme_color_override("font_color", Color("a1642c"))
 	else:
 		var road_ready: bool = game.campaign_stage >= road_stage_needed
 		var road_text := tr_text("Проложить дорогу · %d", "Build road · %d") % ExternalLocations.ROAD_COST
@@ -4807,6 +4815,7 @@ func _process(delta: float) -> void:
 	blink_side_handles()
 	announce_repair_phase()
 	announce_season()
+	announce_links()
 	if game.market_order_fresh:
 		game.market_order_fresh = false
 		show_short_notice(tr_text("Новый заказ города: нужно %d продукции, награда %d монет.", "New city order: %d goods needed, reward %d coins.") % [game.market_order_amount, game.market_order_reward], 5.0)
@@ -7101,6 +7110,17 @@ func season_label(key: String) -> String:
 		"autumn": return tr_text("осень", "autumn")
 		"winter": return tr_text("зима", "winter")
 	return ""
+
+func announce_links() -> void:
+	if game.link_events.is_empty():
+		return
+	var ids: Array[String] = game.link_events.duplicate()
+	game.link_events.clear()
+	for location_id in ids:
+		var definition: Dictionary = ExternalLocations.DEFINITIONS[location_id]
+		show_short_notice(tr_text("%s соединён с городом: доход и бонусы в полном размере!", "%s is linked to the city: full income and bonuses!") % tr_text(str(definition.title_ru), str(definition.title_en)), 5.0)
+	refresh_regional_campuses()
+	rebuild_region_chips()
 
 func announce_season() -> void:
 	if game.season_notice == "":

@@ -473,6 +473,14 @@ func connected_road(col: int, row: int) -> bool:
 				queue.append(next)
 	return reaches_city
 
+# True when a road that belongs to the town network touches the cell or one of its neighbours.
+func gate_linked(cell: Vector2i) -> bool:
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if connected_road(cell.x + dx, cell.y + dy):
+				return true
+	return false
+
 func is_city_hall_access_cell(cell: Vector2i) -> bool:
 	for entry: Dictionary in buildings:
 		if entry.type_id != CITY_HALL_TYPE:

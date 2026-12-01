@@ -1795,6 +1795,8 @@ func redraw_territory() -> void:
 			if game.territory.is_river_cell(col, row):
 				continue
 			if state == "forest":
+				if forest_blocked(Vector2(center.x, center.z)):
+					continue
 				var hall_site: bool = col in range(TerritoryGrid.CITY_HALL_SITE.x, TerritoryGrid.CITY_HALL_SITE.x + 2) and row in range(TerritoryGrid.CITY_HALL_SITE.y, TerritoryGrid.CITY_HALL_SITE.y + 2)
 				if game.empty_city_mode and not game.has_city_hall() and hall_site:
 					continue

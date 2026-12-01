@@ -629,8 +629,9 @@ func flag_pole(parent: Node3D, frames: Array, pos: Vector3, pixel: float, fps: f
 	# The sprite's own mast column sits on the node origin, with a real pole underneath.
 	var sprite := make_sprite(parent, frames, pos, pixel, fps)
 	sprite.offset = Vector2(6.5, 0.0)
-	var base_y := pos.y - 5.0 * pixel
-	box(parent, Vector3(pos.x, base_y - 1.4, pos.z), Vector3(0.14, 2.8, 0.14), Color("8a949a"))
+	# Mast from the ground up to the top of the flag, so it never hangs in the air.
+	var top_y := pos.y + 5.0 * pixel
+	box(parent, Vector3(pos.x, top_y * 0.5, pos.z), Vector3(0.16, top_y, 0.16), Color("8a949a"))
 
 func walker(parent: Node3D, a: Vector3, b: Vector3, shirt: Color, speed := 0.8, dwell := 3.0, phase := 0.0) -> void:
 	var sprite := make_sprite(parent, person_frames(shirt), a + Vector3(0, 0.75, 0), 0.16)
@@ -692,7 +693,7 @@ func airport_details() -> void:
 		var fan := box(g, Vector3(x, 6.6, 10.5), Vector3(2.0, 0.08, 0.3), Color("3f484d"))
 		spin(fan, Vector3(0, 1, 0), 6.0)
 	box(g, Vector3(-2.2, 4.0, 16.2), Vector3(0.18, 8.0, 0.18), Color("c9ccd0"))
-	make_sprite(g, flag_frames(Color("d9534f")), Vector3(-1.2, 7.6, 16.2), 0.18, 4.0)
+	flag_pole(g, flag_frames(Color("d9534f")), Vector3(-1.2, 7.6, 16.2), 0.18, 4.0)
 	make_sprite(g, board_frames(), Vector3(-12, 3.2, 16.6), 0.22, 1.2)
 	for p in [Vector3(-29, 0.3, 8), Vector3(-29, 0.3, 3), Vector3(-1.5, 0.3, 19), Vector3(-30, 0.3, 12.5)]:
 		tree(g, p, 3.2)
@@ -800,7 +801,7 @@ func depot_details() -> void:
 	label3d(g, "ВОКЗАЛ", Vector3(-10, 8.6, 11), 0.026)
 	make_sprite(g, board_frames(), Vector3(-4.0, 3.2, 3.6), 0.2, 1.0)
 	box(g, Vector3(-17.5, 4.0, 3.5), Vector3(0.18, 7.0, 0.18), Color("c9ccd0"))
-	make_sprite(g, flag_frames(Color("3f6ea8")), Vector3(-16.5, 7.0, 3.5), 0.18, 4.0)
+	flag_pole(g, flag_frames(Color("3f6ea8")), Vector3(-16.5, 7.0, 3.5), 0.18, 4.0)
 	for p in [Vector3(-19, 0.3, 17), Vector3(-1, 0.3, 17), Vector3(-19, 0.3, 11), Vector3(-1.5, 0.3, 20)]:
 		tree(g, p, 3.0)
 	for x in [-14.0, -6.0]:
@@ -911,7 +912,7 @@ func energy_details() -> void:
 	walker(g, Vector3(-14, 0.3, -8.0), Vector3(14, 0.3, -7.2), Color("f2d23a"), 0.7, 4.0, 1.0)
 	var service := vehicle(g, Color("f2c53a"), 2.8, 1.3, 1.0)
 	shuttle(service, Vector3(-24, 0, -6), Vector3(18, 0, -6), 3.5, 15.0, 9.0)
-	make_sprite(g, flag_frames(Color("49a85f")), Vector3(-22.4, 4.2, -17.0), 0.18, 4.0)
+	flag_pole(g, flag_frames(Color("49a85f")), Vector3(-22.4, 4.2, -17.0), 0.18, 4.0)
 	box(g, Vector3(-23.0, 2.4, -17.0), Vector3(0.18, 4.8, 0.18), Color("c9ccd0"))
 
 	g = module_groups[2]
@@ -950,7 +951,7 @@ func farm_details() -> void:
 	walker(g, Vector3(-8, 0.3, -1), Vector3(-24, 0.3, -1), Color("5aa97a"), 0.5, 6.0, 4.0)
 	var dog := make_sprite(g, [tex_from(["..d....", ".dddd.d", "ddddddd", ".d.d.d."], {"d": Color("8b5a3a")})], Vector3(-6, 0.7, 4), 0.14)
 	anims.append({"k": "wander", "n": dog, "home": Vector3(-6, 0, 4), "area": 6.0, "target": Vector3(-6, 0, 4), "wait": 1.0, "phase": 2.0, "y": 0.6})
-	make_sprite(g, flag_frames(Color("e0a93a")), Vector3(-27.0, 5.6, 14.0), 0.2, 4.0)
+	flag_pole(g, flag_frames(Color("e0a93a")), Vector3(-27.0, 5.6, 14.0), 0.2, 4.0)
 	box(g, Vector3(-28.0, 3.2, 14.0), Vector3(0.18, 6.4, 0.18), Color("c9ccd0"))
 	label3d(g, "ФЕРМА", Vector3(22, 5.8, 18.5), 0.02)
 
@@ -1185,7 +1186,7 @@ func port_details() -> void:
 	var g := module_groups[0]
 	for n in range(3):
 		tree(g, Vector3(-22.0 + float(n) * 2.0, 0.3, 14.0), 3.0)
-	make_sprite(g, flag_frames(Color("d9534f")), Vector3(26.0, 3.2, 12.0), 0.22, 3.2)
+	flag_pole(g, flag_frames(Color("d9534f")), Vector3(26.0, 3.2, 12.0), 0.22, 3.2)
 
 # ------------------------------------------------------------ farm campus
 

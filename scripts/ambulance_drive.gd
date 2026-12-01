@@ -336,7 +336,7 @@ func build_hud(view: Vector2) -> void:
 	hint_label.add_theme_constant_override("outline_size", 5)
 	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint_label.text = "Езжайте к домам с вирусом 🦠, остановитесь у подъезда и не трогайте джойстик — лечение 5 сек." if language == "ru" else "Drive to infected houses 🦠, stop at the entrance and release the joystick: healing takes 5 s."
+	hint_label.text = "Тяните джойстик туда, куда ехать (вверх экрана — на север). У дома с вирусом 🦠 остановитесь и отпустите джойстик — лечение 5 сек." if language == "ru" else "Drive to infected houses 🦠, stop at the entrance and release the joystick: healing takes 5 s."
 	add_child(hint_label)
 	var quit := Button.new()
 	quit.text = "✕"
@@ -526,17 +526,37 @@ func _process(delta: float) -> void:
 func keyboard_input() -> Vector2:
 	return Vector2(Input.get_axis("ui_left", "ui_right"), Input.get_axis("ui_up", "ui_down"))
 
+var reversing := false
+
+# "Tow rope" control: the joystick points where the nose should go on the
+# screen (up = north). The car steers itself toward that direction, speed
+# follows how far the stick is pulled. Pulling backwards makes it reverse.
 func drive(dt: float, input: Vector2) -> void:
-	var throttle := -input.y
-	var steer := input.x
 	var before := speed
-	var accel := 0.0
-	if throttle > 0.06:
-		accel = (BRAKE if speed < -0.3 else ACCEL) * throttle
-	elif throttle < -0.06:
-		accel = -(BRAKE if speed > 0.3 else ACCEL * 0.6) * -throttle
+	var pull := input.length()
+	var steer := 0.0
+	var target_speed := 0.0
+	if pull > 0.12:
+		var wanted := atan2(input.x, input.y)
+		var error := wrapf(wanted - heading, -PI, PI)
+		if not reversing and absf(error) > 2.5 and absf(speed) < 2.0:
+			reversing = true
+		elif reversing and absf(error) < 1.9:
+			reversing = false
+		if reversing:
+			var rear_error := wrapf(error - PI, -PI, PI)
+			steer = clampf(rear_error * 1.8, -1.0, 1.0)
+			target_speed = -MAX_REVERSE * pull
+		else:
+			steer = -clampf(error * 1.8, -1.0, 1.0)
+			target_speed = MAX_SPEED * pull * lerpf(1.0, 0.45, clampf(absf(error) / PI, 0.0, 1.0))
+			if absf(error) > 2.5:
+				target_speed = 0.0
 	else:
-		accel = -signf(speed) * minf(5.0, absf(speed) / maxf(dt, 0.001))
+		reversing = false
+	var accel := clampf((target_speed - speed) * 3.0, -BRAKE, ACCEL)
+	if target_speed == 0.0 and absf(speed) > 0.01:
+		accel = -signf(speed) * minf(BRAKE * 0.6, absf(speed) / maxf(dt, 0.001))
 	speed += accel * dt
 	speed -= speed * 0.12 * dt
 	speed = clampf(speed, -MAX_REVERSE, MAX_SPEED)
@@ -615,7 +635,7 @@ func apply_car_transform() -> void:
 	car_body.rotation = Vector3(pitch, 0, roll)
 	for i in range(wheels.size()):
 		if i < 2:
-			wheels[i].rotation = Vector3(0, steer_visual, 0)
+			wheels[i].rotation = Vector3(0, -steer_visual, 0)
 
 func update_camera(weight: float) -> void:
 	var focus := Vector3(car_pos.x, 0.0, car_pos.y) + Vector3(sin(heading), 0.0, cos(heading)) * clampf(speed, 0.0, 15.0) * 0.5

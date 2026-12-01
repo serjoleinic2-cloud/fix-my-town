@@ -32,6 +32,21 @@ func run() -> void:
 	for i in range(20):
 		drive._process(1.0 / 30.0)
 	check(absf(drive.roll) > 0.002, "Body rolls in a turn")
+	# tow-rope control: pulling the stick east turns the nose east, pulling south reverses
+	drive.car_pos = Vector2(0.0, 30.0)
+	drive.heading = PI
+	drive.speed = 0.0
+	drive.joy = Vector2(1.0, 0.0)
+	for i in range(120):
+		drive._process(1.0 / 30.0)
+	check(drive.car_pos.x > 6.0 and absf(wrapf(drive.heading - PI / 2.0, -PI, PI)) < 0.5, "Stick east steers the car east (x=%s h=%s)" % [drive.car_pos.x, drive.heading])
+	drive.car_pos = Vector2(0.0, 30.0)
+	drive.heading = PI
+	drive.speed = 0.0
+	drive.joy = Vector2(0.0, 1.0)
+	for i in range(60):
+		drive._process(1.0 / 30.0)
+	check(drive.car_pos.y > 30.5 or drive.speed < 0.0, "Stick south from standstill reverses")
 	# teleport to an infected house stop point and stand still for 5 seconds
 	drive.joy = Vector2.ZERO
 	drive.speed = 0.0

@@ -6,11 +6,11 @@ extends Control
 
 signal finished(kind: String, success: bool)
 
-const DURATION := 90.0
+const DURATION := 180.0
 const GOAL := 5
 const MAX_MISSED := 3
 const CURE_TIME := 5.0
-const INFECTION_LIFE := 50.0
+const INFECTION_LIFE := 70.0
 const MAX_ACTIVE := 3
 const PITCH_ROAD := 24.0
 const BLOCK_HALF := 8.0
@@ -66,6 +66,8 @@ var siren_clock := 0.0
 var running := false
 var ended := false
 var batches := {}
+var sparks: CPUParticles3D
+var spark_cooldown := 0.0
 
 static func title_of(_kind: String, lang: String) -> String:
 	return "Диспетчер скорой" if lang == "ru" else "Ambulance driver"
@@ -93,6 +95,7 @@ func setup(kind_id: String, lang: String) -> void:
 	container.add_child(viewport_3d)
 	build_world()
 	build_car()
+	build_sparks()
 	overlay = Control.new()
 	overlay.position = Vector2.ZERO
 	overlay.size = view
@@ -208,25 +211,49 @@ func build_world() -> void:
 		for bz in centres:
 			put("box", cube, Vector3(bx, 0.07, bz), Vector3(BLOCK_HALF * 2.0, 0.2, BLOCK_HALF * 2.0), kerb)
 			put("box", cube, Vector3(bx, 0.19, bz), Vector3(BLOCK_HALF * 2.0 - 1.4, 0.1, BLOCK_HALF * 2.0 - 1.4), lawn)
-			for hx in [-4.0, 4.0]:
-				for side in [-1.0, 1.0]:
-					var colour: Color = palette[(index * 3 + int(hx) + int(side) * 5 + 40) % palette.size()]
-					var roof: Color = roofs[(index + int(hx) + 8) % roofs.size()]
-					var tall := 4.0 + float((index * 7 + int(hx) + 9) % 3)
-					var centre := Vector3(bx + hx, 0.0, bz + side * 4.5)
-					put("box", cube, centre + Vector3(0, tall * 0.5 + 0.2, 0), Vector3(6.0, tall, 5.0), colour)
-					put("prism", prism, centre + Vector3(0, tall + 1.2, 0), Vector3(6.6, 2.4, 5.6), roof, 0.0 if side > 0.0 else 0.0)
-					var door_z: float = centre.z + side * 2.52
-					put("box", cube, Vector3(centre.x, 1.2, door_z), Vector3(1.1, 2.0, 0.12), Color("6b4430"))
-					put("box", cube, Vector3(centre.x, 1.0, door_z + side * 1.4), Vector3(1.3, 0.05, 2.6), Color("d9d3c2"))
+			for sx in [-1.0, 1.0]:
+				for sz in [-1.0, 1.0]:
+					# Entrances look left, right and towards the camera (south), always at a road.
+					var face := "east" if sx > 0.0 else "west"
+					if sz > 0.0 and (index + int(sx) + 3) % 2 == 0:
+						face = "south"
+					var yaw := 0.0
+					var half_x := 3.0
+					var half_z := 2.5
+					if face == "east":
+						yaw = PI / 2.0
+					elif face == "west":
+						yaw = -PI / 2.0
+					if face != "south":
+						half_x = 2.5
+						half_z = 3.0
+					var colour: Color = palette[(index * 3 + int(sx) + int(sz) * 5 + 40) % palette.size()]
+					var roof: Color = roofs[(index + int(sx) + 8) % roofs.size()]
+					var tall := 4.0 + float((index * 7 + int(sx) + 9) % 3)
+					var centre := Vector3(bx + sx * 4.2, 0.0, bz + sz * 4.2)
+					var turn := Basis(Vector3.UP, yaw)
+					put("box", cube, centre + Vector3(0, tall * 0.5 + 0.2, 0), Vector3(6.0, tall, 5.0), colour, yaw)
+					put("prism", prism, centre + Vector3(0, tall + 1.2, 0), Vector3(6.6, 2.4, 5.6), roof, yaw)
+					var edge_distance := 0.0
+					var stop := Vector3.ZERO
+					if face == "south":
+						edge_distance = (bz + BLOCK_HALF) - (centre.z + 2.5)
+						stop = Vector3(centre.x, 0.0, bz + BLOCK_HALF + 2.0)
+					elif face == "east":
+						edge_distance = (bx + BLOCK_HALF) - (centre.x + 2.5)
+						stop = Vector3(bx + BLOCK_HALF + 2.0, 0.0, centre.z)
+					else:
+						edge_distance = (centre.x - 2.5) - (bx - BLOCK_HALF)
+						stop = Vector3(bx - BLOCK_HALF - 2.0, 0.0, centre.z)
+					put("box", cube, centre + turn * Vector3(0, 1.2, 2.52), Vector3(1.1, 2.0, 0.12), Color("6b4430"), yaw)
+					put("box", cube, centre + turn * Vector3(0, 1.0, 2.5 + edge_distance * 0.5), Vector3(1.3, 0.05, edge_distance), Color("d9d3c2"), yaw)
 					for wx in [-1.9, 1.9]:
-						put("box", cube, Vector3(centre.x + wx, tall * 0.62 + 0.2, door_z), Vector3(1.0, 1.1, 0.1), Color("fdf3c4"))
-					var stop := Vector3(centre.x, 0.0, bz + side * (BLOCK_HALF + 2.0))
-					houses.append({"id": houses.size(), "centre": centre, "stop": stop, "rect": Rect2(centre.x - 3.2, centre.z - 2.7, 6.4, 5.4), "infected": false, "age": 0.0, "node": null, "ring": null, "height": tall})
+						put("box", cube, centre + turn * Vector3(wx, tall * 0.62 + 0.2, 2.52), Vector3(1.0, 1.1, 0.1), Color("fdf3c4"), yaw)
+					houses.append({"id": houses.size(), "centre": centre, "stop": stop, "rect": Rect2(centre.x - half_x - 0.2, centre.z - half_z - 0.2, half_x * 2.0 + 0.4, half_z * 2.0 + 0.4), "infected": false, "age": 0.0, "node": null, "ring": null, "height": tall})
 					index += 1
-			# curb-side decorations: lamps, bench, flower beds, trees, fountain
+			# curb-side decorations: lamps, bench, flower beds, hydrants, trees, fountain
 			for side in [-1.0, 1.0]:
-				var edge_z: float = bz + side * 7.5
+				var edge_z: float = bz + side * 7.6
 				for lx in [-1.8, 1.8]:
 					put("pole", cylinder, Vector3(bx + lx, 1.8, edge_z), Vector3(0.18, 3.6, 0.18), Color("40464d"))
 					put("glow", sphere, Vector3(bx + lx, 3.8, edge_z), Vector3(0.6, 0.6, 0.6), Color("ffe9a3"), 0.0, true)
@@ -236,11 +263,39 @@ func build_world() -> void:
 					put("box", cube, Vector3(bx + fx, 0.4, edge_z), Vector3(1.6, 0.4, 0.7), Color("7b5a3c"))
 					put("glow", sphere, Vector3(bx + fx - 0.4, 0.75, edge_z), Vector3(0.45, 0.45, 0.45), Color("e85d75"), 0.0, true)
 					put("glow", sphere, Vector3(bx + fx + 0.4, 0.75, edge_z), Vector3(0.45, 0.45, 0.45), Color("ffd24a"), 0.0, true)
-			for tx in [-7.4, 7.4]:
-				put("trunk", cylinder, Vector3(bx + tx, 0.9, bz), Vector3(0.45, 1.8, 0.45), Color("6f4b2e"))
-				put("crown", sphere, Vector3(bx + tx, 2.9, bz), Vector3(2.6, 2.6, 2.6), Color("4f9a4a"))
+			for side in [-1.0, 1.0]:
+				var edge_x: float = bx + side * 7.6
+				for lz in [-0.0]:
+					put("pole", cylinder, Vector3(edge_x, 1.8, bz + lz), Vector3(0.18, 3.6, 0.18), Color("40464d"))
+					put("glow", sphere, Vector3(edge_x, 3.8, bz + lz), Vector3(0.6, 0.6, 0.6), Color("ffe9a3"), 0.0, true)
+				# fire hydrant on the sidewalk corner
+				put("hydrant", cylinder, Vector3(edge_x, 0.45, bz + 6.6 * side), Vector3(0.38, 0.8, 0.38), Color("d63a2f"))
+				put("hydrant", sphere, Vector3(edge_x, 0.9, bz + 6.6 * side), Vector3(0.42, 0.3, 0.42), Color("b52d25"))
 			put("box", cube, Vector3(bx, 0.45, bz), Vector3(2.4, 0.5, 2.4), Color("b8b6ad"))
 			put("glow", sphere, Vector3(bx, 0.9, bz), Vector3(1.6, 0.5, 1.6), Color("7fc4e8"), 0.0, true)
+	# Crosswalks on every arm of every junction, plus traffic lights on two corners.
+	var zebra := Color("f1f0ea")
+	for jx: float in lines:
+		for jz: float in lines:
+			for arm in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+				var arm_end: Vector2 = Vector2(float(jx), float(jz)) + arm * 6.0
+				if absf(arm_end.x) > 50.0 or absf(arm_end.y) > 50.0:
+					continue
+				for k in range(-3, 4):
+					var offset := float(k) * 1.0
+					if arm.x != 0.0:
+						put("zebra", cube, Vector3(arm_end.x, 0.1, arm_end.y + offset), Vector3(2.0, 0.02, 0.5), zebra)
+					else:
+						put("zebra", cube, Vector3(arm_end.x + offset, 0.1, arm_end.y), Vector3(0.5, 0.02, 2.0), zebra)
+			if absf(jx) <= 24.0 and absf(jz) <= 24.0:
+				for corner in [Vector2(1, 1), Vector2(-1, -1)]:
+					var px: float = jx + corner.x * 4.6
+					var pz: float = jz + corner.y * 4.6
+					put("pole", cylinder, Vector3(px, 2.0, pz), Vector3(0.2, 4.0, 0.2), Color("30363c"))
+					put("box", cube, Vector3(px, 4.1, pz), Vector3(0.6, 1.5, 0.6), Color("23282d"))
+					put("glow", sphere, Vector3(px, 4.55, pz), Vector3(0.32, 0.32, 0.32), Color("ff4b3a"), 0.0, true)
+					put("glow", sphere, Vector3(px, 4.1, pz), Vector3(0.32, 0.32, 0.32), Color("ffd24a"), 0.0, true)
+					put("glow", sphere, Vector3(px, 3.65, pz), Vector3(0.32, 0.32, 0.32), Color("55e06a"), 0.0, true)
 	flush_batches(root)
 
 func build_car() -> void:
@@ -294,6 +349,38 @@ func build_car() -> void:
 		body_part(wheel, Vector3(0, 0, 0), Vector3(0.38, 0.5, 0.2), Color("b8bec4"))
 		wheels.append(wheel)
 	apply_car_transform()
+
+func build_sparks() -> void:
+	sparks = CPUParticles3D.new()
+	sparks.one_shot = true
+	sparks.emitting = false
+	sparks.amount = 22
+	sparks.lifetime = 0.5
+	sparks.explosiveness = 1.0
+	sparks.direction = Vector3(0, 1, 0)
+	sparks.spread = 75.0
+	sparks.initial_velocity_min = 4.0
+	sparks.initial_velocity_max = 10.0
+	sparks.gravity = Vector3(0, -16, 0)
+	var spark_mesh := SphereMesh.new()
+	spark_mesh.radius = 0.09
+	spark_mesh.height = 0.18
+	spark_mesh.radial_segments = 4
+	spark_mesh.rings = 2
+	var spark_material := StandardMaterial3D.new()
+	spark_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	spark_material.albedo_color = Color("ffd24a")
+	spark_mesh.material = spark_material
+	sparks.mesh = spark_mesh
+	viewport_3d.get_child(0).add_child(sparks)
+
+func spawn_sparks(point: Vector2) -> void:
+	if sparks == null or spark_cooldown > 0.0:
+		return
+	spark_cooldown = 0.25
+	sparks.position = Vector3(point.x, 1.4, point.y)
+	sparks.restart()
+	sparks.emitting = true
 
 func body_part(parent: Node3D, pos: Vector3, scale: Vector3, color: Color) -> void:
 	var part := MeshInstance3D.new()
@@ -583,6 +670,8 @@ func resolve_collisions() -> void:
 		if distance < CAR_RADIUS:
 			var normal := offset / distance if distance > 0.001 else Vector2(0, 1)
 			car_pos = nearest + normal * CAR_RADIUS
+			if absf(speed) > 1.5:
+				spawn_sparks(nearest)
 			speed *= 0.4
 
 func update_cure(dt: float, input: Vector2) -> void:
@@ -607,6 +696,7 @@ func hint_for(_near: bool) -> void:
 
 func update_world(dt: float) -> void:
 	siren_clock += dt
+	spark_cooldown = maxf(0.0, spark_cooldown - dt)
 	hint_label.visible = time_left > DURATION - 9.0
 	var phase := int(siren_clock * 4.0) % 2
 	if bar_materials.size() == 2:
@@ -639,9 +729,9 @@ func apply_car_transform() -> void:
 
 func update_camera(weight: float) -> void:
 	var focus := Vector3(car_pos.x, 0.0, car_pos.y) + Vector3(sin(heading), 0.0, cos(heading)) * clampf(speed, 0.0, 15.0) * 0.5
-	var wanted := focus + Vector3(0, 34.0, 17.0)
+	var wanted := focus + Vector3(0, 46.0, 22.0)
 	camera.position = camera.position.lerp(wanted, clampf(weight, 0.0, 1.0))
-	camera.look_at(Vector3(camera.position.x, 0.0, camera.position.z - 17.0), Vector3.UP)
+	camera.look_at(Vector3(camera.position.x, 0.0, camera.position.z - 22.0), Vector3.UP)
 
 func _end(success: bool) -> void:
 	if ended:

@@ -4469,6 +4469,8 @@ func draw_buildable_hints(type_id: String) -> void:
 				continue
 			var offset := Vector3((footprint.x - 1) * TerritoryGrid.CELL_SIZE * 0.5, 0.24, (footprint.y - 1) * TerritoryGrid.CELL_SIZE * 0.5)
 			placements.append(game.territory.cell_world(col, row) + offset)
+	if type_id == "clear" and game.campaign_stage >= 12 and game.territory.bridge_built:
+		draw_farm_site_markers()
 	if placements.is_empty():
 		return
 	var plane := PlaneMesh.new()
@@ -4483,7 +4485,7 @@ func draw_buildable_hints(type_id: String) -> void:
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.albedo_color = Color(0.68, 0.82, 0.54, 0.19) if type_id == "clear" else Color(0.48, 0.8, 0.67, 0.17)
+	material.albedo_color = Color(0.72, 0.9, 0.5, 0.42) if type_id == "clear" else Color(0.4, 0.9, 0.7, 0.4)
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var hint := MultiMeshInstance3D.new()
 	hint.name = "BuildableFrontierHints"
@@ -4491,6 +4493,32 @@ func draw_buildable_hints(type_id: String) -> void:
 	hint.material_override = material
 	hint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	highlights.add_child(hint)
+
+func draw_farm_site_markers() -> void:
+	# Bright markers on the farm lots that still need clearing, so the player
+	# clears exactly the 2x2 lots where a field or barn can stand.
+	var sites: Array[Vector2i] = game.territory.farm_campaign_sites()
+	var count := 6 if game.territory.farm_start_ready_once() else 2
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = Color(1.0, 0.78, 0.2, 0.6)
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for index in range(mini(count, sites.size())):
+		for dy in range(2):
+			for dx in range(2):
+				var col: int = sites[index].x + dx
+				var row: int = sites[index].y + dy
+				if not game.territory.in_bounds(col, row) or game.territory.state_at(col, row) != "forest":
+					continue
+				var patch := MeshInstance3D.new()
+				var mesh := PlaneMesh.new()
+				mesh.size = Vector2(TerritoryGrid.CELL_SIZE - 0.6, TerritoryGrid.CELL_SIZE - 0.6)
+				patch.mesh = mesh
+				patch.material_override = material
+				patch.position = game.territory.cell_world(col, row) + Vector3(0, 0.3, 0)
+				patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				highlights.add_child(patch)
 
 func make_ghost(object: Node3D, color: Color) -> void:
 	object.interaction_area.collision_layer = 0

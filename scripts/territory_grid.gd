@@ -245,6 +245,15 @@ func is_farm_start_cell(col: int, row: int) -> bool:
 			return true
 	return false
 
+func farm_start_ready_once() -> bool:
+	# True once the first two farm lots are cleared, so the markers move on to the rest.
+	for site: Vector2i in farm_start_sites():
+		for dy in range(2):
+			for dx in range(2):
+				if state_at(site.x + dx, site.y + dy) == "forest":
+					return false
+	return true
+
 func farm_access_col() -> int:
 	return farm_campaign_sites()[0].x + 2
 

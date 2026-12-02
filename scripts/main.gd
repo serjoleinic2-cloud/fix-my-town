@@ -1115,6 +1115,11 @@ func forest_blocked(point: Vector2) -> bool:
 			return true
 	if outer_river != null and outer_river.visible and absf(point.x - outer_river_x) < 9.0 and point.y < 140.0:
 		return true
+	# Harbour water: the widened river mouth and the sea never get trees.
+	if point.y > 128.0 and absf(point.x - river_world_x()) < 14.0:
+		return true
+	if point.y > 205.0:
+		return true
 	for location_id: String in regional_campuses:
 		var campus: RegionalCampus = regional_campuses[location_id]
 		var local := campus.to_local(Vector3(point.x, 0, point.y))
@@ -1142,7 +1147,7 @@ func rebuild_regional_forest() -> void:
 			var centre: Vector3 = TerritoryGrid.ORIGIN + Vector3(col * TerritoryGrid.CELL_SIZE, 0, row * TerritoryGrid.CELL_SIZE)
 			if Vector2(centre.x, centre.z).length() > 330.0:
 				continue
-			if centre.z > 208.0 or (centre.z > 130.0 and absf(centre.x - 58.0) < 9.0):
+			if centre.z > 205.0 or (centre.z > 128.0 and absf(centre.x - river_world_x()) < 14.0):
 				continue
 			if game.territory.in_bounds(col, row) and (game.territory.is_revealed(col, row) or game.territory.is_river_cell(col, row)):
 				continue
@@ -2145,7 +2150,7 @@ func build_region_sheet() -> void:
 			var linked_line := label(17, sheet_column, tr_text("✔ Соединена с городом: доход и бонусы полные.", "✔ Linked to the city: full income and bonuses."))
 			linked_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		else:
-			var gate_cell := ExternalLocations.gate_cell(location_id)
+			var gate_cell := ExternalLocations.gate_cell(location_id, game.river_axis_x())
 			var unlinked := label(17, sheet_column, tr_text("⚠ Нет связи с городом: доход и бонусы вдвое меньше. Проложите городские дороги до мигающего шлагбаума у конца дороги (клетка %d, %d).", "⚠ Not linked to the city: income and bonuses are halved. Build city streets to the flashing barrier at the end of the road (cell %d, %d).") % [gate_cell.x, gate_cell.y])
 			unlinked.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			unlinked.add_theme_color_override("font_color", Color("a1642c"))
@@ -2198,6 +2203,18 @@ func build_region_sheet() -> void:
 			, true)
 			build_button.name = "RegionModule_%d" % index
 			build_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if OS.is_debug_build():
+		# Test builds only: finish the road and every part for free to inspect the location.
+		var finish_button := button(sheet_column, tr_text("ТЕСТ: достроить всё бесплатно", "TEST: finish everything free"), func():
+			locations.build_road(location_id)
+			for part in range(locations.module_count(location_id)):
+				locations.build_module(location_id, part)
+			refresh_regional_campuses()
+			rebuild_region_chips()
+			refresh()
+			open_region_sheet(location_id)
+		)
+		finish_button.name = "RegionDebugFinish"
 	button(sheet_column, t("cancel"), close_sheet)
 
 func handle_map_gesture(event: InputEvent) -> void:

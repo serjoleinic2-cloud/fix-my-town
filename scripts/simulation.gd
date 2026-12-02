@@ -986,9 +986,12 @@ func region_resolve_event(location_id: String) -> String:
 
 var links_ready := false
 
+func river_axis_x() -> float:
+	return TerritoryGrid.ORIGIN.x + (float(territory.river_cols.x) + float(territory.river_cols.y)) * 0.5 * TerritoryGrid.CELL_SIZE
+
 func refresh_location_links() -> void:
 	for location_id: String in ExternalLocations.DEFINITIONS:
-		var now: bool = territory.gate_linked(ExternalLocations.gate_cell(location_id)) if external_locations.road_built(location_id) else false
+		var now: bool = territory.gate_linked(ExternalLocations.gate_cell(location_id, river_axis_x())) if external_locations.road_built(location_id) else false
 		var before: bool = external_locations.is_linked(location_id)
 		external_locations.linked[location_id] = now
 		if now and not before and links_ready:

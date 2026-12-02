@@ -239,6 +239,52 @@ const ROAD_SEGMENT := 4.8
 var road_segments: Array[Dictionary] = []
 var road_vehicles: Array[Node3D] = []
 
+const PORT_LEG_Z := 55.6
+
+var leg_segments: Array[Dictionary] = []
+
+# One piece of access road in the same style as city streets: 2.8 m asphalt,
+# 0.9 m concrete sidewalks, a thin centre marking and a raised bridge deck.
+func road_piece(center: Vector3, length: float, along_x: bool) -> Dictionary:
+	var node := Node3D.new()
+	node.name = "RoadSegment"
+	road_group.add_child(node)
+	var bridge := Node3D.new()
+	bridge.name = "BridgeDeck"
+	bridge.visible = false
+	node.add_child(bridge)
+	var asphalt := Color("777d80")
+	var concrete := Color("b6b2a3")
+	var long := length + 0.02
+	if along_x:
+		box(node, center + Vector3(0, 0.16, 0), Vector3(long, 0.08, 2.8), asphalt)
+		for side in [-1.85, 1.85]:
+			box(node, center + Vector3(0, 0.18, side), Vector3(long, 0.1, 0.9), concrete)
+		box(node, center + Vector3(0, 0.21, 0), Vector3(length * 0.55, 0.04, 0.16), Color("e4e1d0"))
+		box(bridge, center + Vector3(0, 0.34, 0), Vector3(long, 0.3, 4.8), Color("8b9298"))
+		for side in [-2.4, 2.4]:
+			box(bridge, center + Vector3(0, 0.85, side), Vector3(long, 0.7, 0.3), Color("e8ebe6"))
+	else:
+		box(node, center + Vector3(0, 0.16, 0), Vector3(2.8, 0.08, long), asphalt)
+		for side in [-1.85, 1.85]:
+			box(node, center + Vector3(side, 0.18, 0), Vector3(0.9, 0.1, long), concrete)
+		box(node, center + Vector3(0, 0.21, 0), Vector3(0.16, 0.04, length * 0.55), Color("e4e1d0"))
+		box(bridge, center + Vector3(0, 0.34, 0), Vector3(4.8, 0.3, long), Color("8b9298"))
+		for side in [-2.4, 2.4]:
+			box(bridge, center + Vector3(side, 0.85, 0), Vector3(0.3, 0.7, long), Color("e8ebe6"))
+	return {"node": node, "bridge": bridge}
+
+func update_port_leg() -> void:
+	if location_id != "port" or leg_segments.is_empty() or link_marker == null:
+		return
+	var river_local: float = channel_group.position.x if channel_group != null else 37.0
+	for leg in leg_segments:
+		var x: float = leg.x
+		(leg.node as Node3D).visible = x <= river_local + 11.0
+		(leg.bridge as Node3D).visible = absf(x - river_local) < 8.0
+	link_marker.position = Vector3(river_local + 10.0, 0.0, PORT_LEG_Z)
+	link_marker.rotation.y = PI / 2.0
+
 func build_access_road() -> void:
 	var length: float = ROAD_LENGTH.get(location_id, 40.0)
 	var z0 := size.y * 0.5 + 1.4
@@ -246,48 +292,45 @@ func build_access_road() -> void:
 	var seg := length / float(count)
 	for i in range(count):
 		var zc := z0 + (float(i) + 0.5) * seg
-		var node := Node3D.new()
-		node.name = "RoadSegment%d" % i
-		road_group.add_child(node)
-		var bridge := Node3D.new()
-		bridge.name = "BridgeDeck"
-		bridge.visible = false
-		node.add_child(bridge)
-		box(node, Vector3(0, 0.16, zc), Vector3(7.4, 0.12, seg + 0.02), Color("49545a"))
-		for strip in [-3.9, 3.9]:
-			box(node, Vector3(strip, 0.2, zc), Vector3(0.9, 0.1, seg + 0.02), Color("d7d2c1"))
-		box(node, Vector3(0, 0.23, zc), Vector3(0.3, 0.05, seg * 0.55), Color("f2e8a0"))
-		# Bridge deck: raised slab with parapets, shown only over the river.
-		box(bridge, Vector3(0, 0.34, zc), Vector3(8.2, 0.3, seg + 0.02), Color("8b9298"))
-		for side in [-1.0, 1.0]:
-			box(bridge, Vector3(side * 4.0, 0.85, zc), Vector3(0.3, 0.7, seg + 0.02), Color("e8ebe6"))
-			box(bridge, Vector3(side * 3.0, 0.1, zc), Vector3(0.7, 0.4, 0.7), Color("6d757b"))
+		var piece := road_piece(Vector3(0, 0, zc), seg, false)
+		var node: Node3D = piece.node
 		var lamp_node := Node3D.new()
 		node.add_child(lamp_node)
 		if i % 2 == 1:
-			Art.lamp(lamp_node, Vector3(-4.8, 0.2, zc), 5.0, 0.0, "night_glow")
-			Art.lamp(lamp_node, Vector3(4.8, 0.2, zc), 5.0, PI, "night_glow")
-		road_segments.append({"node": node, "bridge": bridge, "z": zc})
+			Art.lamp(lamp_node, Vector3(-3.1, 0.2, zc), 5.0, 0.0, "night_glow")
+			Art.lamp(lamp_node, Vector3(3.1, 0.2, zc), 5.0, PI, "night_glow")
+		road_segments.append({"node": node, "bridge": piece.bridge, "z": zc})
+	if location_id == "port":
+		# The port road bends towards the river, crosses the widened mouth on a
+		# bridge and ends on the city bank.
+		for k in range(12):
+			var xc := 1.1 + float(k) * 5.0
+			var leg := road_piece(Vector3(xc, 0, PORT_LEG_Z), 5.0, true)
+			leg["x"] = xc
+			leg_segments.append(leg)
+		update_port_leg()
 	# A service vehicle shuttles between the city edge and the gate.
 	var colors := {"airport": Color("e9b53a"), "rail_depot": Color("c75a3f"), "energy_complex": Color("3f8fc7"), "farm_campus": Color("6f9a4e"), "port": Color("2f7fb0")}
 	var service := vehicle(road_group, colors.get(location_id, Color("d0d0d0")), 3.4, 1.5, 1.2)
 	road_vehicles.append(service)
-	shuttle(service, Vector3(1.8, 0, z0 + length - 2.0), Vector3(1.8, 0, z0 + 3.0), 6.0, 4.0)
+	shuttle(service, Vector3(0.8, 0, z0 + length - 2.0), Vector3(0.8, 0, z0 + 3.0), 6.0, 4.0)
 	var back := vehicle(road_group, Color("e6e2d4"), 2.6, 1.2, 0.9)
 	road_vehicles.append(back)
-	shuttle(back, Vector3(-1.8, 0, z0 + 3.0), Vector3(-1.8, 0, z0 + length - 2.0), 5.0, 6.0, 3.0)
+	shuttle(back, Vector3(-0.8, 0, z0 + 3.0), Vector3(-0.8, 0, z0 + length - 2.0), 5.0, 6.0, 3.0)
 
 func build_link_marker() -> void:
 	# Barrier at the end of the access road: the city street must reach it.
-	var z: float = size.y * 0.5 + 1.4 + float(ROAD_LENGTH.get(location_id, 40.0)) + 1.5
-	for x in [-3.6, 3.6]:
-		box(link_marker, Vector3(x, 1.2, z), Vector3(0.4, 2.4, 0.4), Color("f4f0e6"))
-	box(link_marker, Vector3(0, 1.9, z), Vector3(7.6, 0.45, 0.3), Color("ee7b2f"))
-	for step in range(-3, 4, 2):
-		box(link_marker, Vector3(float(step), 1.9, z + 0.18), Vector3(0.9, 0.46, 0.06), Color("f7f3e8"))
+	# Children sit around the node origin; the node is placed at the road end.
+	var z_end: float = size.y * 0.5 + 1.4 + float(ROAD_LENGTH.get(location_id, 40.0)) + 1.5
+	link_marker.position = Vector3(0, 0, z_end)
+	for x in [-2.6, 2.6]:
+		box(link_marker, Vector3(x, 1.2, 0), Vector3(0.4, 2.4, 0.4), Color("f4f0e6"))
+	box(link_marker, Vector3(0, 1.9, 0), Vector3(5.6, 0.45, 0.3), Color("ee7b2f"))
+	for step in range(-2, 3, 2):
+		box(link_marker, Vector3(float(step), 1.9, 0.18), Vector3(0.9, 0.46, 0.06), Color("f7f3e8"))
 	var beacon := Node3D.new()
 	link_marker.add_child(beacon)
-	cyl(beacon, Vector3(0, 3.0, z), 0.5, 0.7, Color("ffb23a"), 0.0, 8)
+	cyl(beacon, Vector3(0, 3.0, 0), 0.5, 0.7, Color("ffb23a"), 0.0, 8)
 	blink(beacon, 2.4)
 	var text := Label3D.new()
 	text.text = "Проложите дорогу города сюда"
@@ -296,8 +339,9 @@ func build_link_marker() -> void:
 	text.modulate = Color("ffe9a8")
 	text.outline_size = 10
 	text.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	text.position = Vector3(0, 4.6, z)
+	text.position = Vector3(0, 4.6, 0)
 	link_marker.add_child(text)
+	update_port_leg()
 
 func build_road_marker() -> void:
 	var z := size.y * 0.5 + 6.0
@@ -1090,6 +1134,7 @@ var channel_group: Node3D
 func set_channel_world_x(world_x: float) -> void:
 	if channel_group != null:
 		channel_group.position.x = clampf(position.x - world_x, 34.0, 60.0)
+		update_port_leg()
 
 func build_port() -> void:
 	# Water: sea beyond the south edge and a river mouth that widens into it.
@@ -1429,7 +1474,7 @@ func fit_road_to_city(territory: TerritoryGrid) -> void:
 		var bridge: Node3D = entry.bridge
 		var over_river := false
 		var over_building := false
-		for lateral in [0.0, -3.9, 3.9]:
+		for lateral in [0.0, -2.4, 2.4]:
 			var world_point := to_global(Vector3(lateral, 0.0, float(entry.z)))
 			var col := roundi((world_point.x - TerritoryGrid.ORIGIN.x) / TerritoryGrid.CELL_SIZE)
 			var row := roundi((world_point.z - TerritoryGrid.ORIGIN.z) / TerritoryGrid.CELL_SIZE)

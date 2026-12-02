@@ -228,8 +228,15 @@ const GATES := {
 const UNLINKED_FACTOR := 0.5
 var linked := {}
 
-static func gate_cell(location_id: String) -> Vector2i:
-	var gate: Vector2 = GATES.get(location_id, Vector2.ZERO)
+# The port road turns west and crosses the river mouth; its gate stands on the
+# city bank 10 m beyond the river axis (river_x is the world x of that axis).
+static func gate_point(location_id: String, river_x: float = 58.0) -> Vector2:
+	if location_id == "port":
+		return Vector2(clampf(river_x, 35.0, 61.0) - 10.0, 134.4)
+	return GATES.get(location_id, Vector2.ZERO)
+
+static func gate_cell(location_id: String, river_x: float = 58.0) -> Vector2i:
+	var gate: Vector2 = gate_point(location_id, river_x)
 	return Vector2i(roundi((gate.x + 57.6) / 4.8), roundi((gate.y + 43.2) / 4.8))
 
 func is_linked(location_id: String) -> bool:

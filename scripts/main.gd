@@ -836,7 +836,7 @@ func update_layout() -> void:
 			safe_left = maxf(safe_left, safe.position.x * ratio + 8)
 			safe_right = maxf(safe_right, (physical.x - safe.end.x) * ratio + 8)
 	hud.position = Vector2(safe_left, safe_top + 10)
-	hud.size = Vector2(minf(size_value.x - safe_left - HUD_HANDLE_W, 500.0), 132)
+	hud.size = Vector2(minf(size_value.x - safe_left - HUD_HANDLE_W - 6.0, 500.0), 132)
 	# Compact cards stay close to their content while the time/energy pair gets
 	# the remaining width on wider portrait screens.
 	var compact_width := hud.size.x
@@ -853,7 +853,7 @@ func update_layout() -> void:
 	var tool_w: float = maxf(76.0, region_overview_button.get_combined_minimum_size().x)
 	region_overview_button.size.x = tool_w
 	var tool_x: float = size_value.x - safe_right - tool_w
-	var tool_y: float = (safe_top + 78.0) if hud_collapsed else (hud.position.y + hud.size.y + 8.0)
+	var tool_y: float = (safe_top + 78.0) if hud_collapsed else (hud.position.y + hud.size.y + 8.0 + (54.0 if region_overview_active else 0.0))
 	region_overview_button.position = Vector2(tool_x, tool_y)
 	boosts_button.size = Vector2(68, 62)
 	if hud_collapsed:
@@ -864,8 +864,10 @@ func update_layout() -> void:
 		region_chip_row.size = Vector2(maxf(200.0, boost_x - safe_left - 6.0), 46)
 	else:
 		region_chip_row.columns = ExternalLocations.DEFINITIONS.size()
-		region_chip_row.position = Vector2(safe_left, hud.position.y + hud.size.y + 78)
-		region_chip_row.size = Vector2(maxf(200.0, size_value.x - safe_left - safe_right), 46)
+		# Locations sit directly under the HUD, as wide as the HUD; the region
+		# button (now a close button) goes below them.
+		region_chip_row.position = Vector2(hud.position.x, hud.position.y + hud.size.y + 8.0)
+		region_chip_row.size = Vector2(hud.size.x, 46)
 	var budget_card := hud.find_child("BudgetCard", true, false)
 	var rating_card := hud.find_child("RatingCard", true, false)
 	if budget_card != null:
@@ -1935,6 +1937,7 @@ func toggle_region_overview() -> void:
 		set_camera_focus(Vector3(0, 0, 0))
 		region_overview_button.text = "✕"
 		rebuild_region_chips()
+		update_layout()
 	else:
 		region_overview_active = false
 		if fog_visuals != null:
@@ -1943,6 +1946,7 @@ func toggle_region_overview() -> void:
 		set_camera_focus(region_overview_previous_focus)
 		update_region_button_badge()
 		region_chip_row.visible = false
+		update_layout()
 		if selection_kind == "region":
 			close_sheet()
 
@@ -4815,6 +4819,9 @@ func _process(delta: float) -> void:
 	if fire_notice_left > 0:
 		fire_notice_left = maxf(0, fire_notice_left - delta)
 		fire_notice.visible = fire_notice_left > 0
+		if fire_notice_left <= 0.0 and fire_notice_centered:
+			fire_notice_centered = false
+			layout_side_notices()
 	blink_side_handles()
 	announce_repair_phase()
 	announce_season()
@@ -5440,9 +5447,9 @@ func on_quest_finished(kind: String, success: bool) -> void:
 			for entry: Dictionary in BOOST_CATALOG:
 				if str(entry.id) == boost_name:
 					detail = tr_text("Награда: буст «%s» на 1 час", "Reward: boost “%s” for 1 hour") % tr_text(str(entry.ru), str(entry.en))
-		show_short_notice("★ " + title + (" · " + detail if detail != "" else ""), 5.0)
+		show_short_notice("★ " + title + (" · " + detail if detail != "" else ""), 5.0, true)
 	else:
-		show_short_notice(title + " · " + tr_text("не успели, в следующий раз получится!", "too slow, next time!"), 4.0)
+		show_short_notice(title + " · " + tr_text("не успели, в следующий раз получится!", "too slow, next time!"), 4.0, true)
 	refresh()
 
 func update_quest_button(delta: float) -> void:
@@ -7161,10 +7168,14 @@ func announce_repair_phase() -> void:
 			if previous == "return":
 				show_short_notice(tr_text("Ремонт · Бригада свободна.", "Repair · The crew is free."), 3.0)
 
-func show_short_notice(text_value: String, seconds: float = 3.0) -> void:
+var fire_notice_centered := false
+
+func show_short_notice(text_value: String, seconds: float = 3.0, centered: bool = false) -> void:
+	fire_notice_centered = centered
 	fire_notice_left = seconds
 	fire_notice_label.text = text_value
 	fire_notice.show()
+	layout_side_notices()
 
 func _on_energy_card_input(event: InputEvent) -> void:
 	var tapped := false
@@ -7393,6 +7404,11 @@ func thin_handle(parent: Node, text_value: String, callback: Callable, width: fl
 		thin.content_margin_left = 0
 		thin.content_margin_right = 0
 		handle.add_theme_stylebox_override(style_name, thin)
+		handle.set_meta("blue_" + style_name, thin)
+	var orange: StyleBoxFlat = (handle.get_meta("blue_normal") as StyleBoxFlat).duplicate()
+	orange.bg_color = Color("f08a24")
+	orange.border_color = Color("c4640f")
+	handle.set_meta("orange", orange)
 	handle.visible = false
 	return handle
 
@@ -7449,6 +7465,8 @@ func layout_side_notices() -> void:
 		y -= 6.0
 	fire_notice.size = Vector2(minf(screen.size.x - safe_left - safe_right, 440.0), 58)
 	fire_notice.position = Vector2(safe_left, y - 58.0)
+	if fire_notice_centered:
+		fire_notice.position = Vector2((screen.size.x - fire_notice.size.x) * 0.5, (screen.size.y - fire_notice.size.y) * 0.5)
 
 func update_side_notices() -> void:
 	var location_id: String = game.external_locations.active_event_location()
@@ -7459,7 +7477,7 @@ func update_side_notices() -> void:
 		var info := region_event_summary(location_id)
 		event_text = "⚠ %s\n%s" % [tr_text(str(info.title_ru), str(info.title_en)), tr_text("%s Нажмите — решить (%d)", "%s Tap to fix (%d)") % [tr_text(str(info.effect_ru), str(info.effect_en)), ExternalLocations.EVENT_FIX_COST]]
 		event_notice.text = event_text
-	var show_goal: bool = region_overview_active and not sheet.visible and not show_event and region_goal_label.text != ""
+	var show_goal: bool = region_overview_active and not sheet.visible and not show_event and region_goal_label.text != "" and not region_goal_label.disabled
 	region_goal_label.visible = show_goal
 	for pair in [["event", event_text if show_event else ""], ["goal", region_goal_label.text if show_goal else ""]]:
 		var state: Dictionary = side_state[str(pair[0])]
@@ -7479,7 +7497,12 @@ func blink_side_handles() -> void:
 	var pulse := 0.55 + 0.45 * absf(sin(Time.get_ticks_msec() / 260.0))
 	for id in ["event", "goal"]:
 		var handle_node := side_handle(id)
-		handle_node.modulate = Color(1.0, 0.75 + 0.25 * pulse, 0.45 + 0.55 * pulse) if bool(side_state[id].unread) and handle_node.visible else Color.WHITE
+		var unread: bool = bool(side_state[id].unread) and handle_node.visible
+		var orange: StyleBoxFlat = handle_node.get_meta("orange") as StyleBoxFlat
+		if unread:
+			orange.bg_color = Color("ffb347").lerp(Color("e8730f"), pulse)
+		for style_name in ["normal", "hover", "pressed"]:
+			handle_node.add_theme_stylebox_override(style_name, orange if unread else handle_node.get_meta("blue_" + style_name))
 
 func update_event_notice() -> void:
 	update_side_notices()

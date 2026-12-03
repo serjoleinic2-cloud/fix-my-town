@@ -952,6 +952,10 @@ func lot_alignment_reason(col: int, row: int, footprint: Vector2i, type_id: Stri
 	# the model by a tile. Legacy showcase placement remains untouched.
 	if not strict_building_frontier or footprint == Vector2i.ONE:
 		return ""
+	# Farmland is free-form: a 2x2 farm lot may stand on any cleared ground
+	# beside a connected road, not only on the city block rhythm.
+	if Catalog.is_farm(type_id):
+		return ""
 	# Elite redevelopment uses the same 3-cell anchor rhythm as two adjacent starter lots;
 	# its special placement rule can preserve the lane between them under an arch.
 	var pitch_x: int = 3 if type_id == "elite_residence" else footprint.x + 1

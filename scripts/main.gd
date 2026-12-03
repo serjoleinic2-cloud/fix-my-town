@@ -855,6 +855,16 @@ func update_layout() -> void:
 	var tool_x: float = size_value.x - safe_right - tool_w
 	var tool_y: float = (safe_top + 78.0) if hud_collapsed else (hud.position.y + hud.size.y + 8.0 + (54.0 if region_overview_active else 0.0))
 	region_overview_button.position = Vector2(tool_x, tool_y)
+	region_overview_button.custom_minimum_size = Vector2(76, 62)
+	region_overview_button.size = Vector2(tool_w, 62)
+	if region_overview_active and not hud_collapsed:
+		# Close button = same size as a location chip, flush with the last chip's
+		# right edge, one standard gap (8) below the chip row.
+		var chip_count: int = ExternalLocations.DEFINITIONS.size()
+		var chip_w: float = (hud.size.x - 6.0 * float(chip_count - 1)) / float(chip_count)
+		region_overview_button.custom_minimum_size = Vector2(chip_w, 46)
+		region_overview_button.size = Vector2(chip_w, 46)
+		region_overview_button.position = Vector2(hud.position.x + hud.size.x - chip_w, hud.position.y + hud.size.y + 8.0 + 46.0 + 8.0)
 	boosts_button.size = Vector2(68, 62)
 	if hud_collapsed:
 		# Chips share one row with the boosts button at the top of the screen.
@@ -928,6 +938,8 @@ func update_layout() -> void:
 	# Menu/state/orders now live inside the HUD grid; the old floating tools
 	# container remains only as an internal anchor for legacy overlays.
 	tools.visible = false
+	fit_sheet_width(size_value.x - safe_left - safe_right - 40.0)
+	sheet.clip_contents = true
 	if fullscreen_menu:
 		sheet.position = Vector2.ZERO
 		sheet.size = size_value
@@ -3695,8 +3707,11 @@ func refresh() -> void:
 	budget_label.text = format_budget_display(game.budget)
 	# Keep the compact top card readable on S21+; the full rating label remains
 	# available in the District sheet.
-	rating_label.text = "%d" % game.happiness()
-	var mood_now: int = game.happiness()
+	# Same number as the tap-report: the residents' average, not the legacy score.
+	var mood_now: int = int(game.district_happiness_report().get("score", -1))
+	if mood_now < 0:
+		mood_now = game.happiness()
+	rating_label.text = "%d" % mood_now
 	rating_label.add_theme_color_override("font_color", Color("2e9b3a") if mood_now >= 60 else (Color("c98a12") if mood_now >= 35 else Color("c6382c")))
 	rating_label.tooltip_text = tr_text("Радость жителей", "Resident happiness")
 	language_button.text = "EN" if game.language == "ru" else "RU"
@@ -4045,8 +4060,9 @@ func header(title_value: String, icon_key: String = "") -> void:
 		icon(tile, icon_key, 42)
 	var title := label(26 if screen.size.x < 420 else 30, row, title_value, true)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.custom_minimum_size.x = 0
-	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.custom_minimum_size = Vector2(0, 40)
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.autowrap_mode = TextServer.AUTOWRAP_OFF
 	title.clip_text = true
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	var close := button(row, "×", close_sheet)
@@ -4235,6 +4251,28 @@ func build_sheet() -> void:
 		header(t(game.buildings[selected]))
 		details = label(23, sheet_column, t("occupied") % [t(game.buildings[selected]), selected + 1])
 		details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+func fit_sheet_width(available: float) -> void:
+	# A single unwrapped label or button wider than the screen widens the whole
+	# window and pushes it off the right edge. Wrap or clip those controls.
+	if sheet_column == null or not sheet.visible:
+		return
+	var queue: Array = [sheet_column]
+	while not queue.is_empty():
+		var node: Node = queue.pop_back()
+		for child in node.get_children():
+			queue.append(child)
+		if node is Label:
+			var text_label := node as Label
+			if text_label.autowrap_mode == TextServer.AUTOWRAP_OFF and text_label.get_combined_minimum_size().x > available:
+				text_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				text_label.custom_minimum_size.x = 0
+		elif node is Button:
+			var text_button := node as Button
+			if text_button.get_combined_minimum_size().x > available:
+				text_button.clip_text = true
+				text_button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+				text_button.custom_minimum_size.x = 0
 
 func configure_building_card_scroll(enabled: bool) -> void:
 	if enabled:
@@ -5507,7 +5545,10 @@ func update_quest_button(delta: float) -> void:
 		quest_button.visible = quest_game == null and game.quest_available()
 		quest_button.tooltip_text = tr_text("Мини-квест: ", "Mini quest: ") + QuestGame.title_of(game.quest_kind(), game.language)
 	if quest_button.visible:
-		quest_button.position = Vector2(screen.size.x - safe_right - 92.0, maxf(screen.size.y * 0.28, safe_top + 90.0))
+		var quest_y: float = maxf(screen.size.y * 0.28, safe_top + 90.0)
+		if region_overview_active and region_overview_button != null:
+			quest_y = maxf(quest_y, region_overview_button.position.y + region_overview_button.size.y + 12.0)
+		quest_button.position = Vector2(screen.size.x - safe_right - 92.0, quest_y)
 		quest_button.pivot_offset = quest_button.size * 0.5
 		var pulse := 1.0 + 0.08 * sin(Time.get_ticks_msec() / 220.0)
 		quest_button.scale = Vector2(pulse, pulse)

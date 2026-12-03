@@ -47,6 +47,9 @@ func run() -> void:
 	for row in range(game.territory.HEIGHT):
 		for col in range(game.territory.WIDTH):
 			stage12_roads_before += int(game.territory.state_at(col, row) == "road")
+	# Free-form farmland: lots off the city block rhythm are accepted for farm buildings.
+	var spare := Vector2i(farm_sites[0].x + 1, farm_sites[0].y + 1)
+	check(game.territory.lot_alignment_reason(spare.x, spare.y, Vector2i(2, 2), "field") == "", "Farm lots ignore the city block grid")
 	check(game.territory.place_building(farm_sites[0].x, farm_sites[0].y, "field"), "A field can use the first highlighted farm site")
 	check(game.territory.place_building(farm_sites[1].x, farm_sites[1].y, "barn"), "A barn can use the second highlighted farm site")
 	var stage12_roads_after := 0

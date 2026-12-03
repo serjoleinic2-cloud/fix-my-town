@@ -30,6 +30,9 @@ var viewport_3d: SubViewport
 var camera: Camera3D
 var overlay: Control
 var joystick: Control
+var pause_button: Button
+var pause_label: Label
+var paused := false
 var timer_label: Label
 var score_label: Label
 var hint_label: Label
@@ -404,16 +407,14 @@ func build_hud(view: Vector2) -> void:
 	timer_label = Label.new()
 	timer_label.add_theme_font_size_override("font_size", 28)
 	timer_label.add_theme_color_override("font_color", Color("ffd24a"))
-	timer_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-	timer_label.add_theme_constant_override("outline_size", 6)
-	timer_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(timer_label)
+	top.add_child(hud_panel(timer_label))
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(spacer)
 	score_label = Label.new()
 	score_label.add_theme_font_size_override("font_size", 28)
 	score_label.add_theme_color_override("font_color", Color("8be36b"))
-	score_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-	score_label.add_theme_constant_override("outline_size", 6)
-	top.add_child(score_label)
+	top.add_child(hud_panel(score_label))
 	hint_label = Label.new()
 	hint_label.position = Vector2(16, 60)
 	hint_label.size = Vector2(view.x - 32.0, 52)
@@ -421,17 +422,38 @@ func build_hud(view: Vector2) -> void:
 	hint_label.add_theme_color_override("font_color", Color.WHITE)
 	hint_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 	hint_label.add_theme_constant_override("outline_size", 5)
+	hint_label.position.y = 66
 	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint_label.text = "Тяните джойстик туда, куда ехать (вверх экрана — на север). У дома с вирусом 🦠 остановитесь и отпустите джойстик — лечение 5 сек." if language == "ru" else "Drive to infected houses 🦠, stop at the entrance and release the joystick: healing takes 5 s."
 	add_child(hint_label)
 	var quit := Button.new()
 	quit.text = "✕"
-	quit.position = Vector2(16, view.y - 76)
+	quit.position = Vector2(88, view.y - 76)
 	quit.size = Vector2(60, 60)
 	quit.add_theme_font_size_override("font_size", 26)
 	quit.pressed.connect(_end.bind(false))
 	add_child(quit)
+	pause_button = Button.new()
+	pause_button.text = "⏸"
+	pause_button.position = Vector2(16, view.y - 76)
+	pause_button.size = Vector2(60, 60)
+	pause_button.add_theme_font_size_override("font_size", 26)
+	pause_button.pressed.connect(toggle_pause)
+	add_child(pause_button)
+	pause_label = Label.new()
+	pause_label.text = "ПАУЗА" if language == "ru" else "PAUSED"
+	pause_label.add_theme_font_size_override("font_size", 44)
+	pause_label.add_theme_color_override("font_color", Color.WHITE)
+	pause_label.position = Vector2(0, view.y * 0.4)
+	pause_label.size = Vector2(view.x, 70)
+	pause_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pause_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var pause_style := StyleBoxFlat.new()
+	pause_style.bg_color = Color(0, 0, 0, 0.6)
+	pause_label.add_theme_stylebox_override("normal", pause_style)
+	pause_label.visible = false
+	add_child(pause_label)
 	joystick = Control.new()
 	joystick.position = Vector2(view.x * 0.35, view.y * 0.55)
 	joystick.size = Vector2(view.x * 0.65, view.y * 0.45)
@@ -439,10 +461,34 @@ func build_hud(view: Vector2) -> void:
 	joystick.gui_input.connect(on_joystick_input)
 	add_child(joystick)
 
+func hud_panel(content: Label) -> PanelContainer:
+	var panel := PanelContainer.new()
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0.05, 0.08, 0.12, 0.72)
+	box.set_corner_radius_all(12)
+	box.content_margin_left = 14
+	box.content_margin_right = 14
+	box.content_margin_top = 4
+	box.content_margin_bottom = 4
+	panel.add_theme_stylebox_override("panel", box)
+	panel.add_child(content)
+	return panel
+
+func toggle_pause() -> void:
+	paused = not paused
+	pause_button.text = "▶" if paused else "⏸"
+	pause_label.visible = paused
+	if paused:
+		joy = Vector2.ZERO
+		joy_touch = false
+		overlay.queue_redraw()
+
 func joy_center() -> Vector2:
 	return Vector2(size.x - 130.0, size.y - 160.0)
 
 func on_joystick_input(event: InputEvent) -> void:
+	if paused:
+		return
 	var local_to_screen := joystick.position
 	if event is InputEventMouseButton:
 		if event.pressed:
@@ -476,6 +522,7 @@ func draw_overlay() -> void:
 		var inside: bool = not behind and screen_pos.x > margin and screen_pos.x < view.x - margin and screen_pos.y > 110.0 and screen_pos.y < view.y - margin
 		if inside:
 			if cure_progress > 0.0 and entry == nearest_cure_target():
+				overlay.draw_circle(screen_pos, 30.0, Color(0, 0, 0, 0.6))
 				overlay.draw_arc(screen_pos, 34.0, -PI / 2.0, -PI / 2.0 + TAU * cure_progress / CURE_TIME, 40, Color("6bd66b"), 9.0)
 				overlay.draw_string(ThemeDB.fallback_font, screen_pos + Vector2(-8, 10), str(ceili(CURE_TIME - cure_progress)), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color.WHITE)
 			continue
@@ -584,7 +631,7 @@ func nearest_cure_target() -> Dictionary:
 	return {}
 
 func _process(delta: float) -> void:
-	if not running or ended:
+	if not running or ended or paused:
 		return
 	var dt := minf(delta, 0.05)
 	time_left = maxf(0.0, time_left - dt)

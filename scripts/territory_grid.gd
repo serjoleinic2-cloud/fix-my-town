@@ -245,6 +245,14 @@ func is_farm_start_cell(col: int, row: int) -> bool:
 			return true
 	return false
 
+func farm_lot_taken_nearby(col: int, row: int) -> bool:
+	# Saves from older versions may already have farm buildings off the prepared
+	# plots; those exact anchors stay valid (rebuilding after demolition).
+	for entry: Dictionary in buildings:
+		if Catalog.is_farm(str(entry.get("type_id", ""))) and int(entry.get("col", -1)) == col and int(entry.get("row", -1)) == row:
+			return true
+	return false
+
 func farm_start_ready_once() -> bool:
 	# True once the first two farm lots are cleared, so the markers move on to the rest.
 	for site: Vector2i in farm_start_sites():
@@ -920,6 +928,8 @@ func placement_reason(col: int, row: int, tool: String) -> String:
 		return "" if bridge_site_ready() else "clear_first"
 	if Catalog.is_farm(tool) and not farm_site_allowed(col, row, footprint):
 		return "across_river"
+	if Catalog.is_farm(tool) and not farm_campaign_sites().has(Vector2i(col, row)) and not farm_lot_taken_nearby(col, row):
+		return "farm_lot"
 	for dy in range(footprint.y):
 		for dx in range(footprint.x):
 			if is_river_cell(col + dx, row + dy):

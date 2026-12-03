@@ -3631,6 +3631,7 @@ func placement_hint(reason: String) -> String:
 		"city_hall_first": return tr_text("Сначала постройте городской центр на отмеченном месте.", "Build City Hall on the marked site first.")
 		"city_hall_site": return tr_text("Городской центр строится только на отмеченном центральном участке.", "City Hall can only be built on the highlighted central site.")
 		"not_forest": return tr_text("Здесь уже нет леса. Выберите зелёную клетку.", "No forest here. Select a green cell.")
+		"farm_lot": return tr_text("Ферма строится на светящихся местах участка за рекой.", "Farm buildings go on the glowing plots of the farm across the river.")
 		"clear_first": return tr_text("Сначала расчистите весь отмеченный участок.", "Clear the entire highlighted footprint first.")
 		"bridge_site": return tr_text("Мост строится только на отмеченном участке через реку.", "The bridge can only be built on the highlighted river crossing.")
 		"river": return tr_text("На воде можно разместить только мост.", "Only a bridge can be placed on water.")

@@ -2922,6 +2922,16 @@ func police_target_still_active() -> bool:
 	var incident_id := str(police_job.get("incident_id", ""))
 	return jam_cleared.has(incident_id) and not bool(jam_cleared.get(incident_id, false)) and not building_world_for_id(incident_id).is_equal_approx(Vector3.ZERO)
 
+var tick_prof := {}
+
+func _pf(name: String, start_usec: int) -> void:
+	var spent: int = Time.get_ticks_usec() - start_usec
+	var entry: Array = tick_prof.get(name, [0, 0, 0])
+	entry[0] += spent
+	entry[1] = maxi(entry[1], spent)
+	entry[2] += 1
+	tick_prof[name] = entry
+
 func tick(delta: float, movement_allowed: bool = true, movement_fraction: float = 1.0, fire_motion: Dictionary = {}) -> bool:
 	var changed := false
 	if empty_city_mode:
@@ -2929,7 +2939,9 @@ func tick(delta: float, movement_allowed: bool = true, movement_fraction: float 
 		day_time = fposmod(day_time + delta / DAY_LENGTH_SECONDS, 1.0)
 		if day_time < previous_day_time:
 			new_day_market()
+		var _t := Time.get_ticks_usec()
 		advance_power(delta)
+		_pf("sim_power", _t)
 	if movement_allowed:
 		fire_cooldown_left = maxf(0.0, fire_cooldown_left - delta)
 		for cooldown_type in incident_type_cooldowns.keys():
@@ -2938,7 +2950,9 @@ func tick(delta: float, movement_allowed: bool = true, movement_fraction: float 
 		link_clock += delta
 		if link_clock >= 1.0:
 			link_clock = 0.0
+			var _t2 := Time.get_ticks_usec()
 			refresh_location_links()
+			_pf("sim_links", _t2)
 		var region_event := external_locations.tick_events(delta)
 		if region_event != "":
 			region_event_log.append(region_event)
@@ -2963,11 +2977,17 @@ func tick(delta: float, movement_allowed: bool = true, movement_fraction: float 
 			incident_clock += delta
 			if incident_clock >= city_problem_interval():
 				incident_clock = 0.0
-				if generate_incident():
+				var _t3 := Time.get_ticks_usec()
+				var made_incident := generate_incident()
+				_pf("sim_incident", _t3)
+				if made_incident:
 					changed = true
 		else:
 			incident_clock = 0.0
-		if tick_city_problems(delta):
+		var _t4 := Time.get_ticks_usec()
+		var problems_changed := tick_city_problems(delta)
+		_pf("sim_problems", _t4)
+		if problems_changed:
 			changed = true
 	if construction_job.is_empty() and not parallel_construction_jobs.is_empty():
 		construction_job = parallel_construction_jobs.pop_front()

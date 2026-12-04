@@ -275,7 +275,7 @@ static func sign_text(parent: Node3D, pos: Vector3, text_value: String, size_val
 static func batch(parent: Node3D) -> void:
 	var groups: Dictionary = {}
 	for child in parent.find_children("*", "MeshInstance3D", true, false):
-		if child.has_meta("dynamic"):
+		if not is_instance_valid(child) or child.has_meta("dynamic"):
 			continue
 		var key := str(child.mesh.get_instance_id()) + ":" + str(child.material_override.get_instance_id())
 		if not groups.has(key):

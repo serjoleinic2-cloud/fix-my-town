@@ -4897,6 +4897,10 @@ func prof_report() -> Dictionary:
 		var entry: Array = prof[name]
 		out[name] = "avg %.2f max %.1f ms" % [float(entry[0]) / maxf(1.0, float(entry[2])) / 1000.0, float(entry[1]) / 1000.0]
 	prof.clear()
+	for name: String in game.tick_prof:
+		var entry: Array = game.tick_prof[name]
+		out[name] = "avg %.2f max %.1f ms" % [float(entry[0]) / maxf(1.0, float(entry[2])) / 1000.0, float(entry[1]) / 1000.0]
+	game.tick_prof.clear()
 	return out
 
 func _process(delta: float) -> void:

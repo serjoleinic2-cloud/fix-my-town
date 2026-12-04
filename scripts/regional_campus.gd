@@ -1517,6 +1517,9 @@ func animate(delta: float) -> void:
 	clock += delta
 	event_tick(delta)
 	for entry in growing.duplicate():
+		if entry.n == null or not is_instance_valid(entry.n):
+			growing.erase(entry)
+			continue
 		entry.t += delta
 		var progress: float = clampf(entry.t / 1.3, 0.0, 1.0)
 		var overshoot := 1.0 + sin(progress * PI) * 0.12 * (1.0 - progress)
@@ -1525,9 +1528,10 @@ func animate(delta: float) -> void:
 			(entry.n as Node3D).scale = Vector3.ONE
 			growing.erase(entry)
 	for a in anims:
-		var node: Node3D = a.n
-		if not is_instance_valid(node):
+		var raw_node: Variant = a.n
+		if raw_node == null or not is_instance_valid(raw_node):
 			continue
+		var node: Node3D = raw_node
 		var host := node.get_parent() as Node3D
 		if host != null and not host.is_visible_in_tree():
 			continue

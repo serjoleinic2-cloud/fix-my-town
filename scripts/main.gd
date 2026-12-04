@@ -5215,14 +5215,39 @@ func open_settings() -> void:
 	button(zoom_row, "−", change_zoom.bind(7.0))
 	button(zoom_row, "+", change_zoom.bind(-7.0))
 	button(column, tr_text("Копия сохранения…", "Save backup…"), open_save_transfer)
+	if OS.is_debug_build():
+		var perf_row := VBoxContainer.new()
+		perf_row.name = "PerfToggles"
+		perf_row.add_theme_constant_override("separation", 6)
+		column.add_child(perf_row)
+		label(16, perf_row, "FPS-диагностика (только отладка)", true)
+		for entry in [["perf_pools", "Пятна света фонарей"], ["perf_trees", "Деревья"], ["perf_fog", "Туман/горизонт"], ["perf_campuses", "Локации целиком"]]:
+			var group_name: String = entry[0]
+			var toggle := button(perf_row, "%s: %s" % [entry[1], "ВКЛ" if not perf_hidden.get(group_name, false) else "выкл"], toggle_perf_group.bind(group_name, str(entry[1])))
+			toggle.name = "Perf_" + group_name
+			toggle.add_theme_font_size_override("font_size", 18)
+			toggle.custom_minimum_size.y = 48
 	button(column, t("audio"), open_audio_settings)
 	reset_button = button(column, t("reset"), confirm_reset)
 	dialog.confirmed.connect(dialog.queue_free)
 	dialog.close_requested.connect(dialog.queue_free)
 	add_child(dialog)
 	decorate_dialog(dialog)
-	popup_safe_dialog(dialog, Vector2i(450, 770))
+	popup_safe_dialog(dialog, Vector2i(450, 980 if OS.is_debug_build() else 770))
 # ------------------------------------------------------ save copies
+var perf_hidden := {}
+
+func toggle_perf_group(group_name: String, caption: String) -> void:
+	var hide: bool = not perf_hidden.get(group_name, false)
+	perf_hidden[group_name] = hide
+	if group_name == "perf_campuses":
+		for campus in regional_campuses.values():
+			campus.visible = not hide
+	else:
+		get_tree().call_group(group_name, "set_visible", not hide)
+	for node in find_children("Perf_" + group_name, "Button", true, false):
+		node.text = "%s: %s" % [caption, "выкл" if hide else "ВКЛ"]
+
 func open_save_transfer() -> void:
 	var dialog := AcceptDialog.new()
 	dialog.theme = ui_theme

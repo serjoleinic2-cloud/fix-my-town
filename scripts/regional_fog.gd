@@ -45,6 +45,7 @@ static func forest_limits(rects: Array) -> PackedFloat32Array:
 static func build(parent: Node3D, rects: Array) -> Node3D:
 	var root := Node3D.new()
 	root.name = "RegionalHorizonFog"
+	root.add_to_group("perf_fog")
 	parent.add_child(root)
 	# Open land under everything: the city grid is only part of the world.
 	var land := MeshInstance3D.new()
@@ -282,6 +283,7 @@ static func tree_sprite(parent: Node3D, pos: Vector3, size_value: float, pine: b
 static func build_forest(parent: Node3D, points: Array) -> Node3D:
 	var root := Node3D.new()
 	root.name = "RegionalForest"
+	root.add_to_group("perf_trees")
 	parent.add_child(root)
 	var groups := {}
 	for entry in points:

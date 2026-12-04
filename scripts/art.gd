@@ -181,6 +181,7 @@ static func light_pool(parent: Node3D, pos: Vector3, group: String) -> MeshInsta
 		pool_material.albedo_texture = pool_texture()
 		pool_material.albedo_color = Color(1.0, 0.86, 0.5, 1.0)
 	var item := MeshInstance3D.new()
+	item.add_to_group("perf_pools")
 	item.mesh = pool_mesh
 	item.material_override = pool_material
 	item.position = pos

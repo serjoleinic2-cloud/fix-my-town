@@ -117,8 +117,16 @@ static func build(parent: Node3D, rects: Array) -> Node3D:
 	var puffs := Node3D.new()
 	puffs.name = "MistPuffs"
 	root.add_child(puffs)
-	for n in range(46):
-		var angle := TAU * (float(n) + hash01(n, 9)) / 46.0
+	# One shared material and about half the puffs: these are huge alpha quads,
+	# so overdraw (not vertex count) is what costs frame time on a phone.
+	var puff_material := StandardMaterial3D.new()
+	puff_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	puff_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	puff_material.albedo_texture = texture
+	puff_material.albedo_color = Color(FOG_COLOR.lightened(0.18), 0.75)
+	puff_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for n in range(24):
+		var angle := TAU * (float(n) + hash01(n, 9)) / 24.0
 		var index := int(angle / TAU * float(SEGMENTS)) % SEGMENTS
 		var radius: float = radii[index] + 6.0 + hash01(n, 5) * float(BANDS) * BAND_WIDTH * 0.55
 		var quad := MeshInstance3D.new()
@@ -126,12 +134,6 @@ static func build(parent: Node3D, rects: Array) -> Node3D:
 		var size := 34.0 + hash01(n, 7) * 40.0
 		plane.size = Vector2(size * 1.5, size)
 		quad.mesh = plane
-		var puff_material := StandardMaterial3D.new()
-		puff_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		puff_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		puff_material.albedo_texture = texture
-		puff_material.albedo_color = Color(FOG_COLOR.lightened(0.18), 0.75)
-		puff_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 		quad.material_override = puff_material
 		quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		quad.rotation_degrees = Vector3(-90, hash01(n, 11) * 180.0, 0)
@@ -151,6 +153,7 @@ static func set_tint(root: Node3D, color: Color) -> void:
 	if puffs != null:
 		for quad in puffs.get_children():
 			((quad as MeshInstance3D).material_override as StandardMaterial3D).albedo_color = Color(color.lightened(0.18), 0.75)
+			break
 
 static func animate(root: Node3D, time: float) -> void:
 	if root == null:

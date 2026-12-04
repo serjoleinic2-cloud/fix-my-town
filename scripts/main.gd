@@ -377,6 +377,7 @@ func _ready() -> void:
 	# legacy road grid even transiently. load_game() still performs the explicit
 	# legacy migration when a caller actually requests loading that save.
 	var restored := false
+	game.defer_saves = DisplayServer.get_name() != "headless"
 	if FileAccess.file_exists(game.save_path):
 		var save_file := FileAccess.open(game.save_path, FileAccess.READ)
 		if save_file != null:
@@ -5193,12 +5194,12 @@ func _notification(what: int) -> void:
 			close_sheet()
 		get_viewport().set_input_as_handled()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
-		game.save_game()
+		game.save_game_now()
 		if audio != null:
 			audio.shutdown()
 		get_tree().quit()
 	elif what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		game.save_game()
+		game.save_game_now()
 		set_process(false)
 		if audio != null:
 			audio.set_paused(true)
@@ -5373,7 +5374,7 @@ func can_use_native_file_dialog() -> bool:
 	return DisplayServer.has_feature(DisplayServer.FEATURE_NATIVE_DIALOG_FILE)
 
 func pick_export_location(dialog: Window) -> void:
-	game.save_game()
+	game.save_game_now()
 	var name := SaveTransfer.export_name()
 	if not can_use_native_file_dialog():
 		var fallback := "user://exports/" + name
@@ -5449,6 +5450,7 @@ func confirm_reset() -> void:
 		var previous_language: String = game.language
 		audio.reset_state()
 		game = Simulation.new(false)
+		game.defer_saves = DisplayServer.get_name() != "headless"
 		game.start_empty_city()
 		game.language = previous_language
 		game.save_game()

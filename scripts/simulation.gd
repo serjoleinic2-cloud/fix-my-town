@@ -2934,6 +2934,10 @@ func _pf(name: String, start_usec: int) -> void:
 
 func tick(delta: float, movement_allowed: bool = true, movement_fraction: float = 1.0, fire_motion: Dictionary = {}) -> bool:
 	var changed := false
+	if save_pending:
+		save_flush_clock += delta
+		if save_flush_clock >= 4.0:
+			flush_save()
 	if empty_city_mode:
 		var previous_day_time := day_time
 		day_time = fposmod(day_time + delta / DAY_LENGTH_SECONDS, 1.0)
@@ -3532,7 +3536,31 @@ func city_problem_interval() -> float:
 func check_complete() -> void:
 	completed = completed or (leak_fixed and signal_fixed and (buildings.has("cafe") or buildings.has("park")))
 
+# Writing the whole city to disk takes tens of milliseconds, and many game
+# actions ask for a save. At runtime the main scene turns on `defer_saves`, so
+# requests are merged and written at most every few seconds (and on pause/exit).
+var defer_saves := false
+var save_pending := false
+var save_flush_clock := 0.0
+
 func save_game() -> void:
+	if defer_saves:
+		save_pending = true
+		return
+	save_game_now()
+
+func flush_save() -> void:
+	if save_pending:
+		save_pending = false
+		save_flush_clock = 0.0
+		save_game_now()
+
+func save_game_now() -> void:
+	var _save_start := Time.get_ticks_usec()
+	_save_game_inner()
+	_pf("sim_save", _save_start)
+
+func _save_game_inner() -> void:
 	if construction_batch:
 		return
 	# Fixed-plot compatibility sync is forbidden for clean-grid cities: the

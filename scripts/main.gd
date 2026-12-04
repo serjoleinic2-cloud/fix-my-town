@@ -7327,6 +7327,7 @@ func announce_links() -> void:
 	for location_id in ids:
 		var definition: Dictionary = ExternalLocations.DEFINITIONS[location_id]
 		show_short_notice(tr_text("%s соединён с городом: доход и бонусы в полном размере!", "%s is linked to the city: full income and bonuses!") % tr_text(str(definition.title_ru), str(definition.title_en)), 5.0)
+	redraw_territory()
 	refresh_regional_campuses()
 	rebuild_region_chips()
 

@@ -994,8 +994,12 @@ func refresh_location_links() -> void:
 		var now: bool = territory.gate_linked(ExternalLocations.gate_cell(location_id, river_axis_x())) if external_locations.road_built(location_id) else false
 		var before: bool = external_locations.is_linked(location_id)
 		external_locations.linked[location_id] = now
-		if now and not before and links_ready:
-			link_events.append(location_id)
+		if now and not before:
+			# The gate cell itself becomes a city road tile, so the city road and
+			# the location road form one continuous network.
+			territory.pave_gate_cell(ExternalLocations.gate_cell(location_id, river_axis_x()))
+			if links_ready:
+				link_events.append(location_id)
 	links_ready = true
 
 func region_build_road(location_id: String) -> String:

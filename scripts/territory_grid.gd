@@ -471,6 +471,14 @@ func clear_cell(col: int, row: int) -> bool:
 	reveal_area(col, row, 1)
 	return true
 
+func pave_gate_cell(cell: Vector2i) -> void:
+	if not in_bounds(cell.x, cell.y):
+		return
+	if cells[cell.y][cell.x] in ["forest", "free"]:
+		cells[cell.y][cell.x] = "road"
+		reveal_area(cell.x, cell.y, 1)
+		invalidate_routing_cache()
+
 func connected_road(col: int, row: int) -> bool:
 	if not in_bounds(col, row) or cells[row][col] != "road":
 		return false

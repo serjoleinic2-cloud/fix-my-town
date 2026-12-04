@@ -26,6 +26,10 @@ func run() -> void:
 	check(is_equal_approx(halved, full * 0.5), "Unlinked location pays half (%s)" % halved)
 	var cell := Loc.gate_cell(id)
 	check(game.territory.in_bounds(cell.x, cell.y), "Gate cell lies inside the grid")
+	game.territory.cells[cell.y][cell.x] = "forest"
+	game.territory.cells[cell.y][cell.x + 1] = "road"
+	game.refresh_location_links()
+	check(game.territory.cells[cell.y][cell.x] == "road", "Linking paves the gate cell so the road networks merge")
 	game.territory.cells[cell.y][cell.x] = "road"
 	game.refresh_location_links()
 	var linked: bool = game.external_locations.is_linked(id)

@@ -501,8 +501,8 @@ func build_depot_lines() -> void:
 		var lamp_color := Color("49e46b") if n % 3 != 0 else Color("ff4a3f")
 		glow(g, Vector3(x, 3.5, -34.2), Vector3(0.35, 0.35, 0.15), lamp_color)
 	# Tunnel portal: a grass hill with a dark mouth for each line.
-	box(g, Vector3(LINE_PORTAL + 9.0, 4.5, -16.5), Vector3(18.0, 9.0, 44.0), Color("5a8a42"))
-	box(g, Vector3(LINE_PORTAL + 9.0, 9.4, -16.5), Vector3(14.0, 1.6, 36.0), Color("4f7d3a"))
+	box(g, Vector3(LINE_PORTAL + 9.0, 4.5, -17.5), Vector3(18.0, 9.0, 36.0), Color("5a8a42"))
+	box(g, Vector3(LINE_PORTAL + 9.0, 9.4, -17.5), Vector3(14.0, 1.6, 30.0), Color("4f7d3a"))
 	for z in [-2.0, -7.5, -27.0, -31.5]:
 		box(g, Vector3(LINE_PORTAL - 0.1, 2.3, z), Vector3(0.5, 4.6, 4.4), Color("a9a493"))
 		box(g, Vector3(LINE_PORTAL + 0.3, 2.1, z), Vector3(0.5, 3.6, 3.2), Color("15181a"))
@@ -736,7 +736,6 @@ func airport_details() -> void:
 		box(g, Vector3(x, 6.1, 10.5), Vector3(2.4, 0.9, 1.8), Color("9aa3a8"))
 		var fan := box(g, Vector3(x, 6.6, 10.5), Vector3(2.0, 0.08, 0.3), Color("3f484d"))
 		spin(fan, Vector3(0, 1, 0), 6.0)
-	box(g, Vector3(-2.2, 4.0, 16.2), Vector3(0.18, 8.0, 0.18), Color("c9ccd0"))
 	flag_pole(g, flag_frames(Color("d9534f")), Vector3(-1.2, 7.6, 16.2), 0.18, 4.0)
 	make_sprite(g, board_frames(), Vector3(-12, 3.2, 16.6), 0.22, 1.2)
 	for p in [Vector3(-29, 0.3, 8), Vector3(-29, 0.3, 3), Vector3(-1.5, 0.3, 19), Vector3(-30, 0.3, 12.5)]:
@@ -844,7 +843,6 @@ func depot_details() -> void:
 	var g := module_groups[0]
 	label3d(g, "ВОКЗАЛ", Vector3(-10, 8.6, 11), 0.026)
 	make_sprite(g, board_frames(), Vector3(-4.0, 3.2, 3.6), 0.2, 1.0)
-	box(g, Vector3(-17.5, 4.0, 3.5), Vector3(0.18, 7.0, 0.18), Color("c9ccd0"))
 	flag_pole(g, flag_frames(Color("3f6ea8")), Vector3(-16.5, 7.0, 3.5), 0.18, 4.0)
 	for p in [Vector3(-19, 0.3, 17), Vector3(-1, 0.3, 17), Vector3(-19, 0.3, 11), Vector3(-1.5, 0.3, 20)]:
 		tree(g, p, 3.0)

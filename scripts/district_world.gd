@@ -83,6 +83,15 @@ func build() -> void:
 					Art.box(self, Vector3(x + side * 2.9, 0.21, z - 1.7 + i * 0.68), Vector3(0.8, 0.015, 0.32), Color("e4e1d0"))
 				Art.box(self, Vector3(x + side * 1.05, 0.21, z + side * 3.9), Vector3(1.95, 0.015, 0.13), Color("e4e1d0"))
 				Art.box(self, Vector3(x - side * 3.9, 0.21, z + side * 1.05), Vector3(0.13, 0.015, 1.95), Color("e4e1d0"))
+	# Streets running north-south were left without lamps: add a pole to each
+	# segment, with a ground light pool on every other one to keep night cost low.
+	for xi in range(7):
+		var lamp_x: float = -57.6 + 14.4 * float(xi)
+		for zi in range(6):
+			var lamp_z: float = -36.0 + 14.4 * float(zi)
+			var north_south_position := Vector3(lamp_x + 2.5, 0, lamp_z)
+			street_lamp_positions.append(north_south_position)
+			Art.lamp(self, north_south_position, 6.2, PI, "night_glow", (xi + zi) % 2 == 0)
 	for x in [-57.6, -43.2, -28.8, -14.4, 0, 14.4, 28.8]:
 		for z in [-36, -21.6, -7.2, 7.2, 21.6, 36]:
 			for dz in [-2, 0, 2]:

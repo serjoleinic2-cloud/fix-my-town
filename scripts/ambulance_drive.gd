@@ -19,7 +19,7 @@ const MAX_REVERSE := 5.0
 const ACCEL := 10.0
 const BRAKE := 20.0
 const WHEEL_BASE := 3.4
-const MAX_STEER := 0.6
+const MAX_STEER := 0.9
 const CAR_RADIUS := 1.5
 const STOP_RADIUS := 3.2
 const MAP_LIMIT := 56.0
@@ -682,8 +682,8 @@ func drive(dt: float, input: Vector2) -> void:
 			steer = clampf(rear_error * 1.8, -1.0, 1.0)
 			target_speed = -MAX_REVERSE * pull
 		else:
-			steer = -clampf(error * 1.8, -1.0, 1.0)
-			target_speed = MAX_SPEED * pull * lerpf(1.0, 0.45, clampf(absf(error) / PI, 0.0, 1.0))
+			steer = -clampf(error * 2.6, -1.0, 1.0)
+			target_speed = MAX_SPEED * pull * lerpf(1.0, 0.35, clampf(absf(error) / PI, 0.0, 1.0))
 			if absf(error) > 2.5:
 				target_speed = 0.0
 	else:
@@ -694,7 +694,7 @@ func drive(dt: float, input: Vector2) -> void:
 	speed += accel * dt
 	speed -= speed * 0.12 * dt
 	speed = clampf(speed, -MAX_REVERSE, MAX_SPEED)
-	var limit := lerpf(1.0, 0.45, clampf(absf(speed) / MAX_SPEED, 0.0, 1.0))
+	var limit := lerpf(1.0, 0.7, clampf(absf(speed) / MAX_SPEED, 0.0, 1.0))
 	steer_visual = lerpf(steer_visual, steer * MAX_STEER * limit, minf(1.0, dt * 10.0))
 	yaw_rate = -speed / WHEEL_BASE * tan(steer_visual)
 	heading += yaw_rate * dt

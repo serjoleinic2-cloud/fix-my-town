@@ -862,9 +862,10 @@ func update_layout() -> void:
 		# right edge, one standard gap (8) below the chip row.
 		var chip_count: int = ExternalLocations.DEFINITIONS.size()
 		var chip_w: float = (hud.size.x - 6.0 * float(chip_count - 1)) / float(chip_count)
-		region_overview_button.custom_minimum_size = Vector2(chip_w, 46)
-		region_overview_button.size = Vector2(chip_w, 46)
-		region_overview_button.position = Vector2(hud.position.x + hud.size.x - chip_w, hud.position.y + hud.size.y + 8.0 + 46.0 + 8.0)
+		var chip_h: float = maxf(46.0, region_chip_row.get_combined_minimum_size().y)
+		region_overview_button.custom_minimum_size = Vector2(chip_w, chip_h)
+		region_overview_button.size = Vector2(chip_w, chip_h)
+		region_overview_button.position = Vector2(hud.position.x + hud.size.x - chip_w, hud.position.y + hud.size.y + 8.0 + chip_h + 8.0)
 	boosts_button.size = Vector2(68, 62)
 	if hud_collapsed:
 		# Chips share one row with the boosts button at the top of the screen.
@@ -877,7 +878,8 @@ func update_layout() -> void:
 		# Locations sit directly under the HUD, as wide as the HUD; the region
 		# button (now a close button) goes below them.
 		region_chip_row.position = Vector2(hud.position.x, hud.position.y + hud.size.y + 8.0)
-		region_chip_row.size = Vector2(hud.size.x, 46)
+		var chip_row_h: float = maxf(46.0, region_chip_row.get_combined_minimum_size().y)
+		region_chip_row.size = Vector2(hud.size.x, chip_row_h)
 	var budget_card := hud.find_child("BudgetCard", true, false)
 	var rating_card := hud.find_child("RatingCard", true, false)
 	if budget_card != null:

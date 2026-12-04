@@ -2444,6 +2444,8 @@ func map_input(event: InputEvent) -> void:
 				var visible_tree_cell := forest_cell_near_tap(point, selected_cell)
 				if visible_tree_cell.x >= 0:
 					selected_cell = visible_tree_cell
+			if Catalog.is_farm(territory_tool):
+				selected_cell = farm_plot_anchor(selected_cell)
 			var cell_state: String = game.territory.state_at(selected_cell.x, selected_cell.y)
 			var hall_footprint := selected_cell.x in range(TerritoryGrid.CITY_HALL_SITE.x, TerritoryGrid.CITY_HALL_SITE.x + 2) and selected_cell.y in range(TerritoryGrid.CITY_HALL_SITE.y, TerritoryGrid.CITY_HALL_SITE.y + 2)
 			if territory_tool == TerritoryGrid.CITY_HALL_TYPE and not game.has_city_hall() and hall_footprint and cell_state == "forest":
@@ -2470,7 +2472,7 @@ func map_input(event: InputEvent) -> void:
 		if tapped_state == "road":
 			return
 		if tapped_state in ["forest", "free"]:
-			open_land_cell(tapped_cell)
+			open_land_cell(farm_plot_anchor(tapped_cell))
 			return
 	for kind in ["leak", "signal"]:
 		var location := map_position(Vector3(-9, 0, 6)) if kind == "leak" else Vector3(-14.4, 0, 0)
@@ -2857,6 +2859,15 @@ func close_sheet() -> void:
 	catalog_grid_target = Vector2i(-1, -1)
 	active_tab = "district"
 	refresh()
+
+func farm_plot_anchor(cell: Vector2i) -> Vector2i:
+	# Tapping any of the four cells of a prepared farm plot selects the whole plot.
+	if not game.territory.is_revealed(cell.x, cell.y):
+		return cell
+	for site: Vector2i in game.territory.farm_campaign_sites():
+		if cell.x >= site.x and cell.x < site.x + 2 and cell.y >= site.y and cell.y < site.y + 2:
+			return site
+	return cell
 
 func open_land_cell(cell: Vector2i) -> void:
 	territory_cell = cell

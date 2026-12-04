@@ -129,6 +129,10 @@ func smoke(parent: Node3D, pos: Vector3, count: int, rise: float, color: Color) 
 		anims.append({"k": "puff", "n": puff, "o": pos, "r": rise, "p": float(index) / float(count)})
 
 func vehicle(parent: Node3D, body: Color, length := 2.6, width := 1.2, height := 0.9, cab := Color("dfe8ea")) -> Node3D:
+	# Passenger cars share the city car size (1.4 x 2.5 m); utility vehicles keep theirs.
+	if length >= 2.3 and length <= 3.0 and width <= 1.35:
+		width = 1.4
+		length = maxf(length, 2.5)
 	var car := Node3D.new()
 	parent.add_child(car)
 	box(car, Vector3(0, height * 0.5 + 0.2, 0), Vector3(width, height, length), body)

@@ -4881,15 +4881,39 @@ func update_crew_status() -> void:
 		var phase_text: String = t("return") if game.job_phase == "return" else (t("travel") if game.route_index < game.route.size() else t("repairing") % ceili(game.repair_left))
 		status.text = t("busy") % [t(game.job), phase_text]
 
+var prof := {}
+
+func pf(name: String, start_usec: int) -> void:
+	var spent: int = Time.get_ticks_usec() - start_usec
+	var entry: Array = prof.get(name, [0, 0, 0])
+	entry[0] += spent
+	entry[1] = maxi(entry[1], spent)
+	entry[2] += 1
+	prof[name] = entry
+
+func prof_report() -> Dictionary:
+	var out := {}
+	for name: String in prof:
+		var entry: Array = prof[name]
+		out[name] = "avg %.2f max %.1f ms" % [float(entry[0]) / maxf(1.0, float(entry[2])) / 1000.0, float(entry[1]) / 1000.0]
+	prof.clear()
+	return out
+
 func _process(delta: float) -> void:
+	var _pt := Time.get_ticks_usec()
+	var _frame_start := _pt
 	update_quest_button(delta)
 	if world == null or camera == null:
 		return
+	_pt = Time.get_ticks_usec()
 	ensure_legacy_visuals()
+	pf("legacy_visuals", _pt)
 	elapsed += delta
 	external_location_elapsed += delta
+	_pt = Time.get_ticks_usec()
 	for campus: RegionalCampus in regional_campuses.values():
 		campus.animate(delta)
+	pf("campus_animate", _pt)
 	RegionalFog.animate(regional_fog, external_location_elapsed)
 	backup_clock -= delta
 	if backup_clock <= 0.0:
@@ -4900,7 +4924,9 @@ func _process(delta: float) -> void:
 		regional_refresh_clock = 0.6
 		sync_region_events()
 		update_region_button_badge()
+		_pt = Time.get_ticks_usec()
 		refresh_regional_campuses()
+		pf("regional_refresh", _pt)
 	completion_left = maxf(0, completion_left - delta)
 	if fire_notice_left > 0:
 		fire_notice_left = maxf(0, fire_notice_left - delta)
@@ -4930,7 +4956,9 @@ func _process(delta: float) -> void:
 	if game.completed and not game.fire_triggered and elapsed >= 5.0:
 		if game.start_fire():
 			refresh()
+	_pt = Time.get_ticks_usec()
 	update_mission_visibility()
+	pf("mission_vis", _pt)
 	if selection_kind == "vehicle" and selected_vehicle_type in ["civilian_car", "delivery_truck", "city_bus"]:
 		backoff_refresh_timer += delta
 		if backoff_refresh_timer >= 0.5:
@@ -4944,14 +4972,23 @@ func _process(delta: float) -> void:
 		if diagnostic_clock >= 5:
 			diagnostic_clock = 0
 			print("FMT_METRICS ", JSON.stringify({"quality": quality, "fps": Engine.get_frames_per_second(), "citizens_pool": citizen_pool.get_child_count() if citizen_pool != null else 0, "citizens_on_screen": on_screen_citizen_count(), "map_size": str(viewport_container.get_child(0).size), "draw_calls": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), "safe_top": safe_top, "safe_bottom": safe_bottom, "selection": selection_kind, "job": game.job, "leak_fixed": game.leak_fixed, "signal_fixed": game.signal_fixed}))
+			print("FMT_PROF ", JSON.stringify(prof_report()))
 	scenery.traffic_controller.signal_fixed = game.signal_fixed
 	scenery.traffic_controller.service_position = car.position if car != null else Vector3(1000, 0, 1000)
 	scenery.traffic_controller.service_active = game.job != "" and game.job != "fire" and car != null
 	scenery.traffic_controller.blocking_positions.clear()
+	_pt = Time.get_ticks_usec()
 	tick_logistics_vehicles(delta)
+	pf("logistics", _pt)
+	_pt = Time.get_ticks_usec()
 	tick_road_police(delta)
+	pf("police", _pt)
+	_pt = Time.get_ticks_usec()
 	tick_ambulance(delta)
+	pf("ambulance", _pt)
+	_pt = Time.get_ticks_usec()
 	sync_construction_site()
+	pf("construction_sync", _pt)
 	var fire_motion: Dictionary = {}
 	for assignment: Dictionary in game.fire_assignments():
 		var fire_id: String = str(assignment.instance_id)
@@ -4993,11 +5030,19 @@ func _process(delta: float) -> void:
 				fire_motion["police"] = scenery.traffic_controller.service_travel_distance(police_current, police_proposed, delta, police_actor_id, urgent_police_call, ignored_incident, "police_car") / police_intended
 	if scenery.traffic_controller.vehicles.size() > 2:
 		scenery.traffic_controller.vehicles[2].managed = game.transit.active
+	_pt = Time.get_ticks_usec()
 	scenery.animate(elapsed)
+	pf("scenery_animate", _pt)
+	_pt = Time.get_ticks_usec()
 	check_traffic_jam_notice()
+	pf("jam_notice", _pt)
+	_pt = Time.get_ticks_usec()
 	game.transit.tick(delta, scenery.traffic_controller, game.territory)
+	pf("transit", _pt)
+	_pt = Time.get_ticks_usec()
 	if citizen_pool != null and is_instance_valid(citizen_pool):
 		citizen_pool.tick(delta)
+	pf("citizens", _pt)
 	if transit_stats != null and is_instance_valid(transit_stats) and transit_stats.visible:
 		transit_stats_clock += delta
 		if transit_stats_clock >= 0.5:
@@ -5015,23 +5060,36 @@ func _process(delta: float) -> void:
 			movement_fraction = scenery.traffic_controller.service_travel_distance(current, proposed, delta, movement_actor_id, emergency_call, "", crew_vehicle_type) / intended
 	var construction_was_active: bool = not game.construction_job.is_empty()
 	var completed_construction: Dictionary = game.construction_job.duplicate(true)
-	if game.tick(delta, true, movement_fraction, fire_motion):
+	_pt = Time.get_ticks_usec()
+	var ticked: bool = game.tick(delta, true, movement_fraction, fire_motion)
+	pf("game_tick", _pt)
+	if ticked:
 		if construction_was_active and game.construction_job.is_empty():
 			territory_signature = ""
 			audio.play_ui("success")
 			handle_construction_finish(completed_construction)
 		else:
 			refresh()
+	_pt = Time.get_ticks_usec()
 	sync_construction_site()
+	pf("construction_sync", _pt)
 	if not game.parallel_finished.is_empty():
 		game.parallel_finished.clear()
 		territory_signature = ""
 		audio.play_ui("success")
 		refresh()
+	_pt = Time.get_ticks_usec()
 	audio.sync(game, camera.size / 2.2, delta)
+	pf("audio_sync", _pt)
+	_pt = Time.get_ticks_usec()
 	audio.sync_traffic_ambience(scenery.traffic_controller.vehicles, camera.global_position)
+	pf("audio_traffic", _pt)
+	_pt = Time.get_ticks_usec()
 	audio.sync_building_sounds(game.all_buildings(), camera.global_position, delta)
+	pf("audio_buildings", _pt)
+	_pt = Time.get_ticks_usec()
 	update_crew_status()
+	pf("crew_status", _pt)
 	if car != null and is_instance_valid(car):
 		car.position = map_position(game.vehicle) + Vector3(0, 0.18, 0)
 		car.visible = game.job != "fire" and game.job != ""
@@ -5049,10 +5107,18 @@ func _process(delta: float) -> void:
 				car.position.z += signf(direction.x)
 			else:
 				car.position.x -= signf(direction.z)
+	_pt = Time.get_ticks_usec()
 	sync_fire_engine_nodes()
+	pf("fire_nodes", _pt)
+	_pt = Time.get_ticks_usec()
 	sync_police_vehicle()
+	pf("police_vehicle", _pt)
+	_pt = Time.get_ticks_usec()
 	sync_service_vehicle_parking()
+	pf("parking", _pt)
+	_pt = Time.get_ticks_usec()
 	sync_building_status_indicators()
+	pf("status_indicators", _pt)
 	harvest_check_clock += delta
 	if harvest_check_clock >= 0.5:
 		harvest_check_clock = 0.0
@@ -5078,6 +5144,7 @@ func _process(delta: float) -> void:
 	if save_clock > 2:
 		game.save_game()
 		save_clock = 0
+	pf("process_total", _frame_start)
 
 func check_traffic_jam_notice() -> void:
 	if jam_notice_cooldown > 0.0 or not game.police_job.is_empty() or scenery == null:

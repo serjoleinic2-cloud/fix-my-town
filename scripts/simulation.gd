@@ -1027,6 +1027,7 @@ func region_build_module(location_id: String, index: int) -> String:
 		return "money"
 	budget -= cost
 	external_locations.build_module(location_id, index)
+	evaluate_campaign_stage()
 	save_game()
 	return "ok"
 
@@ -2963,6 +2964,7 @@ func tick(delta: float, movement_allowed: bool = true, movement_fraction: float 
 			var _t2 := Time.get_ticks_usec()
 			refresh_location_links()
 			_pf("sim_links", _t2)
+			evaluate_campaign_stage()
 		var region_event := external_locations.tick_events(delta)
 		if region_event != "":
 			region_event_log.append(region_event)

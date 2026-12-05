@@ -5,7 +5,7 @@ extends "res://scripts/ambulance_drive.gd"
 # the time is up. Reuses the driving, joystick, pause and HUD of the ambulance
 # game. Same API: setup + finished signal.
 
-const P_TIME := 80.0
+const P_TIME := 110.0
 const P_GOAL := 10
 const P_LIVES := 4
 const P_ACTIVE := 4

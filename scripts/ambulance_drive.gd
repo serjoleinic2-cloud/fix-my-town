@@ -560,7 +560,8 @@ func draw_overlay() -> void:
 
 func refresh_labels() -> void:
 	timer_label.text = "⏱ %d" % ceili(time_left)
-	score_label.text = "%d / %d   ✗ %d/%d" % [score, GOAL, missed, MAX_MISSED]
+	# Healed houses as a plus counter, remaining lives as filled/empty dots.
+	score_label.text = "✚ %d/%d   %s%s" % [score, GOAL, "●".repeat(maxi(0, MAX_MISSED - missed)), "○".repeat(mini(missed, MAX_MISSED))]
 
 # ---------------------------------------------------------------- game
 

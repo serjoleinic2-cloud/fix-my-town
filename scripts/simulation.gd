@@ -1018,11 +1018,15 @@ func region_build_road(location_id: String) -> String:
 	save_game()
 	return "ok"
 
+func region_module_cost(location_id: String, index: int) -> int:
+	var base := int(external_locations.module_def(location_id, index).get("cost", 0))
+	return int(round(float(base) * Catalog.price_factor(maxi(1, campaign_stage - 4))))
+
 func region_build_module(location_id: String, index: int) -> String:
 	var state := external_locations.module_state(location_id, index, campaign_stage)
 	if state != "available":
 		return state
-	var cost := int(external_locations.module_def(location_id, index).get("cost", 0))
+	var cost := region_module_cost(location_id, index)
 	if budget < cost:
 		return "money"
 	budget -= cost

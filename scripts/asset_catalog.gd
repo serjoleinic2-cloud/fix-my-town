@@ -146,11 +146,22 @@ static func footprint_cells(type_id: String) -> Vector2i:
 static func icon_path(type_id: String) -> String:
 	return str(TYPES.get(type_id, {}).get("icon", "res://assets/icons/ui_hammer.svg"))
 
+static func price_factor(level: int) -> float:
+	return 1.0 if level <= 5 else 1.0 + 0.8 * float(level - 5)
+
 static func cost(type_id: String) -> int:
-	return TYPES[type_id].get("cost", 0)
+	var base := int(TYPES[type_id].get("cost", 0))
+	return int(round(float(base) * price_factor(unlock_level(type_id))))
 
 static func level_data(type_id: String, level: int = 1) -> Dictionary:
-	return LEVELS[type_id][clampi(level, 1, 3) - 1] if LEVELS.has(type_id) else TYPES[type_id]
+	if not LEVELS.has(type_id):
+		return TYPES[type_id]
+	var lv := clampi(level, 1, 3)
+	var data: Dictionary = LEVELS[type_id][lv - 1].duplicate()
+	var up := int(data.get("upgrade_cost", 0))
+	if up > 0:
+		data["upgrade_cost"] = int(round(float(up) * (1.0 + 0.6 * float(lv - 1)) * price_factor(unlock_level(type_id))))
+	return data
 
 static func scene_path(type_id: String, alternate: bool = false, level: int = 1) -> String:
 	if type_id == "shanty":

@@ -2021,7 +2021,7 @@ func region_next_action() -> Dictionary:
 			var state := locations.module_state(location_id, index, game.campaign_stage)
 			var module: Dictionary = locations.module_def(location_id, index)
 			if state == "available":
-				return {"id": location_id, "text": tr_text("%s: нажмите — построить «%s» за %d (%s)", "%s: tap to build “%s” for %d (%s)") % [short_name, tr_text(str(module.title_ru), str(module.title_en)), int(module.cost), tr_text(str(module.gives_ru), str(module.gives_en))]}
+				return {"id": location_id, "text": tr_text("%s: нажмите — построить «%s» за %d (%s)", "%s: tap to build “%s” for %d (%s)") % [short_name, tr_text(str(module.title_ru), str(module.title_en)), game.region_module_cost(location_id, index), tr_text(str(module.gives_ru), str(module.gives_en))]}
 			if state == "locked":
 				next_stage = mini(next_stage, int(module.stage))
 	return {"id": "", "text": tr_text("Следующие части откроются по мере роста города (этап %d)", "More parts open as the city grows (stage %d)") % next_stage}
@@ -2206,7 +2206,7 @@ func build_region_sheet() -> void:
 			label(16, sheet_column, tr_text("Сначала предыдущая часть", "Previous part first"))
 		else:
 			var module_index := index
-			var build_button := button(sheet_column, tr_text("Построить · %d", "Build · %d") % int(module.cost), func():
+			var build_button := button(sheet_column, tr_text("Построить · %d", "Build · %d") % game.region_module_cost(location_id, index), func():
 				var result: String = game.region_build_module(location_id, module_index)
 				if result == "ok":
 					show_region_celebration(location_id, tr_text("Открыто: %s", "Opened: %s") % title, gives)

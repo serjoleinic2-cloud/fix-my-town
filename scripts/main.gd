@@ -222,7 +222,7 @@ var last_quality: float = -1
 var quality_trend: String = "→"
 const QUALITY_COLORS = [Color("df6356"), Color("e9994f"), Color("d8bd57"), Color("9fc76e"), Color("59a675")]
 const QUALITY_NAMES = [["Критическое", "Неблагополучное", "Удовлетворительное", "Благополучное", "Отличное"], ["Critical", "Struggling", "Satisfactory", "Good", "Excellent"]]
-const CATALOG_CATEGORIES := ["residential", "commercial", "infrastructure", "services", "agriculture", "leisure", "energy", "landscaping"]
+const CATALOG_CATEGORIES := ["residential", "commercial", "infrastructure", "services", "leisure", "energy", "landscaping"]
 const CATALOG_ITEMS := {
 	"residential": ["house", "elite_residence"],
 	"commercial": ["cafe", "supermarket", "park", "business_tower"],
@@ -3861,10 +3861,10 @@ func campaign_goal_text(stage: int) -> String:
 			if not game.territory.river_frontier_ready():
 				return ""
 			return tr_text("постройте мост и откройте землю за рекой", "build the bridge and unlock land across the river")
-		12: return tr_text("постройте поле и амбар", "build a field and a barn")
-		13: return tr_text("постройте мельницу и пастбище", "build a mill and a pasture")
-		14: return tr_text("постройте животноводческий двор", "build a livestock yard")
-		15: return tr_text("постройте фермерский склад", "build a farm warehouse")
+		12: return tr_text("в локации «Ферма» постройте дорогу и большие поля", "in the Farm location build the road and the large fields")
+		13: return tr_text("в локации «Ферма» постройте переработку", "in the Farm location build processing")
+		14: return tr_text("в локации «Ферма» постройте животноводческий комплекс", "in the Farm location build the livestock complex")
+		15: return tr_text("в локации «Ферма» постройте элеватор", "in the Farm location build the grain elevator")
 		16: return tr_text("3 фонаря и ветряк: город получает свет", "3 street lamps and a wind turbine: the city gets light")
 		17: return tr_text("фитнес-клуб и пиццерия (ей нужен хлеб с фермы)", "a fitness club and a pizzeria (it needs farm bread)")
 		18: return tr_text("театр и накопитель энергии", "a theatre and a battery storage")
@@ -3875,10 +3875,10 @@ func campaign_goal_text(stage: int) -> String:
 func campaign_stage_unlock_text(stage: int) -> String:
 	match stage:
 		11: return tr_text("Мост и набережная", "Bridge and riverfront")
-		12: return tr_text("Поле и амбар", "Field and barn")
-		13: return tr_text("Мельница и пастбище", "Mill and pasture")
-		14: return tr_text("Животноводческий двор", "Livestock yard")
-		15: return tr_text("Фермерский склад и логистика", "Farm warehouse and logistics")
+		12: return tr_text("Большие поля фермы", "Large farm fields")
+		13: return tr_text("Переработка на ферме", "Farm processing")
+		14: return tr_text("Животноводческий комплекс", "Livestock complex")
+		15: return tr_text("Элеватор и логистика фермы", "Grain elevator and farm logistics")
 		16: return tr_text("День и ночь, фонари, ветряки и солнечные панели", "Day and night, lamps, wind and solar power")
 		17: return tr_text("Фитнес, пиццерия и электростанция", "Fitness, pizzeria and a power plant")
 		18: return tr_text("Театр и накопитель энергии", "Theatre and battery storage")
@@ -3940,7 +3940,7 @@ func close_campaign_intro() -> void:
 	update_mission_visibility()
 
 func update_campaign_intro() -> void:
-	var stage_land_ready: bool = game.campaign_stage != 12 or game.territory.farm_frontier_ready()
+	var stage_land_ready: bool = true
 	var should_show: bool = game.empty_city_mode and stage_land_ready and not game.campaign_complete_pending and not game.campaign_finished and game.campaign_intro_acknowledged_stage < game.campaign_stage
 	if not should_show:
 		if campaign_intro_dialog != null and is_instance_valid(campaign_intro_dialog):
@@ -4522,8 +4522,6 @@ func draw_buildable_hints(type_id: String) -> void:
 				continue
 			var offset := Vector3((footprint.x - 1) * TerritoryGrid.CELL_SIZE * 0.5, 0.24, (footprint.y - 1) * TerritoryGrid.CELL_SIZE * 0.5)
 			placements.append(game.territory.cell_world(col, row) + offset)
-	if type_id == "clear" and game.campaign_stage >= 12 and game.territory.bridge_built:
-		draw_farm_site_markers()
 	if placements.is_empty():
 		return
 	var plane := PlaneMesh.new()

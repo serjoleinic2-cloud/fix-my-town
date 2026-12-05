@@ -29,7 +29,7 @@ func run() -> void:
 	check(game.region_build_module("airport", 1) in ["locked", "needs_previous"], "Parts open in order")
 	var income_before := game.income()
 	check(game.region_build_module("airport", 0) == "ok" and locations.module_built("airport", 0), "Terminal is built")
-	check(game.income() == income_before + 30, "The terminal brings income")
+	check(game.income() == income_before + 15, "The terminal brings half income until it is linked to the city")
 	check(locations.is_active("airport"), "Airport becomes active")
 	# Energy parts feed the grid.
 	game.campaign_stage = 19

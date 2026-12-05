@@ -461,16 +461,21 @@ func campaign_stage_goal_met(stage: int = -1) -> bool:
 		9: return campaign_population_count("business_tower") >= 6 and happiness() >= 78
 		10: return campaign_population_count("business_tower") >= 8 and happiness() >= 85
 		11: return territory.river_frontier_ready() and territory.bridge_built
-		12: return territory.farm_frontier_ready() and campaign_population_count("field") >= 1 and campaign_population_count("barn") >= 1
-		13: return campaign_population_count("mill") >= 1 and campaign_population_count("pasture") >= 1
-		14: return campaign_population_count("livestock_yard") >= 1
-		15: return campaign_population_count("farm_warehouse") >= 1
+		12: return farm_module_built(0)
+		13: return farm_module_built(1)
+		14: return farm_module_built(2)
+		15: return farm_module_built(3)
 		16: return campaign_population_count("street_lamp") >= 3 and campaign_population_count("wind_turbine") >= 1
 		17: return campaign_population_count("fitness_club") >= 1 and campaign_population_count("pizzeria") >= 1
 		18: return campaign_population_count("theatre") >= 1 and campaign_population_count("battery") >= 1
 		19: return campaign_population_count("aquapark") >= 1 and campaign_population_count("amusement_park") >= 1
 		20: return campaign_population_count("heat_plant") >= 1 and happiness() >= 60
 		_: return false
+
+# Farm chapters 12-15 are built inside the "Ферма" location (its four modules),
+# not on the city grid.
+func farm_module_built(index: int) -> bool:
+	return external_locations.module_built("farm_campus", index)
 
 func campaign_stage_progress() -> float:
 	match campaign_stage:
@@ -481,13 +486,10 @@ func campaign_stage_progress() -> float:
 		5: return minf(1.0, float(campaign_population_count("business_tower")))
 		6: return minf(1.0, float(mini(2, campaign_population_count("business_tower")) + mini(2, campaign_population_count("elite_residence")) + int(not logistics_center_entry().is_empty()) + mini(1, logistics_warehouse_count())) / 6.0)
 		11: return 1.0 if territory.river_frontier_ready() and territory.bridge_built else 0.0
-		12:
-			if not territory.farm_frontier_ready():
-				return 0.0
-			return minf(1.0, float(int(campaign_population_count("field") >= 1) + int(campaign_population_count("barn") >= 1)) / 2.0)
-		13: return minf(1.0, float(int(campaign_population_count("mill") >= 1) + int(campaign_population_count("pasture") >= 1)) / 2.0)
-		14: return minf(1.0, float(campaign_population_count("livestock_yard")))
-		15: return minf(1.0, float(campaign_population_count("farm_warehouse")))
+		12: return float(int(farm_module_built(0)))
+		13: return float(int(farm_module_built(1)))
+		14: return float(int(farm_module_built(2)))
+		15: return float(int(farm_module_built(3)))
 		16: return minf(1.0, float(mini(3, campaign_population_count("street_lamp")) + mini(1, campaign_population_count("wind_turbine"))) / 4.0)
 		17: return minf(1.0, float(mini(1, campaign_population_count("fitness_club")) + mini(1, campaign_population_count("pizzeria"))) / 2.0)
 		18: return minf(1.0, float(mini(1, campaign_population_count("theatre")) + mini(1, campaign_population_count("battery"))) / 2.0)

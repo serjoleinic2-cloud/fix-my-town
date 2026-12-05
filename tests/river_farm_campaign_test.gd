@@ -39,7 +39,7 @@ func run() -> void:
 	game.continue_campaign()
 	check(game.campaign_stage == 12 and not game.campaign_finished, "The campaign continues into the first farming chapter")
 	check(game.territory.farm_frontier_ready(), "Stage 12 opens a connected farm street and two prepared construction sites")
-	check(not game.campaign_stage_goal_met(12), "Stage 12 is not complete until field and barn actually exist")
+	check(not game.campaign_stage_goal_met(12), "Stage 12 is not complete until the Farm location fields are built")
 	var farm_sites := game.territory.farm_start_sites()
 	check(game.territory.farm_site_allowed(farm_sites[0].x, farm_sites[0].y, Vector2i(2, 2)), "Stage 12 has usable farmland on the far bank")
 	check(not game.territory.farm_site_allowed(game.territory.river_cols.x - 4, site.y, Vector2i(2, 2)), "Farm buildings cannot appear in the old city")
@@ -57,7 +57,9 @@ func run() -> void:
 		for col in range(game.territory.WIDTH):
 			stage12_roads_after += int(game.territory.state_at(col, row) == "road")
 	check(stage12_roads_after == stage12_roads_before, "Field and barn do not generate crosswalk and signal rings")
-	check(game.campaign_stage_goal_met(12), "Stage 12 completes after both required farm buildings really exist")
+	game.external_locations.build_road("farm_campus")
+	game.external_locations.build_module("farm_campus", 0)
+	check(game.campaign_stage_goal_met(12), "Stage 12 completes once the Farm location fields are built")
 	game.campaign_stage = 15
 	game.territory.set_expansion_level(15)
 	var roads_before_farms := 0

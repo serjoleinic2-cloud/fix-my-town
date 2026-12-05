@@ -5,6 +5,7 @@ extends "res://scripts/ambulance_drive.gd"
 # the time is up. Reuses the driving, joystick, pause and HUD of the ambulance
 # game. Same API: setup + finished signal.
 
+const MiniVehicles = preload("res://scripts/mini_vehicles.gd")
 const P_TIME := 110.0
 const P_GOAL := 10
 const P_LIVES := 4
@@ -144,6 +145,12 @@ func build_world() -> void:
 	put("prism", prism, Vector3(0, 9.0, 5.6), Vector3(13.0, 2.6, 1.2), Color("d8d0bb"))
 	put("box", cube, Vector3(0, 0.5, 7.4), Vector3(9.0, 0.6, 2.0), Color("cfc8b6"))
 	put("box", cube, Vector3(0, 2.0, 6.05), Vector3(2.6, 3.4, 0.3), Color("5b4636"))
+	# back and side exits so robbers do not all come out of the front door
+	put("box", cube, Vector3(0, 2.0, -6.52), Vector3(2.6, 3.4, 0.3), Color("5b4636"))
+	put("box", cube, Vector3(0, 4.0, -6.9), Vector3(3.4, 0.2, 1.0), Color("b8b09c"))
+	for sx in [-1.0, 1.0]:
+		put("box", cube, Vector3(sx * 7.52, 2.0, -0.5), Vector3(0.3, 3.4, 2.6), Color("5b4636"))
+		put("box", cube, Vector3(sx * 7.9, 4.0, -0.5), Vector3(1.0, 0.2, 3.4), Color("b8b09c"))
 	for cx in [-5.2, -3.0, 3.0, 5.2]:
 		put("pole", cylinder, Vector3(cx, 3.6, 6.9), Vector3(0.9, 6.4, 0.9), Color("f4efe2"))
 	for wx in [-5.5, -2.7, 2.7, 5.5]:
@@ -209,14 +216,14 @@ func build_world() -> void:
 				flower_bed(cube, sphere, bed, 2.2, 0.9, n)
 				n += 1
 	# bank island: low fence ring with bollards and flower beds
-	for i in range(60):
-		var a := float(i) / 60.0 * TAU
+	for i in range(36):
+		var a := float(i) / 36.0 * TAU
 		if absf(sin(a)) < 0.12 and cos(a) > 0.0:
 			continue
-		put("pole", cylinder, Vector3(sin(a) * 12.9, 0.55, cos(a) * 12.9), Vector3(0.16, 1.1, 0.16), Color("f1eee4"))
-		var a2 := a + TAU / 120.0
-		put("box", cube, Vector3(sin(a2) * 12.9, 0.85, cos(a2) * 12.9), Vector3(0.1, 0.1, 1.75), Color("f1eee4"), a2 + PI * 0.5)
-		put("box", cube, Vector3(sin(a2) * 12.9, 0.45, cos(a2) * 12.9), Vector3(0.1, 0.1, 1.75), Color("f1eee4"), a2 + PI * 0.5)
+		put("pole", cylinder, Vector3(sin(a) * 12.9, 0.45, cos(a) * 12.9), Vector3(0.2, 0.9, 0.2), Color("f1eee4"))
+		var a2 := a + TAU / 72.0
+		put("box", cube, Vector3(sin(a2) * 12.9, 0.85, cos(a2) * 12.9), Vector3(0.1, 0.1, 2.3), Color("f1eee4"), a2 + PI * 0.5)
+		put("box", cube, Vector3(sin(a2) * 12.9, 0.45, cos(a2) * 12.9), Vector3(0.1, 0.1, 2.3), Color("f1eee4"), a2 + PI * 0.5)
 	for i in range(8):
 		var a := float(i) / 8.0 * TAU + PI / 8.0
 		flower_bed(cube, sphere, Vector3(sin(a) * 10.4, 0.2, cos(a) * 10.4), 2.6, 1.0, i, a + PI * 0.5)
@@ -303,47 +310,11 @@ func build_car() -> void:
 	viewport_3d.get_child(0).add_child(car)
 	car_body = Node3D.new()
 	car.add_child(car_body)
-	var navy := Color("1f3a68")
-	var white := Color("f4f6f8")
-	body_part(car_body, Vector3(0, 0.95, -0.2), Vector3(2.3, 1.2, 3.8), navy)
-	body_part(car_body, Vector3(0, 0.75, 1.9), Vector3(2.2, 0.8, 1.4), navy)
-	body_part(car_body, Vector3(0, 1.1, -0.2), Vector3(2.34, 0.5, 3.82), white)
-	body_part(car_body, Vector3(0, 1.55, 0.6), Vector3(2.0, 0.7, 1.9), Color("2a3744"))
-	body_part(car_body, Vector3(0, 1.45, 1.4), Vector3(2.0, 0.5, 0.8), Color("2a3744"))
-	body_part(car_body, Vector3(0, 0.5, 2.62), Vector3(2.3, 0.35, 0.2), Color("6c747c"))
-	body_part(car_body, Vector3(0, 0.5, -2.1), Vector3(2.3, 0.35, 0.2), Color("6c747c"))
-	for sx in [-0.7, 0.7]:
-		body_part(car_body, Vector3(sx, 0.6, 2.62), Vector3(0.36, 0.2, 0.06), Color("fff2a8"))
-	for sx in [-0.55, 0.55]:
-		var material := StandardMaterial3D.new()
-		material.albedo_color = Color("e53935") if sx < 0.0 else Color("1e6fe0")
-		material.emission_enabled = true
-		material.emission = material.albedo_color
-		material.emission_energy_multiplier = 1.5
-		var bar := MeshInstance3D.new()
-		var mesh := BoxMesh.new()
-		mesh.size = Vector3(0.9, 0.28, 0.5)
-		bar.mesh = mesh
-		bar.material_override = material
-		bar.position = Vector3(sx, 2.0, 0.6)
-		car_body.add_child(bar)
-		bar_materials.append(material)
-	for corner in [Vector3(-1.1, 0.42, 1.55), Vector3(1.1, 0.42, 1.55), Vector3(-1.1, 0.42, -1.5), Vector3(1.1, 0.42, -1.5)]:
-		var wheel := Node3D.new()
-		wheel.position = corner
-		car.add_child(wheel)
-		var tyre := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.45
-		cyl.bottom_radius = 0.45
-		cyl.height = 0.35
-		cyl.radial_segments = 10
-		tyre.mesh = cyl
-		tyre.rotation_degrees = Vector3(0, 0, 90)
-		tyre.material_override = mat(Color("22262b"))
-		wheel.add_child(tyre)
-		body_part(wheel, Vector3(0, 0, 0), Vector3(0.38, 0.5, 0.2), Color("b8bec4"))
-		wheels.append(wheel)
+	var data: Dictionary = MiniVehicles.police(car, car_body, language)
+	for item: Node3D in data.wheels:
+		wheels.append(item)
+	for item: StandardMaterial3D in data.bars:
+		bar_materials.append(item)
 	apply_car_transform()
 
 # ---------------------------------------------------------------- thieves
@@ -359,6 +330,21 @@ func part(parent: Node3D, mesh: Mesh, pos: Vector3, color: Color) -> void:
 	parent.add_child(instance)
 
 func spawn_thief() -> void:
+	# Pick the bank exit farthest from the police car, so waiting at one door does not work.
+	var exits := [0.0, PI * 0.5, PI, PI * 1.5]
+	var best_angle: float = exits[0]
+	var best_distance := -1.0
+	var far: Array[float] = []
+	for exit_angle: float in exits:
+		var distance := ring_point(exit_angle, 0.0).distance_to(car_pos)
+		if distance > best_distance:
+			best_distance = distance
+			best_angle = exit_angle
+		if distance > 16.0:
+			far.append(exit_angle)
+	var chosen: float = far[rng.randi_range(0, far.size() - 1)] if not far.is_empty() else best_angle
+	var car_angle := atan2(car_pos.x, car_pos.y)
+	var run_dir := -1.0 if sin(car_angle - chosen) > 0.0 else 1.0
 	var node := Node3D.new()
 	var body := BoxMesh.new()
 	body.size = Vector3(0.7, 1.0, 0.45)
@@ -413,11 +399,11 @@ func spawn_thief() -> void:
 	node.add_child(ring)
 	viewport_3d.get_child(0).add_child(node)
 	var thief := {
-		"node": node, "angle": rng.randf_range(-0.2, 0.2), "dir": 1.0 if rng.randf() < 0.5 else -1.0,
-		"lat": 0.0, "phase": rng.randf() * TAU, "age": 0.0, "flip": 0.0, "pos": Vector2(0, 8.8), "ring": ring,
+		"node": node, "angle": chosen, "dir": run_dir, "door": Vector2(sin(chosen), cos(chosen)) * 8.8,
+		"lat": 0.0, "phase": rng.randf() * TAU, "age": 0.0, "flip": 0.0, "pos": Vector2(sin(chosen), cos(chosen)) * 8.8, "ring": ring,
 	}
 	thieves.append(thief)
-	node.position = Vector3(0, 0, 8.8)
+	node.position = Vector3(sin(chosen) * 8.8, 0, cos(chosen) * 8.8)
 
 func update_thieves(dt: float) -> void:
 	for thief in thieves.duplicate():
@@ -437,7 +423,7 @@ func update_thieves(dt: float) -> void:
 		thief.lat = 2.6 * sin(float(thief.age) * 1.6 + float(thief.phase))
 		var target := ring_point(float(thief.angle), float(thief.lat))
 		if float(thief.age) < 1.0:
-			target = Vector2(0, 8.8).lerp(target, float(thief.age))
+			target = (thief.door as Vector2).lerp(target, float(thief.age))
 		thief.pos = target
 		var node: Node3D = thief.node
 		node.position = Vector3(target.x, absf(sin(float(thief.age) * 14.0)) * 0.18, target.y)
@@ -445,7 +431,7 @@ func update_thieves(dt: float) -> void:
 		node.rotation.y = atan2(heading_vec.x, heading_vec.y)
 		var hurry: float = clampf((float(thief.age) - (THIEF_LIFE - 5.0)) / 5.0, 0.0, 1.0)
 		(thief.ring as Node3D).scale = Vector3(1.0 + 0.15 * sin(siren_clock * 6.0) * hurry, 0.05, 1.0 + 0.15 * sin(siren_clock * 6.0) * hurry)
-		if target.distance_to(car_pos) < CATCH_RADIUS:
+		if float(thief.age) > 0.7 and target.distance_to(car_pos) < CATCH_RADIUS:
 			catch_thief(thief)
 		elif float(thief.age) >= THIEF_LIFE:
 			thieves.erase(thief)

@@ -433,6 +433,7 @@ func build_hud(view: Vector2) -> void:
 	quit.size = Vector2(60, 60)
 	quit.add_theme_font_size_override("font_size", 26)
 	quit.pressed.connect(_end.bind(false))
+	style_round_button(quit)
 	add_child(quit)
 	pause_button = Button.new()
 	pause_button.text = "⏸"
@@ -440,6 +441,7 @@ func build_hud(view: Vector2) -> void:
 	pause_button.size = Vector2(60, 60)
 	pause_button.add_theme_font_size_override("font_size", 26)
 	pause_button.pressed.connect(toggle_pause)
+	style_round_button(pause_button)
 	add_child(pause_button)
 	pause_label = Label.new()
 	pause_label.text = "ПАУЗА" if language == "ru" else "PAUSED"
@@ -460,6 +462,19 @@ func build_hud(view: Vector2) -> void:
 	joystick.mouse_filter = Control.MOUSE_FILTER_STOP
 	joystick.gui_input.connect(on_joystick_input)
 	add_child(joystick)
+
+func style_round_button(item: Button) -> void:
+	# Same look as the joystick base: translucent white disc with a thin ring.
+	for state in ["normal", "hover", "pressed", "focus"]:
+		var box := StyleBoxFlat.new()
+		box.bg_color = Color(1, 1, 1, 0.30 if state == "pressed" else 0.16)
+		box.set_corner_radius_all(40)
+		box.set_border_width_all(3)
+		box.border_color = Color(1, 1, 1, 0.55)
+		item.add_theme_stylebox_override(state, box)
+	item.add_theme_color_override("font_color", Color(1, 1, 1, 0.85))
+	item.add_theme_color_override("font_pressed_color", Color.WHITE)
+	item.add_theme_color_override("font_hover_color", Color.WHITE)
 
 func hud_panel(content: Label) -> PanelContainer:
 	var panel := PanelContainer.new()

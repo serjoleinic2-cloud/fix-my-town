@@ -1758,7 +1758,7 @@ var parallel_finished: Array[Dictionary] = []
 
 # Timed arcade quests: next one becomes available at this unix time.
 # Only the 3D ambulance game is active for now; fire and pizza quests need rework.
-const QUEST_ROTATION := ["ambulance"]
+const QUEST_ROTATION := ["ambulance", "police"]
 const QUEST_COOLDOWN := 600
 var quest_next_unix := 0
 var quest_serial := 0
@@ -1775,6 +1775,7 @@ func quest_reward(kind: String) -> Dictionary:
 	match kind:
 		"pizza": return {"boost": "income_day", "seconds": 3600}
 		"ambulance": return {"boost": "speed_day", "seconds": 3600}
+		"police": return {"boost": "income_day", "seconds": 3600}
 	return {"cash": 400 + 60 * maxi(1, city_level())}
 
 func finish_quest(success: bool) -> Dictionary:

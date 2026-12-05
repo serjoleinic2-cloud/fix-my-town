@@ -1,0 +1,473 @@
+extends "res://scripts/ambulance_drive.gd"
+
+# 3D mini game: a bank stands on a roundabout. Thieves with money bags run out
+# of it and circle around; drive the police car into them to catch them before
+# the time is up. Reuses the driving, joystick, pause and HUD of the ambulance
+# game. Same API: setup + finished signal.
+
+const P_TIME := 80.0
+const P_GOAL := 10
+const P_LIVES := 4
+const P_ACTIVE := 4
+const RING_R := 18.0
+const CATCH_RADIUS := 3.0
+const THIEF_LIFE := 22.0
+
+var thieves: Array[Dictionary] = []
+var popping: Array[Dictionary] = []
+var thief_clock := 0.0
+var alarm_material: StandardMaterial3D
+var materials := {}
+
+static func title_of(_kind: String, lang: String) -> String:
+	return "Погоня за ворами" if lang == "ru" else "Bank robbers chase"
+
+func setup(kind_id: String, lang: String) -> void:
+	kind = kind_id
+	language = lang
+	rng.randomize()
+	time_left = P_TIME
+	var view := get_viewport_rect().size
+	position = Vector2.ZERO
+	size = view
+	z_index = 300
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	var container := SubViewportContainer.new()
+	container.stretch = true
+	container.position = Vector2.ZERO
+	container.size = view
+	container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(container)
+	viewport_3d = SubViewport.new()
+	viewport_3d.own_world_3d = true
+	viewport_3d.size = Vector2i(int(view.x), int(view.y))
+	viewport_3d.handle_input_locally = false
+	viewport_3d.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	container.add_child(viewport_3d)
+	car_pos = Vector2(0.0, 32.0)
+	heading = PI
+	build_world()
+	build_car()
+	build_sparks()
+	overlay = Control.new()
+	overlay.position = Vector2.ZERO
+	overlay.size = view
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.draw.connect(draw_overlay)
+	add_child(overlay)
+	build_hud(view)
+	hint_label.text = "Воры с мешками бегают вокруг банка. Подъезжайте к ним вплотную — поймайте %d за %d сек. Не дайте убежать!" % [P_GOAL, int(P_TIME)] if language == "ru" else "Robbers with money bags run around the bank. Ram into them to catch %d in %d s. Don't let them escape!" % [P_GOAL, int(P_TIME)]
+	for i in range(2):
+		spawn_thief()
+	thief_clock = 2.0
+	update_camera(1.0)
+	refresh_labels()
+	running = true
+
+func mat(color: Color, unshaded: bool = false) -> StandardMaterial3D:
+	var key := str(color) + str(unshaded)
+	if not materials.has(key):
+		var material := StandardMaterial3D.new()
+		material.albedo_color = color
+		if unshaded:
+			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		materials[key] = material
+	return materials[key]
+
+# ---------------------------------------------------------------- world
+
+func build_world() -> void:
+	var root := Node3D.new()
+	root.name = "World"
+	viewport_3d.add_child(root)
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("a9d4ee")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("fff1dc")
+	env.ambient_light_energy = 0.75
+	var world_env := WorldEnvironment.new()
+	world_env.environment = env
+	root.add_child(world_env)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-58, -32, 0)
+	sun.light_energy = 0.9
+	sun.shadow_enabled = false
+	root.add_child(sun)
+	camera = Camera3D.new()
+	camera.keep_aspect = Camera3D.KEEP_WIDTH
+	camera.fov = 41.0
+	camera.near = 1.0
+	camera.far = 220.0
+	root.add_child(camera)
+	camera.current = true
+
+	var asphalt := Color("565b63")
+	var cube := box_mesh()
+	var cylinder := CylinderMesh.new()
+	cylinder.top_radius = 0.5
+	cylinder.bottom_radius = 0.5
+	cylinder.height = 1.0
+	cylinder.radial_segments = 8
+	var disc := CylinderMesh.new()
+	disc.top_radius = 0.5
+	disc.bottom_radius = 0.5
+	disc.height = 1.0
+	disc.radial_segments = 56
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.5
+	sphere.height = 1.0
+	sphere.radial_segments = 8
+	sphere.rings = 4
+	var prism := PrismMesh.new()
+	prism.size = Vector3.ONE
+	put("box", cube, Vector3(0, -0.2, 0), Vector3(150, 0.4, 150), Color("86b861"))
+	# cross roads leading out of the roundabout, then the roundabout itself
+	for arm in [Vector2(0, 1), Vector2(0, -1)]:
+		put("box", cube, Vector3(0, 0.02, arm.y * 40.0), Vector3(8.0, 0.08, 56.0), asphalt)
+	for arm in [Vector2(1, 0), Vector2(-1, 0)]:
+		put("box", cube, Vector3(arm.x * 40.0, 0.02, 0), Vector3(56.0, 0.08, 8.0), asphalt)
+	put("disc", disc, Vector3(0, 0.03, 0), Vector3(48.0, 0.08, 48.0), asphalt)
+	put("disc", disc, Vector3(0, 0.09, 0), Vector3(25.0, 0.2, 25.0), Color("cdc8ba"))
+	put("disc", disc, Vector3(0, 0.2, 0), Vector3(22.6, 0.2, 22.6), Color("e3dccb"))
+	for i in range(36):
+		var a := float(i) / 36.0 * TAU
+		put("box", cube, Vector3(sin(a) * RING_R, 0.09, cos(a) * RING_R), Vector3(0.25, 0.02, 2.2), Color("e8dfa8"), a)
+	for step in range(-50, 50, 6):
+		for axis in [Vector2(1, 0), Vector2(0, 1)]:
+			var p: Vector2 = axis * float(step)
+			if p.length() > 25.0:
+				put("box", cube, Vector3(p.x, 0.09, p.y), Vector3(0.22, 0.02, 2.4) if axis.y != 0.0 else Vector3(2.4, 0.02, 0.22), Color("e8dfa8"))
+	# the bank
+	put("box", cube, Vector3(0, 3.7, -0.5), Vector3(15.0, 7.0, 12.0), Color("e9e2d2"))
+	put("box", cube, Vector3(0, 7.4, -0.5), Vector3(16.0, 0.8, 13.0), Color("b8b09c"))
+	put("prism", prism, Vector3(0, 9.0, 5.6), Vector3(13.0, 2.6, 1.2), Color("d8d0bb"))
+	put("box", cube, Vector3(0, 0.5, 7.4), Vector3(9.0, 0.6, 2.0), Color("cfc8b6"))
+	put("box", cube, Vector3(0, 2.0, 6.05), Vector3(2.6, 3.4, 0.3), Color("5b4636"))
+	for cx in [-5.2, -3.0, 3.0, 5.2]:
+		put("pole", cylinder, Vector3(cx, 3.6, 6.9), Vector3(0.9, 6.4, 0.9), Color("f4efe2"))
+	for wx in [-5.5, -2.7, 2.7, 5.5]:
+		put("box", cube, Vector3(wx, 4.0, -6.52), Vector3(1.6, 2.0, 0.1), Color("8fb4cf"))
+		put("box", cube, Vector3(wx, 4.0, 6.08), Vector3(1.6, 2.0, 0.1), Color("8fb4cf"))
+	put("glow", sphere, Vector3(0, 9.8, 5.6), Vector3(2.6, 2.6, 2.6), Color("ffcf3a"), 0.0, true)
+	var sign_label := Label3D.new()
+	sign_label.text = "БАНК" if language == "ru" else "BANK"
+	sign_label.font_size = 96
+	sign_label.pixel_size = 0.03
+	sign_label.modulate = Color("5b4636")
+	sign_label.position = Vector3(0, 7.9, 6.3)
+	root.add_child(sign_label)
+	var dollar := Label3D.new()
+	dollar.text = "$"
+	dollar.font_size = 96
+	dollar.pixel_size = 0.03
+	dollar.modulate = Color("8a6a00")
+	dollar.position = Vector3(0, 9.8, 6.3)
+	root.add_child(dollar)
+	alarm_material = StandardMaterial3D.new()
+	alarm_material.albedo_color = Color("e53935")
+	alarm_material.emission_enabled = true
+	alarm_material.emission = Color("e53935")
+	alarm_material.emission_energy_multiplier = 2.0
+	for ax in [-6.5, 6.5]:
+		var alarm := MeshInstance3D.new()
+		var alarm_mesh := SphereMesh.new()
+		alarm_mesh.radius = 0.5
+		alarm_mesh.height = 1.0
+		alarm.mesh = alarm_mesh
+		alarm.material_override = alarm_material
+		alarm.position = Vector3(ax, 8.2, 0)
+		root.add_child(alarm)
+	houses.append({"id": 0, "rect": Rect2(-8.0, -7.6, 16.0, 15.2)})
+	# neighbourhood outside the roundabout
+	var palette := [Color("e9c46a"), Color("f4a261"), Color("e76f51"), Color("8ecae6"), Color("f2e8cf"), Color("b7d9a8")]
+	var roofs := [Color("a63d2f"), Color("7a4b3a"), Color("5b6c8f"), Color("8a3b3b")]
+	var n := 0
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			for pair in [Vector2(34, 34), Vector2(46, 34), Vector2(34, 46), Vector2(46, 46)]:
+				var centre := Vector3(sx * pair.x, 0.0, sz * pair.y)
+				var tall := 4.0 + float(n % 3)
+				put("box", cube, centre + Vector3(0, tall * 0.5, 0), Vector3(8.0, tall, 7.0), palette[n % palette.size()])
+				put("prism", prism, centre + Vector3(0, tall + 1.2, 0), Vector3(8.8, 2.4, 7.8), roofs[n % roofs.size()])
+				houses.append({"id": houses.size(), "rect": Rect2(centre.x - 4.2, centre.z - 3.7, 8.4, 7.4)})
+				n += 1
+	for i in range(14):
+		var a := float(i) / 14.0 * TAU + 0.2
+		var tree := Vector3(sin(a) * 29.0, 0.0, cos(a) * 29.0)
+		if absf(tree.x) < 6.0 or absf(tree.z) < 6.0:
+			continue
+		put("pole", cylinder, tree + Vector3(0, 1.0, 0), Vector3(0.5, 2.0, 0.5), Color("6b4a2f"))
+		put("crown", sphere, tree + Vector3(0, 3.0, 0), Vector3(3.0, 3.0, 3.0), Color("4f9a45"))
+	for i in range(12):
+		var a := float(i) / 12.0 * TAU
+		put("pole", cylinder, Vector3(sin(a) * 25.3, 1.8, cos(a) * 25.3), Vector3(0.18, 3.6, 0.18), Color("40464d"))
+		put("glow", sphere, Vector3(sin(a) * 25.3, 3.8, cos(a) * 25.3), Vector3(0.6, 0.6, 0.6), Color("ffe9a3"), 0.0, true)
+	flush_batches(root)
+
+func build_car() -> void:
+	car = Node3D.new()
+	car.name = "PoliceCar"
+	viewport_3d.get_child(0).add_child(car)
+	car_body = Node3D.new()
+	car.add_child(car_body)
+	var navy := Color("1f3a68")
+	var white := Color("f4f6f8")
+	body_part(car_body, Vector3(0, 0.95, -0.2), Vector3(2.3, 1.2, 3.8), navy)
+	body_part(car_body, Vector3(0, 0.75, 1.9), Vector3(2.2, 0.8, 1.4), navy)
+	body_part(car_body, Vector3(0, 1.1, -0.2), Vector3(2.34, 0.5, 3.82), white)
+	body_part(car_body, Vector3(0, 1.55, 0.6), Vector3(2.0, 0.7, 1.9), Color("2a3744"))
+	body_part(car_body, Vector3(0, 1.45, 1.4), Vector3(2.0, 0.5, 0.8), Color("2a3744"))
+	body_part(car_body, Vector3(0, 0.5, 2.62), Vector3(2.3, 0.35, 0.2), Color("6c747c"))
+	body_part(car_body, Vector3(0, 0.5, -2.1), Vector3(2.3, 0.35, 0.2), Color("6c747c"))
+	for sx in [-0.7, 0.7]:
+		body_part(car_body, Vector3(sx, 0.6, 2.62), Vector3(0.36, 0.2, 0.06), Color("fff2a8"))
+	for sx in [-0.55, 0.55]:
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color("e53935") if sx < 0.0 else Color("1e6fe0")
+		material.emission_enabled = true
+		material.emission = material.albedo_color
+		material.emission_energy_multiplier = 1.5
+		var bar := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.9, 0.28, 0.5)
+		bar.mesh = mesh
+		bar.material_override = material
+		bar.position = Vector3(sx, 2.0, 0.6)
+		car_body.add_child(bar)
+		bar_materials.append(material)
+	for corner in [Vector3(-1.1, 0.42, 1.55), Vector3(1.1, 0.42, 1.55), Vector3(-1.1, 0.42, -1.5), Vector3(1.1, 0.42, -1.5)]:
+		var wheel := Node3D.new()
+		wheel.position = corner
+		car.add_child(wheel)
+		var tyre := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.45
+		cyl.bottom_radius = 0.45
+		cyl.height = 0.35
+		cyl.radial_segments = 10
+		tyre.mesh = cyl
+		tyre.rotation_degrees = Vector3(0, 0, 90)
+		tyre.material_override = mat(Color("22262b"))
+		wheel.add_child(tyre)
+		body_part(wheel, Vector3(0, 0, 0), Vector3(0.38, 0.5, 0.2), Color("b8bec4"))
+		wheels.append(wheel)
+	apply_car_transform()
+
+# ---------------------------------------------------------------- thieves
+
+func ring_point(angle: float, lateral: float) -> Vector2:
+	return Vector2(sin(angle), cos(angle)) * (RING_R + lateral)
+
+func part(parent: Node3D, mesh: Mesh, pos: Vector3, color: Color) -> void:
+	var instance := MeshInstance3D.new()
+	instance.mesh = mesh
+	instance.position = pos
+	instance.material_override = mat(color)
+	parent.add_child(instance)
+
+func spawn_thief() -> void:
+	var node := Node3D.new()
+	var body := BoxMesh.new()
+	body.size = Vector3(0.7, 1.0, 0.45)
+	var head := SphereMesh.new()
+	head.radius = 0.28
+	head.height = 0.56
+	head.radial_segments = 8
+	head.rings = 4
+	var leg := BoxMesh.new()
+	leg.size = Vector3(0.25, 0.7, 0.28)
+	var mask := BoxMesh.new()
+	mask.size = Vector3(0.52, 0.16, 0.1)
+	var sack := SphereMesh.new()
+	sack.radius = 0.5
+	sack.height = 0.9
+	sack.radial_segments = 8
+	sack.rings = 4
+	var stripe_dark := Color("2a2d33")
+	part(node, body, Vector3(0, 1.2, 0), Color("f2f2f2"))
+	part(node, leg, Vector3(-0.18, 0.35, 0), stripe_dark)
+	part(node, leg, Vector3(0.18, 0.35, 0), stripe_dark)
+	part(node, head, Vector3(0, 1.95, 0), Color("f0c9a0"))
+	part(node, mask, Vector3(0, 1.98, 0.22), Color("111111"))
+	var bag := Node3D.new()
+	bag.position = Vector3(0, 1.45, -0.55)
+	node.add_child(bag)
+	part(bag, sack, Vector3.ZERO, Color("c9b58a"))
+	var tie := BoxMesh.new()
+	tie.size = Vector3(0.2, 0.25, 0.2)
+	part(bag, tie, Vector3(0, 0.5, 0), Color("c9b58a"))
+	var coin := CylinderMesh.new()
+	coin.top_radius = 0.22
+	coin.bottom_radius = 0.22
+	coin.height = 0.06
+	coin.radial_segments = 10
+	var coin_mesh := MeshInstance3D.new()
+	coin_mesh.mesh = coin
+	coin_mesh.material_override = mat(Color("ffd24a"), true)
+	coin_mesh.rotation_degrees = Vector3(90, 0, 0)
+	coin_mesh.position = Vector3(0, 0.05, -0.48)
+	bag.add_child(coin_mesh)
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 1.2
+	torus.outer_radius = 1.55
+	torus.rings = 20
+	torus.ring_segments = 4
+	ring.mesh = torus
+	ring.material_override = mat(Color("ffd24a"), true)
+	ring.scale = Vector3(1, 0.05, 1)
+	ring.position = Vector3(0, 0.15, 0)
+	node.add_child(ring)
+	viewport_3d.get_child(0).add_child(node)
+	var thief := {
+		"node": node, "angle": rng.randf_range(-0.2, 0.2), "dir": 1.0 if rng.randf() < 0.5 else -1.0,
+		"lat": 0.0, "phase": rng.randf() * TAU, "age": 0.0, "flip": 0.0, "pos": Vector2(0, 8.8), "ring": ring,
+	}
+	thieves.append(thief)
+	node.position = Vector3(0, 0, 8.8)
+
+func update_thieves(dt: float) -> void:
+	for thief in thieves.duplicate():
+		thief.age = float(thief.age) + dt
+		thief.flip = maxf(0.0, float(thief.flip) - dt)
+		var pos: Vector2 = thief.pos
+		var to_car := car_pos - pos
+		var distance := to_car.length()
+		var tangent := Vector2(cos(float(thief.angle)), -sin(float(thief.angle))) * float(thief.dir)
+		var speed_now := 7.0
+		if distance < 15.0:
+			speed_now = 9.5
+			if distance < 12.0 and float(thief.flip) <= 0.0 and to_car.dot(tangent) > 3.0:
+				thief.dir = -float(thief.dir)
+				thief.flip = 1.5
+		thief.angle = float(thief.angle) + float(thief.dir) * speed_now / RING_R * dt
+		thief.lat = 2.6 * sin(float(thief.age) * 1.6 + float(thief.phase))
+		var target := ring_point(float(thief.angle), float(thief.lat))
+		if float(thief.age) < 1.0:
+			target = Vector2(0, 8.8).lerp(target, float(thief.age))
+		thief.pos = target
+		var node: Node3D = thief.node
+		node.position = Vector3(target.x, absf(sin(float(thief.age) * 14.0)) * 0.18, target.y)
+		var heading_vec := Vector2(cos(float(thief.angle)), -sin(float(thief.angle))) * float(thief.dir)
+		node.rotation.y = atan2(heading_vec.x, heading_vec.y)
+		var hurry: float = clampf((float(thief.age) - (THIEF_LIFE - 5.0)) / 5.0, 0.0, 1.0)
+		(thief.ring as Node3D).scale = Vector3(1.0 + 0.15 * sin(siren_clock * 6.0) * hurry, 0.05, 1.0 + 0.15 * sin(siren_clock * 6.0) * hurry)
+		if target.distance_to(car_pos) < CATCH_RADIUS:
+			catch_thief(thief)
+		elif float(thief.age) >= THIEF_LIFE:
+			thieves.erase(thief)
+			(thief.node as Node).queue_free()
+			missed += 1
+			spawn_clock = 0.0
+	for pop in popping.duplicate():
+		pop.t = float(pop.t) + dt
+		var node: Node3D = pop.node
+		if not is_instance_valid(node) or float(pop.t) >= 0.35:
+			if is_instance_valid(node):
+				node.queue_free()
+			popping.erase(pop)
+			continue
+		var k := float(pop.t) / 0.35
+		node.scale = Vector3.ONE * (1.0 - k)
+		node.position = node.position.lerp(Vector3(car_pos.x, 1.6, car_pos.y), k)
+
+func catch_thief(thief: Dictionary) -> void:
+	thieves.erase(thief)
+	score += 1
+	(thief.ring as Node).queue_free()
+	popping.append({"node": thief.node, "t": 0.0})
+	spawn_sparks(thief.pos)
+
+# ---------------------------------------------------------------- hud and loop
+
+func draw_overlay() -> void:
+	var center := joy_center()
+	overlay.draw_circle(center, 84.0, Color(1, 1, 1, 0.16))
+	overlay.draw_arc(center, 84.0, 0.0, TAU, 48, Color(1, 1, 1, 0.55), 3.0)
+	overlay.draw_circle(center + joy * 84.0, 36.0, Color(1, 1, 1, 0.55 if joy_touch else 0.32))
+	if camera == null:
+		return
+	var view := size
+	for thief in thieves:
+		var world := Vector3((thief.pos as Vector2).x, 3.2, (thief.pos as Vector2).y)
+		var screen_pos: Vector2 = camera.unproject_position(world)
+		var behind: bool = camera.is_position_behind(world)
+		var margin := 44.0
+		var inside: bool = not behind and screen_pos.x > margin and screen_pos.x < view.x - margin and screen_pos.y > 110.0 and screen_pos.y < view.y - margin
+		if inside:
+			continue
+		var centre := view * 0.5
+		var direction: Vector2 = screen_pos - centre
+		if behind:
+			direction = -direction
+		if direction.length() < 1.0:
+			continue
+		direction = direction.normalized()
+		var t := 9999.0
+		if absf(direction.x) > 0.001:
+			t = minf(t, (view.x * 0.5 - margin) / absf(direction.x))
+		if absf(direction.y) > 0.001:
+			t = minf(t, (view.y * 0.5 - margin - 40.0) / absf(direction.y))
+		var tip := centre + direction * t
+		var side := Vector2(-direction.y, direction.x)
+		overlay.draw_colored_polygon(PackedVector2Array([tip + direction * 18.0, tip - direction * 14.0 + side * 16.0, tip - direction * 14.0 - side * 16.0]), Color("ffd24a"))
+		overlay.draw_string(ThemeDB.fallback_font, tip - direction * 30.0 - Vector2(6, -8), "$", HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
+
+func refresh_labels() -> void:
+	timer_label.text = "⏱ %d" % ceili(time_left)
+	score_label.text = "$ %d/%d   %s%s" % [score, P_GOAL, "●".repeat(maxi(0, P_LIVES - missed)), "○".repeat(mini(missed, P_LIVES))]
+
+func update_world(dt: float) -> void:
+	siren_clock += dt
+	spark_cooldown = maxf(0.0, spark_cooldown - dt)
+	hint_label.visible = time_left > P_TIME - 9.0
+	var phase := int(siren_clock * 4.0) % 2
+	if bar_materials.size() == 2:
+		bar_materials[0].emission_energy_multiplier = 2.6 if phase == 0 else 0.15
+		bar_materials[1].emission_energy_multiplier = 0.15 if phase == 0 else 2.6
+	if alarm_material != null:
+		alarm_material.emission_energy_multiplier = 2.4 if phase == 0 else 0.2
+	var pitch_target := clampf(-accel_long * 0.012, -0.1, 0.1)
+	var lateral := speed * yaw_rate
+	var roll_target := clampf(lateral * 0.012, -0.12, 0.12)
+	pitch_vel += ((pitch_target - pitch) * 90.0 - pitch_vel * 7.0) * dt
+	pitch += pitch_vel * dt
+	roll_vel += ((roll_target - roll) * 80.0 - roll_vel * 6.5) * dt
+	roll += roll_vel * dt
+	apply_car_transform()
+
+func _process(delta: float) -> void:
+	if not running or ended or paused:
+		return
+	var dt := minf(delta, 0.05)
+	time_left = maxf(0.0, time_left - dt)
+	var input := joy if joy.length() > 0.05 else keyboard_input()
+	drive(dt, input)
+	update_world(dt)
+	update_thieves(dt)
+	thief_clock -= dt
+	if thief_clock <= 0.0 and thieves.size() < P_ACTIVE:
+		spawn_thief()
+		thief_clock = rng.randf_range(1.8, 3.0)
+	elif thieves.size() < 2:
+		spawn_thief()
+	update_camera(dt * 4.0)
+	refresh_labels()
+	overlay.queue_redraw()
+	if score >= P_GOAL:
+		_end(true)
+	elif missed >= P_LIVES or time_left <= 0.0:
+		_end(false)
+
+# The bank island in the middle of the roundabout is closed for traffic.
+func resolve_collisions() -> void:
+	super.resolve_collisions()
+	var radius := 13.6
+	var length := car_pos.length()
+	if length < radius:
+		var normal := car_pos / length if length > 0.001 else Vector2(0, 1)
+		car_pos = normal * radius
+		if absf(speed) > 1.5:
+			spawn_sparks(normal * 12.5)
+		speed *= 0.4

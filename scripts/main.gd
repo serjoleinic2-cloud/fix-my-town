@@ -14,6 +14,7 @@ const ExternalLocations = preload("res://scripts/external_locations.gd")
 const SaveTransfer = preload("res://scripts/save_transfer.gd")
 const QuestGame = preload("res://scripts/quest_game.gd")
 const AmbulanceDrive = preload("res://scripts/ambulance_drive.gd")
+const PoliceChase = preload("res://scripts/police_chase.gd")
 const RegionalFog = preload("res://scripts/regional_fog.gd")
 const RegionalCampus = preload("res://scripts/regional_campus.gd")
 const INK = Color("252c38")
@@ -5620,18 +5621,23 @@ func start_quest() -> void:
 	if quest_game != null or not game.quest_available():
 		return
 	var kind: String = game.quest_kind()
-	quest_game = AmbulanceDrive.new() if kind == "ambulance" else QuestGame.new()
+	quest_game = AmbulanceDrive.new() if kind == "ambulance" else (PoliceChase.new() if kind == "police" else QuestGame.new())
 	screen.add_child(quest_game)
 	quest_game.setup(kind, game.language)
 	quest_game.finished.connect(on_quest_finished)
 	quest_button.visible = false
+
+func quest_title(kind: String) -> String:
+	if kind == "police":
+		return PoliceChase.title_of(kind, game.language)
+	return QuestGame.title_of(kind, game.language)
 
 func on_quest_finished(kind: String, success: bool) -> void:
 	if quest_game != null:
 		quest_game.queue_free()
 		quest_game = null
 	var reward: Dictionary = game.finish_quest(success)
-	var title := QuestGame.title_of(kind, game.language)
+	var title := quest_title(kind)
 	if success:
 		var detail := ""
 		if reward.has("cash"):
@@ -5654,7 +5660,7 @@ func update_quest_button(delta: float) -> void:
 		quest_check_clock = 1.0
 		update_mission_visibility()
 		quest_button.visible = quest_game == null and game.quest_available()
-		quest_button.tooltip_text = tr_text("Мини-квест: ", "Mini quest: ") + QuestGame.title_of(game.quest_kind(), game.language)
+		quest_button.tooltip_text = tr_text("Мини-квест: ", "Mini quest: ") + quest_title(game.quest_kind())
 	if quest_button.visible:
 		var quest_y: float = maxf(screen.size.y * 0.28, safe_top + 90.0)
 		if region_overview_active and region_overview_button != null:

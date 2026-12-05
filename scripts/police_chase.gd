@@ -132,7 +132,7 @@ func build_world() -> void:
 	put("disc", disc, Vector3(0, 0.2, 0), Vector3(22.6, 0.2, 22.6), Color("e3dccb"))
 	for i in range(36):
 		var a := float(i) / 36.0 * TAU
-		put("box", cube, Vector3(sin(a) * RING_R, 0.09, cos(a) * RING_R), Vector3(0.25, 0.02, 2.2), Color("e8dfa8"), a)
+		put("box", cube, Vector3(sin(a) * RING_R, 0.09, cos(a) * RING_R), Vector3(0.25, 0.02, 2.2), Color("e8dfa8"), a + PI * 0.5)
 	for step in range(-50, 50, 6):
 		for axis in [Vector2(1, 0), Vector2(0, 1)]:
 			var p: Vector2 = axis * float(step)
@@ -179,19 +179,47 @@ func build_world() -> void:
 		alarm.position = Vector3(ax, 8.2, 0)
 		root.add_child(alarm)
 	houses.append({"id": 0, "rect": Rect2(-8.0, -7.6, 16.0, 15.2)})
-	# neighbourhood outside the roundabout
-	var palette := [Color("e9c46a"), Color("f4a261"), Color("e76f51"), Color("8ecae6"), Color("f2e8cf"), Color("b7d9a8")]
-	var roofs := [Color("a63d2f"), Color("7a4b3a"), Color("5b6c8f"), Color("8a3b3b")]
+	# neighbourhood outside the roundabout: houses and shops with fenced yards
+	var palette := [Color("e3d2a8"), Color("d8bb9c"), Color("c9d4bf"), Color("b8cdd8"), Color("e8dfcd"), Color("d9c4b2")]
+	var roofs := [Color("9a5b4a"), Color("6f5a4f"), Color("586a85"), Color("7a4a4a")]
+	var shop_names := ["МАГАЗИН", "КАФЕ", "АПТЕКА", "ПЕКАРНЯ", "ЦВЕТЫ", "КНИГИ"] if language == "ru" else ["SHOP", "CAFE", "PHARMACY", "BAKERY", "FLOWERS", "BOOKS"]
+	var awning_colours := [Color("c8574b"), Color("4f8a6f"), Color("4b6fa8"), Color("d39b3c")]
 	var n := 0
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			for pair in [Vector2(34, 34), Vector2(46, 34), Vector2(34, 46), Vector2(46, 46)]:
 				var centre := Vector3(sx * pair.x, 0.0, sz * pair.y)
-				var tall := 4.0 + float(n % 3)
-				put("box", cube, centre + Vector3(0, tall * 0.5, 0), Vector3(8.0, tall, 7.0), palette[n % palette.size()])
-				put("prism", prism, centre + Vector3(0, tall + 1.2, 0), Vector3(8.8, 2.4, 7.8), roofs[n % roofs.size()])
-				houses.append({"id": houses.size(), "rect": Rect2(centre.x - 4.2, centre.z - 3.7, 8.4, 7.4)})
+				var toward := Vector2(-sx, 0.0) if pair.x > pair.y or (pair.x == pair.y and n % 2 == 0) else Vector2(0.0, -sz)
+				var yaw := atan2(toward.x, toward.y)
+				var shop := n % 3 == 0
+				var tall := 4.0 + float(n % 3) if not shop else 4.4
+				var colour: Color = palette[n % palette.size()]
+				var roof: Color = roofs[n % roofs.size()]
+				put("box", cube, centre + Vector3(0, tall * 0.5, 0), Vector3(8.0, tall, 7.0) if absf(toward.x) < 0.5 else Vector3(7.0, tall, 8.0), colour, 0.0)
+				if shop:
+					put("box", cube, centre + Vector3(0, tall + 0.2, 0), Vector3(8.4, 0.5, 7.4) if absf(toward.x) < 0.5 else Vector3(7.4, 0.5, 8.4), roof, 0.0)
+					shop_front(root, cube, centre, yaw, 8.0 if absf(toward.x) < 0.5 else 7.0, 7.0 if absf(toward.x) < 0.5 else 8.0, awning_colours[n % awning_colours.size()], shop_names[(n / 3) % shop_names.size()])
+				else:
+					put("prism", prism, centre + Vector3(0, tall + 1.2, 0), Vector3(8.8, 2.4, 7.8) if absf(toward.x) < 0.5 else Vector3(7.8, 2.4, 8.8), roof, 0.0 if absf(toward.x) < 0.5 else PI * 0.5)
+					house_facade(cube, centre, yaw, 7.0 if absf(toward.x) < 0.5 else 8.0, 8.0 if absf(toward.x) < 0.5 else 7.0, tall, n, roof)
+				houses.append({"id": houses.size(), "rect": Rect2(centre.x - 4.2, centre.z - 3.7, 8.4, 7.4) if absf(toward.x) < 0.5 else Rect2(centre.x - 3.7, centre.z - 4.2, 7.4, 8.4)})
+				# fenced yard with a flower bed by the door
+				yard_fence(cube, centre, 6.4, 6.4, toward)
+				var bed := centre + Vector3(toward.x, 0.0, toward.y) * 5.2 + Vector3(-toward.y, 0.0, toward.x) * 2.6
+				flower_bed(cube, sphere, bed, 2.2, 0.9, n)
 				n += 1
+	# bank island: low fence ring with bollards and flower beds
+	for i in range(60):
+		var a := float(i) / 60.0 * TAU
+		if absf(sin(a)) < 0.12 and cos(a) > 0.0:
+			continue
+		put("pole", cylinder, Vector3(sin(a) * 12.9, 0.55, cos(a) * 12.9), Vector3(0.16, 1.1, 0.16), Color("f1eee4"))
+		var a2 := a + TAU / 120.0
+		put("box", cube, Vector3(sin(a2) * 12.9, 0.85, cos(a2) * 12.9), Vector3(0.1, 0.1, 1.75), Color("f1eee4"), a2 + PI * 0.5)
+		put("box", cube, Vector3(sin(a2) * 12.9, 0.45, cos(a2) * 12.9), Vector3(0.1, 0.1, 1.75), Color("f1eee4"), a2 + PI * 0.5)
+	for i in range(8):
+		var a := float(i) / 8.0 * TAU + PI / 8.0
+		flower_bed(cube, sphere, Vector3(sin(a) * 10.4, 0.2, cos(a) * 10.4), 2.6, 1.0, i, a + PI * 0.5)
 	for i in range(14):
 		var a := float(i) / 14.0 * TAU + 0.2
 		var tree := Vector3(sin(a) * 29.0, 0.0, cos(a) * 29.0)
@@ -204,6 +232,70 @@ func build_world() -> void:
 		put("pole", cylinder, Vector3(sin(a) * 25.3, 1.8, cos(a) * 25.3), Vector3(0.18, 3.6, 0.18), Color("40464d"))
 		put("glow", sphere, Vector3(sin(a) * 25.3, 3.8, cos(a) * 25.3), Vector3(0.6, 0.6, 0.6), Color("ffe9a3"), 0.0, true)
 	flush_batches(root)
+
+func yard_fence(cube: Mesh, centre: Vector3, half_x: float, half_z: float, toward: Vector2) -> void:
+	var white := Color("f1eee4")
+	var corners := [Vector3(-half_x, 0, -half_z), Vector3(half_x, 0, -half_z), Vector3(half_x, 0, half_z), Vector3(-half_x, 0, half_z)]
+	for i in range(4):
+		var from: Vector3 = centre + corners[i]
+		var to: Vector3 = centre + corners[(i + 1) % 4]
+		var length := from.distance_to(to)
+		var steps := int(length / 1.1)
+		var middle := (from + to) * 0.5
+		# leave a gate gap on the side that faces the street
+		var side_normal := Vector2((to - from).z, -(to - from).x).normalized()
+		var gate := side_normal.dot(toward) > 0.7
+		for k in range(steps + 1):
+			var t := float(k) / float(steps)
+			var post := from.lerp(to, t)
+			if gate and absf(t - 0.5) < 0.16:
+				continue
+			put("box", cube, post + Vector3(0, 0.45, 0), Vector3(0.12, 0.9, 0.12), white)
+		var yaw := atan2(to.x - from.x, to.z - from.z)
+		if gate:
+			for part in [-1.0, 1.0]:
+				var mid := from.lerp(to, 0.5 + part * 0.29)
+				for h in [0.3, 0.7]:
+					put("box", cube, mid + Vector3(0, h, 0), Vector3(0.07, 0.07, length * 0.34), white, yaw)
+		else:
+			for h in [0.3, 0.7]:
+				put("box", cube, middle + Vector3(0, h, 0), Vector3(0.07, 0.07, length), white, yaw)
+
+func flower_bed(cube: Mesh, sphere: Mesh, at: Vector3, w: float, d: float, seed_value: int, yaw: float = 0.0) -> void:
+	var turn := Basis(Vector3.UP, yaw)
+	put("box", cube, at + Vector3(0, 0.25, 0), Vector3(w, 0.5, d), Color("8a6b4a"), yaw)
+	put("box", cube, at + Vector3(0, 0.5, 0), Vector3(w - 0.2, 0.12, d - 0.2), Color("5a4332"), yaw)
+	var colours := [Color("d9627a"), Color("f0cf5a"), Color("f4f1e8"), Color("a77bd1"), Color("e8905a")]
+	for i in range(8):
+		var fx := (float(i % 4) / 3.0 - 0.5) * (w - 0.5)
+		var fz := (float(i / 4) - 0.5) * (d - 0.4)
+		put("glow", sphere, at + turn * Vector3(fx, 0.72, fz), Vector3(0.38, 0.38, 0.38), colours[(i + seed_value) % colours.size()], 0.0, true)
+
+func shop_front(root: Node3D, cube: Mesh, centre: Vector3, yaw: float, w: float, d: float, awning: Color, text: String) -> void:
+	var turn := Basis(Vector3.UP, yaw)
+	var front := d * 0.5 + 0.03
+	put("box", cube, centre + turn * Vector3(-w * 0.18, 1.6, front), Vector3(w * 0.5, 2.2, 0.12), Color("efe8d8"), yaw)
+	put("box", cube, centre + turn * Vector3(-w * 0.18, 1.6, front + 0.05), Vector3(w * 0.5 - 0.3, 1.9, 0.12), Color("9fc2d6"), yaw)
+	put("box", cube, centre + turn * Vector3(w * 0.28, 1.3, front), Vector3(1.4, 2.4, 0.12), Color("efe8d8"), yaw)
+	put("box", cube, centre + turn * Vector3(w * 0.28, 1.2, front + 0.05), Vector3(1.1, 2.1, 0.12), Color("3e6b64"), yaw)
+	# striped awning over the whole front
+	var stripes := 8
+	var stripe_w := (w - 0.6) / float(stripes)
+	for i in range(stripes):
+		var x := -w * 0.5 + 0.3 + stripe_w * (float(i) + 0.5)
+		put("box", cube, centre + turn * Vector3(x, 3.0, front + 0.75), Vector3(stripe_w, 0.12, 1.5), awning if i % 2 == 0 else Color("f4f1e8"), yaw)
+		put("box", cube, centre + turn * Vector3(x, 2.78, front + 1.45), Vector3(stripe_w, 0.34, 0.08), awning if i % 2 == 0 else Color("f4f1e8"), yaw)
+	put("box", cube, centre + turn * Vector3(0, 3.95, front + 0.05), Vector3(w * 0.7, 0.9, 0.16), Color("3a3f48"), yaw)
+	var label := Label3D.new()
+	label.text = text
+	label.font_size = 64
+	label.pixel_size = 0.022
+	label.modulate = Color("ffe9a3")
+	label.position = centre + turn * Vector3(0, 3.95, front + 0.16)
+	label.rotation.y = yaw
+	root.add_child(label)
+	for sx in [-1.0, 1.0]:
+		window_unit(cube, centre + turn * Vector3(sx * w * 0.28, 5.4, front + 0.02), yaw)
 
 func build_car() -> void:
 	car = Node3D.new()

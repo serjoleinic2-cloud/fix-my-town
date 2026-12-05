@@ -53,6 +53,10 @@ var marker_glyph := "🦠"
 var marker_color := Color("7be36b")
 var marker_emission := Color("39b54a")
 var score_glyph := "✚"
+var stop_radius := STOP_RADIUS
+var marker_lift := 4.0
+var marker_bob := 0.35
+var marker_spin := true
 
 # car state (x, z plane); forward = (sin h, cos h)
 var car_pos := Vector2(0.0, 30.0)
@@ -215,10 +219,13 @@ func build_world() -> void:
 		put("box", cube, Vector3(line, 0.02, 0), Vector3(8.0, 0.08, 104.0), asphalt)
 		put("box", cube, Vector3(0, 0.03, line), Vector3(104.0, 0.08, 8.0), asphalt)
 		for step in range(-50, 50, 6):
-			put("box", cube, Vector3(line, 0.09, float(step) + 1.5), Vector3(0.22, 0.02, 2.6), Color("e8dfa8"))
-			put("box", cube, Vector3(float(step) + 1.5, 0.095, line), Vector3(2.6, 0.02, 0.22), Color("e8dfa8"))
-	var palette := [Color("e9c46a"), Color("f4a261"), Color("e76f51"), Color("8ecae6"), Color("f2e8cf"), Color("b7d9a8"), Color("d9a5c0"), Color("f6d58e")]
-	var roofs := [Color("a63d2f"), Color("7a4b3a"), Color("5b6c8f"), Color("8a3b3b")]
+			var along := float(step) + 1.5
+			if lines.any(func(other: float) -> bool: return absf(along - other) < 5.6):
+				continue
+			put("box", cube, Vector3(line, 0.09, along), Vector3(0.22, 0.02, 2.6), Color("e8dfa8"))
+			put("box", cube, Vector3(along, 0.095, line), Vector3(2.6, 0.02, 0.22), Color("e8dfa8"))
+	var palette := [Color("e3d2a8"), Color("d8bb9c"), Color("c9d4bf"), Color("b8cdd8"), Color("e8dfcd"), Color("d9c4b2"), Color("c5d3b9"), Color("e0c9c1")]
+	var roofs := [Color("9a5b4a"), Color("6f5a4f"), Color("586a85"), Color("7a4a4a")]
 	var centres := [-36.0, -12.0, 12.0, 36.0]
 	var index := 0
 	for bx in centres:
@@ -259,10 +266,8 @@ func build_world() -> void:
 					else:
 						edge_distance = (centre.x - 2.5) - (bx - BLOCK_HALF)
 						stop = Vector3(bx - BLOCK_HALF - 2.0, 0.0, centre.z)
-					put("box", cube, centre + turn * Vector3(0, 1.2, 2.52), Vector3(1.1, 2.0, 0.12), Color("6b4430"), yaw)
 					put("box", cube, centre + turn * Vector3(0, 1.0, 2.5 + edge_distance * 0.5), Vector3(1.3, 0.05, edge_distance), Color("d9d3c2"), yaw)
-					for wx in [-1.9, 1.9]:
-						put("box", cube, centre + turn * Vector3(wx, tall * 0.62 + 0.2, 2.52), Vector3(1.0, 1.1, 0.1), Color("fdf3c4"), yaw)
+					house_facade(cube, centre, yaw, 6.0, 5.0, tall, index, roof)
 					houses.append({"id": houses.size(), "centre": centre, "stop": stop, "rect": Rect2(centre.x - half_x - 0.2, centre.z - half_z - 0.2, half_x * 2.0 + 0.4, half_z * 2.0 + 0.4), "infected": false, "age": 0.0, "node": null, "ring": null, "height": tall})
 					index += 1
 			# curb-side decorations: lamps, bench, flower beds, hydrants, trees, fountain
@@ -287,22 +292,12 @@ func build_world() -> void:
 				put("hydrant", sphere, Vector3(edge_x, 0.9, bz + 6.6 * side), Vector3(0.42, 0.3, 0.42), Color("b52d25"))
 			put("box", cube, Vector3(bx, 0.45, bz), Vector3(2.4, 0.5, 2.4), Color("b8b6ad"))
 			put("glow", sphere, Vector3(bx, 0.9, bz), Vector3(1.6, 0.5, 1.6), Color("7fc4e8"), 0.0, true)
-	# Crosswalks on every arm of every junction, plus traffic lights on two corners.
-	var zebra := Color("f1f0ea")
+	# Junctions stay free of markings; traffic lights and a few road signs are scenery.
+	var sign_index := 0
 	for jx: float in lines:
 		for jz: float in lines:
-			for arm in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
-				var arm_end: Vector2 = Vector2(float(jx), float(jz)) + arm * 6.0
-				if absf(arm_end.x) > 50.0 or absf(arm_end.y) > 50.0:
-					continue
-				for k in range(-3, 4):
-					var offset := float(k) * 1.0
-					if arm.x != 0.0:
-						put("zebra", cube, Vector3(arm_end.x, 0.1, arm_end.y + offset), Vector3(2.0, 0.02, 0.5), zebra)
-					else:
-						put("zebra", cube, Vector3(arm_end.x + offset, 0.1, arm_end.y), Vector3(0.5, 0.02, 2.0), zebra)
-			if absf(jx) <= 24.0 and absf(jz) <= 24.0:
-				for corner in [Vector2(1, 1), Vector2(-1, -1)]:
+			for corner in [Vector2(1, 1), Vector2(-1, -1)]:
+				if absf(jx) <= 24.0 and absf(jz) <= 24.0:
 					var px: float = jx + corner.x * 4.6
 					var pz: float = jz + corner.y * 4.6
 					put("pole", cylinder, Vector3(px, 2.0, pz), Vector3(0.2, 4.0, 0.2), Color("30363c"))
@@ -310,7 +305,63 @@ func build_world() -> void:
 					put("glow", sphere, Vector3(px, 4.55, pz), Vector3(0.32, 0.32, 0.32), Color("ff4b3a"), 0.0, true)
 					put("glow", sphere, Vector3(px, 4.1, pz), Vector3(0.32, 0.32, 0.32), Color("ffd24a"), 0.0, true)
 					put("glow", sphere, Vector3(px, 3.65, pz), Vector3(0.32, 0.32, 0.32), Color("55e06a"), 0.0, true)
+			if absf(jx) <= 36.0 and absf(jz) <= 36.0:
+				var side := Vector2(1, -1) if (sign_index % 2 == 0) else Vector2(-1, 1)
+				road_sign(cube, cylinder, sphere, Vector3(jx + side.x * 4.6, 0.0, jz + side.y * 4.6), Vector2(-side.x, -side.y), sign_index % 4)
+				sign_index += 1
 	flush_batches(root)
+
+# A house front: framed windows with sills, a framed door with a canopy and a
+# step, plus side windows and a chimney. `w` is the width, `d` the depth.
+func window_unit(cube: Mesh, at: Vector3, yaw: float) -> void:
+	var frame := Color("efe8d8")
+	put("box", cube, at, Vector3(1.25, 1.35, 0.12), frame, yaw)
+	var turn := Basis(Vector3.UP, yaw)
+	put("box", cube, at + turn * Vector3(0, 0, 0.04), Vector3(0.95, 1.05, 0.12), Color("8fb0c6"), yaw)
+	put("box", cube, at + turn * Vector3(0, 0, 0.1), Vector3(0.07, 1.05, 0.08), frame, yaw)
+	put("box", cube, at + turn * Vector3(0, 0, 0.1), Vector3(0.95, 0.07, 0.08), frame, yaw)
+	put("box", cube, at + turn * Vector3(0, -0.72, 0.14), Vector3(1.5, 0.1, 0.34), Color("cfc6b2"), yaw)
+
+func house_facade(cube: Mesh, centre: Vector3, yaw: float, w: float, d: float, tall: float, index: int, roof: Color, door_colour: Color = Color(0, 0, 0, 0)) -> void:
+	var turn := Basis(Vector3.UP, yaw)
+	var front := d * 0.5 + 0.02
+	var doors := [Color("7a4b3a"), Color("3e6b64"), Color("52647f"), Color("8a4a3c")]
+	var leaf: Color = door_colour if door_colour.a > 0.0 else doors[index % doors.size()]
+	put("box", cube, centre + turn * Vector3(0, 1.3, front), Vector3(1.45, 2.2, 0.1), Color("efe8d8"), yaw)
+	put("box", cube, centre + turn * Vector3(0, 1.2, front + 0.05), Vector3(1.1, 2.0, 0.1), leaf, yaw)
+	put("box", cube, centre + turn * Vector3(0.35, 1.2, front + 0.12), Vector3(0.1, 0.1, 0.06), Color("d9b44a"), yaw)
+	put("box", cube, centre + turn * Vector3(0, 2.55, front + 0.5), Vector3(2.0, 0.14, 1.1), roof, yaw)
+	put("box", cube, centre + turn * Vector3(0, 0.3, front + 0.4), Vector3(1.7, 0.2, 0.8), Color("cfc8b6"), yaw)
+	var floors := 2 if tall >= 5.0 else 1
+	for wx in [-w * 0.32, w * 0.32]:
+		window_unit(cube, centre + turn * Vector3(wx, 1.95, front + 0.02), yaw)
+	if floors == 2:
+		for wx in [-w * 0.32, 0.0, w * 0.32]:
+			window_unit(cube, centre + turn * Vector3(wx, 4.0, front + 0.02), yaw)
+	for sx in [-1.0, 1.0]:
+		window_unit(cube, centre + turn * Vector3(sx * (w * 0.5 + 0.02), 1.95, 0.0), yaw + PI * 0.5)
+		if floors == 2:
+			window_unit(cube, centre + turn * Vector3(sx * (w * 0.5 + 0.02), 4.0, 0.0), yaw + PI * 0.5)
+	if index % 2 == 0:
+		put("box", cube, centre + turn * Vector3(w * 0.25, tall + 1.6, -d * 0.2), Vector3(0.7, 1.7, 0.7), Color("9c8f84"), yaw)
+
+func road_sign(cube: Mesh, cylinder: Mesh, sphere: Mesh, at: Vector3, normal: Vector2, kind: int) -> void:
+	var yaw := atan2(normal.x, normal.y)
+	put("pole", cylinder, at + Vector3(0, 1.3, 0), Vector3(0.1, 2.6, 0.1), Color("8c9298"))
+	var plate := at + Vector3(0, 2.6, 0)
+	match kind:
+		0:
+			put("box", cube, plate, Vector3(0.95, 0.95, 0.06), Color("c8423b"), yaw)
+			put("box", cube, plate + Basis(Vector3.UP, yaw) * Vector3(0, 0, 0.04), Vector3(0.65, 0.14, 0.06), Color("f4f1e8"), yaw)
+		1:
+			put("disc", sphere, plate, Vector3(0.95, 0.95, 0.07), Color("c8423b"), yaw)
+			put("box", cube, plate + Basis(Vector3.UP, yaw) * Vector3(0, 0, 0.05), Vector3(0.62, 0.14, 0.06), Color("f4f1e8"), yaw)
+		2:
+			put("box", cube, plate, Vector3(0.8, 1.0, 0.06), Color("3b6fb6"), yaw)
+			put("box", cube, plate + Basis(Vector3.UP, yaw) * Vector3(0, 0, 0.04), Vector3(0.42, 0.42, 0.06), Color("f4f1e8"), yaw)
+		_:
+			put("box", cube, plate, Vector3(0.9, 0.9, 0.06), Color("e9c04a"), yaw)
+			put("box", cube, plate + Basis(Vector3.UP, yaw) * Vector3(0, 0, 0.04), Vector3(0.14, 0.55, 0.06), Color("2a2d33"), yaw)
 
 func build_car() -> void:
 	car = Node3D.new()
@@ -626,13 +677,13 @@ func ignite(house: Dictionary) -> void:
 	house.age = 0.0
 	var virus := make_marker()
 	var centre: Vector3 = house.centre
-	virus.position = centre + Vector3(0, float(house.height) + 4.0, 0)
+	virus.position = centre + Vector3(0, float(house.height) + marker_lift, 0)
 	viewport_3d.get_child(0).add_child(virus)
 	house.node = virus
 	var ring := MeshInstance3D.new()
 	var torus := TorusMesh.new()
-	torus.inner_radius = STOP_RADIUS - 0.5
-	torus.outer_radius = STOP_RADIUS
+	torus.inner_radius = stop_radius - 0.5
+	torus.outer_radius = stop_radius
 	torus.rings = 24
 	torus.ring_segments = 6
 	ring.mesh = torus
@@ -662,7 +713,7 @@ func clear_infection(house: Dictionary) -> void:
 func nearest_cure_target() -> Dictionary:
 	for entry in active:
 		var stop: Vector3 = entry.stop
-		if Vector2(stop.x, stop.z).distance_to(car_pos) <= STOP_RADIUS:
+		if Vector2(stop.x, stop.z).distance_to(car_pos) <= stop_radius:
 			return entry
 	return {}
 
@@ -787,8 +838,9 @@ func update_world(dt: float) -> void:
 		bar_materials[1].emission_energy_multiplier = 0.15 if phase == 0 else 2.6
 	for entry in active:
 		if is_instance_valid(entry.node):
-			(entry.node as Node3D).rotation.y += dt * 1.6
-			(entry.node as Node3D).position.y = (entry.centre as Vector3).y + float(entry.height) + 4.0 + sin(siren_clock * 3.0 + float(entry.id)) * 0.35
+			if marker_spin:
+				(entry.node as Node3D).rotation.y += dt * 1.6
+			(entry.node as Node3D).position.y = (entry.centre as Vector3).y + float(entry.height) + marker_lift + sin(siren_clock * 3.0 + float(entry.id)) * marker_bob
 		if is_instance_valid(entry.ring):
 			var pulse := 1.0 + 0.06 * sin(siren_clock * 5.0)
 			(entry.ring as Node3D).scale = Vector3(pulse, 0.05, pulse)

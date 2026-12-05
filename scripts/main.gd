@@ -15,6 +15,8 @@ const SaveTransfer = preload("res://scripts/save_transfer.gd")
 const QuestGame = preload("res://scripts/quest_game.gd")
 const AmbulanceDrive = preload("res://scripts/ambulance_drive.gd")
 const PoliceChase = preload("res://scripts/police_chase.gd")
+const FireRescue = preload("res://scripts/fire_rescue.gd")
+const PizzaCourier = preload("res://scripts/pizza_courier.gd")
 const RegionalFog = preload("res://scripts/regional_fog.gd")
 const RegionalCampus = preload("res://scripts/regional_campus.gd")
 const INK = Color("252c38")
@@ -1644,15 +1646,6 @@ func draw_riverbank_edge(parent: Node3D, center: Vector3, col: int, row: int) ->
 	if posmod(row, 4) == 0:
 		Art.lamp(parent, center + Vector3(river_side * 1.72, 0.24, 0), 5.6, 0.0 if river_side < 0 else PI)
 
-func draw_farm_site_hint(parent: Node3D, center: Vector3, col: int, row: int) -> void:
-	if game.campaign_stage < 12 or not game.territory.is_farm_start_cell(col, row):
-		return
-	var green := Color("76d879")
-	for x in [-2.30, 2.30]:
-		Art.box(parent, center + Vector3(x, 0.25, 0), Vector3(0.08, 0.07, 4.55), green)
-	for z in [-2.30, 2.30]:
-		Art.box(parent, center + Vector3(0, 0.25, z), Vector3(4.55, 0.07, 0.08), green)
-
 func draw_road_cell(tile_visuals: Node3D, col: int, row: int, center: Vector3) -> void:
 	var links: Array[Vector2i] = []
 	for offset: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
@@ -1846,7 +1839,6 @@ func redraw_territory() -> void:
 				# and the player can immediately read it as a future work site.
 			elif state == "free":
 				GroundRoadVisuals.cleared_tile(tile_visuals, center, col, row)
-				draw_farm_site_hint(tile_visuals, center, col, row)
 			elif state == "road":
 				draw_road_cell(tile_visuals, col, row, center)
 			draw_riverbank_edge(tile_visuals, center, col, row)
@@ -2446,8 +2438,6 @@ func map_input(event: InputEvent) -> void:
 				var visible_tree_cell := forest_cell_near_tap(point, selected_cell)
 				if visible_tree_cell.x >= 0:
 					selected_cell = visible_tree_cell
-			if Catalog.is_farm(territory_tool):
-				selected_cell = farm_plot_anchor(selected_cell)
 			var cell_state: String = game.territory.state_at(selected_cell.x, selected_cell.y)
 			var hall_footprint := selected_cell.x in range(TerritoryGrid.CITY_HALL_SITE.x, TerritoryGrid.CITY_HALL_SITE.x + 2) and selected_cell.y in range(TerritoryGrid.CITY_HALL_SITE.y, TerritoryGrid.CITY_HALL_SITE.y + 2)
 			if territory_tool == TerritoryGrid.CITY_HALL_TYPE and not game.has_city_hall() and hall_footprint and cell_state == "forest":
@@ -2474,7 +2464,7 @@ func map_input(event: InputEvent) -> void:
 		if tapped_state == "road":
 			return
 		if tapped_state in ["forest", "free"]:
-			open_land_cell(farm_plot_anchor(tapped_cell))
+			open_land_cell(tapped_cell)
 			return
 	for kind in ["leak", "signal"]:
 		var location := map_position(Vector3(-9, 0, 6)) if kind == "leak" else Vector3(-14.4, 0, 0)
@@ -2861,15 +2851,6 @@ func close_sheet() -> void:
 	catalog_grid_target = Vector2i(-1, -1)
 	active_tab = "district"
 	refresh()
-
-func farm_plot_anchor(cell: Vector2i) -> Vector2i:
-	# Tapping any of the four cells of a prepared farm plot selects the whole plot.
-	if not game.territory.is_revealed(cell.x, cell.y):
-		return cell
-	for site: Vector2i in game.territory.farm_campaign_sites():
-		if cell.x >= site.x and cell.x < site.x + 2 and cell.y >= site.y and cell.y < site.y + 2:
-			return site
-	return cell
 
 func open_land_cell(cell: Vector2i) -> void:
 	territory_cell = cell
@@ -4546,32 +4527,6 @@ func draw_buildable_hints(type_id: String) -> void:
 	hint.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	highlights.add_child(hint)
 
-func draw_farm_site_markers() -> void:
-	# Bright markers on the farm lots that still need clearing, so the player
-	# clears exactly the 2x2 lots where a field or barn can stand.
-	var sites: Array[Vector2i] = game.territory.farm_campaign_sites()
-	var count := 6 if game.territory.farm_start_ready_once() else 2
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.albedo_color = Color(1.0, 0.78, 0.2, 0.6)
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	for index in range(mini(count, sites.size())):
-		for dy in range(2):
-			for dx in range(2):
-				var col: int = sites[index].x + dx
-				var row: int = sites[index].y + dy
-				if not game.territory.in_bounds(col, row) or game.territory.state_at(col, row) != "forest":
-					continue
-				var patch := MeshInstance3D.new()
-				var mesh := PlaneMesh.new()
-				mesh.size = Vector2(TerritoryGrid.CELL_SIZE - 0.6, TerritoryGrid.CELL_SIZE - 0.6)
-				patch.mesh = mesh
-				patch.material_override = material
-				patch.position = game.territory.cell_world(col, row) + Vector3(0, 0.3, 0)
-				patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				highlights.add_child(patch)
-
 func make_ghost(object: Node3D, color: Color) -> void:
 	object.interaction_area.collision_layer = 0
 	var material := StandardMaterial3D.new()
@@ -5621,16 +5576,22 @@ func start_quest() -> void:
 	if quest_game != null or not game.quest_available():
 		return
 	var kind: String = game.quest_kind()
-	quest_game = AmbulanceDrive.new() if kind == "ambulance" else (PoliceChase.new() if kind == "police" else QuestGame.new())
+	quest_game = quest_script(kind).new()
 	screen.add_child(quest_game)
 	quest_game.setup(kind, game.language)
 	quest_game.finished.connect(on_quest_finished)
 	quest_button.visible = false
 
+func quest_script(kind: String) -> GDScript:
+	match kind:
+		"ambulance": return AmbulanceDrive
+		"police": return PoliceChase
+		"fire": return FireRescue
+		"pizza": return PizzaCourier
+	return QuestGame
+
 func quest_title(kind: String) -> String:
-	if kind == "police":
-		return PoliceChase.title_of(kind, game.language)
-	return QuestGame.title_of(kind, game.language)
+	return quest_script(kind).title_of(kind, game.language)
 
 func on_quest_finished(kind: String, success: bool) -> void:
 	if quest_game != null:

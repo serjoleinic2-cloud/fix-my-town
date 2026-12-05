@@ -43,6 +43,16 @@ var bar_materials: Array[StandardMaterial3D] = []
 var houses: Array[Dictionary] = []
 var active: Array[Dictionary] = []
 var rng := RandomNumberGenerator.new()
+var goal := GOAL
+var max_missed := MAX_MISSED
+var cure_time := CURE_TIME
+var duration := DURATION
+var infection_life := INFECTION_LIFE
+var max_active := MAX_ACTIVE
+var marker_glyph := "🦠"
+var marker_color := Color("7be36b")
+var marker_emission := Color("39b54a")
+var score_glyph := "✚"
 
 # car state (x, z plane); forward = (sin h, cos h)
 var car_pos := Vector2(0.0, 30.0)
@@ -79,6 +89,7 @@ func setup(kind_id: String, lang: String) -> void:
 	kind = kind_id
 	language = lang
 	rng.randomize()
+	time_left = duration
 	var view := get_viewport_rect().size
 	position = Vector2.ZERO
 	size = view
@@ -399,6 +410,9 @@ func body_part(parent: Node3D, pos: Vector3, scale: Vector3, color: Color) -> vo
 
 # ---------------------------------------------------------------- hud
 
+func hint_text() -> String:
+	return "Тяните джойстик туда, куда ехать (вверх экрана — на север). У дома с вирусом 🦠 остановитесь и отпустите джойстик — лечение 5 сек." if language == "ru" else "Drive to infected houses 🦠, stop at the entrance and release the joystick: healing takes 5 s."
+
 func build_hud(view: Vector2) -> void:
 	var top := HBoxContainer.new()
 	top.position = Vector2(16, 14)
@@ -425,7 +439,7 @@ func build_hud(view: Vector2) -> void:
 	hint_label.position.y = 66
 	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint_label.text = "Тяните джойстик туда, куда ехать (вверх экрана — на север). У дома с вирусом 🦠 остановитесь и отпустите джойстик — лечение 5 сек." if language == "ru" else "Drive to infected houses 🦠, stop at the entrance and release the joystick: healing takes 5 s."
+	hint_label.text = hint_text()
 	add_child(hint_label)
 	var quit := Button.new()
 	quit.text = "✕"
@@ -538,8 +552,8 @@ func draw_overlay() -> void:
 		if inside:
 			if cure_progress > 0.0 and entry == nearest_cure_target():
 				overlay.draw_circle(screen_pos, 30.0, Color(0, 0, 0, 0.6))
-				overlay.draw_arc(screen_pos, 34.0, -PI / 2.0, -PI / 2.0 + TAU * cure_progress / CURE_TIME, 40, Color("6bd66b"), 9.0)
-				overlay.draw_string(ThemeDB.fallback_font, screen_pos + Vector2(-8, 10), str(ceili(CURE_TIME - cure_progress)), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color.WHITE)
+				overlay.draw_arc(screen_pos, 34.0, -PI / 2.0, -PI / 2.0 + TAU * cure_progress / cure_time, 40, Color("6bd66b"), 9.0)
+				overlay.draw_string(ThemeDB.fallback_font, screen_pos + Vector2(-8, 10), str(ceili(cure_time - cure_progress)), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color.WHITE)
 			continue
 		var centre := view * 0.5
 		var direction: Vector2 = (screen_pos - centre)
@@ -555,13 +569,13 @@ func draw_overlay() -> void:
 			t = minf(t, (view.y * 0.5 - margin - 40.0) / absf(direction.y))
 		var tip := centre + direction * t
 		var side := Vector2(-direction.y, direction.x)
-		overlay.draw_colored_polygon(PackedVector2Array([tip + direction * 18.0, tip - direction * 14.0 + side * 16.0, tip - direction * 14.0 - side * 16.0]), Color("7be36b"))
-		overlay.draw_string(ThemeDB.fallback_font, tip - direction * 30.0 - Vector2(9, -8), "🦠", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color.WHITE)
+		overlay.draw_colored_polygon(PackedVector2Array([tip + direction * 18.0, tip - direction * 14.0 + side * 16.0, tip - direction * 14.0 - side * 16.0]), marker_color)
+		overlay.draw_string(ThemeDB.fallback_font, tip - direction * 30.0 - Vector2(9, -8), marker_glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color.WHITE)
 
 func refresh_labels() -> void:
 	timer_label.text = "⏱ %d" % ceili(time_left)
 	# Healed houses as a plus counter, remaining lives as filled/empty dots.
-	score_label.text = "✚ %d/%d   %s%s" % [score, GOAL, "●".repeat(maxi(0, MAX_MISSED - missed)), "○".repeat(mini(missed, MAX_MISSED))]
+	score_label.text = score_glyph + " %d/%d   %s%s" % [score, goal, "●".repeat(maxi(0, max_missed - missed)), "○".repeat(mini(missed, max_missed))]
 
 # ---------------------------------------------------------------- game
 
@@ -575,16 +589,14 @@ func spawn_infection() -> void:
 			candidates.append(house)
 	if candidates.is_empty():
 		return
-	var house: Dictionary = candidates[rng.randi_range(0, candidates.size() - 1)]
-	house.infected = true
-	house.age = 0.0
+	ignite(candidates[rng.randi_range(0, candidates.size() - 1)])
+
+func make_marker() -> Node3D:
 	var virus := Node3D.new()
-	var centre: Vector3 = house.centre
-	virus.position = centre + Vector3(0, float(house.height) + 4.0, 0)
 	var material := StandardMaterial3D.new()
-	material.albedo_color = Color("7be36b")
+	material.albedo_color = marker_color
 	material.emission_enabled = true
-	material.emission = Color("39b54a")
+	material.emission = marker_emission
 	material.emission_energy_multiplier = 1.2
 	var core := MeshInstance3D.new()
 	var sphere := SphereMesh.new()
@@ -607,6 +619,14 @@ func spawn_infection() -> void:
 		var a := float(i) / 8.0 * TAU
 		spike.position = Vector3(cos(a) * 1.15, sin(a * 2.0) * 0.5, sin(a) * 1.15)
 		virus.add_child(spike)
+	return virus
+
+func ignite(house: Dictionary) -> void:
+	house.infected = true
+	house.age = 0.0
+	var virus := make_marker()
+	var centre: Vector3 = house.centre
+	virus.position = centre + Vector3(0, float(house.height) + 4.0, 0)
 	viewport_3d.get_child(0).add_child(virus)
 	house.node = virus
 	var ring := MeshInstance3D.new()
@@ -617,9 +637,9 @@ func spawn_infection() -> void:
 	torus.ring_segments = 6
 	ring.mesh = torus
 	var ring_material := StandardMaterial3D.new()
-	ring_material.albedo_color = Color("7be36b")
+	ring_material.albedo_color = marker_color
 	ring_material.emission_enabled = true
-	ring_material.emission = Color("39b54a")
+	ring_material.emission = marker_emission
 	ring_material.emission_energy_multiplier = 1.0
 	ring_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	ring.material_override = ring_material
@@ -656,21 +676,21 @@ func _process(delta: float) -> void:
 	update_cure(dt, input)
 	update_world(dt)
 	spawn_clock -= dt
-	if spawn_clock <= 0.0 and active.size() < MAX_ACTIVE:
+	if spawn_clock <= 0.0 and active.size() < max_active:
 		spawn_infection()
 		spawn_clock = rng.randf_range(6.0, 10.0)
 	for entry in active.duplicate():
 		entry.age = float(entry.age) + dt
-		if float(entry.age) >= INFECTION_LIFE:
+		if float(entry.age) >= infection_life:
 			clear_infection(entry)
 			missed += 1
 			spawn_infection()
 	update_camera(dt * 4.0)
 	refresh_labels()
 	overlay.queue_redraw()
-	if score >= GOAL:
+	if score >= goal:
 		_end(true)
-	elif missed > MAX_MISSED or time_left <= 0.0:
+	elif missed > max_missed or time_left <= 0.0:
 		_end(false)
 
 func keyboard_input() -> Vector2:
@@ -746,7 +766,7 @@ func update_cure(dt: float, input: Vector2) -> void:
 	var still := absf(speed) < 0.7 and input.length() < 0.12
 	if still:
 		cure_progress += dt
-		if cure_progress >= CURE_TIME:
+		if cure_progress >= cure_time:
 			cure_progress = 0.0
 			clear_infection(target)
 			score += 1
@@ -760,7 +780,7 @@ func hint_for(_near: bool) -> void:
 func update_world(dt: float) -> void:
 	siren_clock += dt
 	spark_cooldown = maxf(0.0, spark_cooldown - dt)
-	hint_label.visible = time_left > DURATION - 9.0
+	hint_label.visible = time_left > duration - 9.0
 	var phase := int(siren_clock * 4.0) % 2
 	if bar_materials.size() == 2:
 		bar_materials[0].emission_energy_multiplier = 2.6 if phase == 0 else 0.15

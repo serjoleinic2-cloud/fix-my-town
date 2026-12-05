@@ -3998,6 +3998,10 @@ func load_game() -> bool:
 		campaign_finished = false
 		campaign_complete_pending = true
 		campaign_completed_stage = 11
+	# Any earlier build that treated a middle chapter as the finale: reopen the
+	# campaign so the chapter completes (or continues) normally.
+	elif campaign_finished and campaign_stage < MAX_CAMPAIGN_STAGE:
+		campaign_finished = false
 	renewal_credits = clampi(int(data.get("renewal_credits", 0)), 0, 1000000)
 	subsidy_debt = loaded_subsidy_debt
 	subsidy_threshold = loaded_subsidy_threshold

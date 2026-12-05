@@ -4987,6 +4987,7 @@ func _process(delta: float) -> void:
 			diagnostic_clock = 0
 			print("FMT_METRICS ", JSON.stringify({"quality": quality, "fps": Engine.get_frames_per_second(), "citizens_pool": citizen_pool.get_child_count() if citizen_pool != null else 0, "citizens_on_screen": on_screen_citizen_count(), "map_size": str(viewport_container.get_child(0).size), "draw_calls": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), "safe_top": safe_top, "safe_bottom": safe_bottom, "selection": selection_kind, "job": game.job, "leak_fixed": game.leak_fixed, "signal_fixed": game.signal_fixed}))
 			print("FMT_PROF ", JSON.stringify(prof_report()))
+			print("FMT_CAMPAIGN ", JSON.stringify({"stage": game.campaign_stage, "empty_city_mode": game.empty_city_mode, "pending": game.campaign_complete_pending, "finished": game.campaign_finished, "goal_met": game.campaign_stage_goal_met(), "farm_module0": game.farm_module_built(0), "farm_road": game.external_locations.road_built("farm_campus"), "intro_ack": game.campaign_intro_acknowledged_stage}))
 	scenery.traffic_controller.signal_fixed = game.signal_fixed
 	scenery.traffic_controller.service_position = car.position if car != null else Vector3(1000, 0, 1000)
 	scenery.traffic_controller.service_active = game.job != "" and game.job != "fire" and car != null

@@ -223,7 +223,7 @@ func build_module(location_id: String, index: int) -> void:
 # A location is "linked" when a city street reaches the cell next to it.
 const GATES := {
 	"energy_complex": Vector2(0.0, -39.0), "rail_depot": Vector2(19.0, -28.0), "airport": Vector2(-48.0, 0.0),
-	"farm_campus": Vector2(95.0, 43.0), "port": Vector2(95.0, 133.0)
+	"farm_campus": Vector2(95.0, 43.0), "port": Vector2(95.0, 148.8)
 }
 const UNLINKED_FACTOR := 0.5
 var linked := {}
@@ -232,7 +232,7 @@ var linked := {}
 # city bank 10 m beyond the river axis (river_x is the world x of that axis).
 static func gate_point(location_id: String, river_x: float = 58.0) -> Vector2:
 	if location_id == "port":
-		return Vector2(clampf(river_x, 35.0, 61.0) - 10.0, 134.4)
+		return Vector2(clampf(river_x, 35.0, 61.0) - 10.0, 148.8)
 	return GATES.get(location_id, Vector2.ZERO)
 
 static func gate_cell(location_id: String, river_x: float = 58.0) -> Vector2i:

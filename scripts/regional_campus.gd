@@ -11,7 +11,7 @@ const Art = preload("res://scripts/art.gd")
 const ExternalLocations = preload("res://scripts/external_locations.gd")
 
 const YAW := {"airport": PI * 0.5, "rail_depot": -PI * 0.5, "energy_complex": 0.0, "farm_campus": PI, "port": PI}
-const ROAD_LENGTH := {"airport": 34.0, "rail_depot": 58.0, "energy_complex": 50.0, "farm_campus": 46.0, "port": 34.0}
+const ROAD_LENGTH := {"airport": 34.0, "rail_depot": 58.0, "energy_complex": 50.0, "farm_campus": 46.0, "port": 18.4}
 const PAD_COLOR := {"airport": Color("8e9a86"), "rail_depot": Color("958f7f"), "energy_complex": Color("8d9b84"), "farm_campus": Color("86a059"), "port": Color("9aa3a0")}
 
 var location_id: String = ""
@@ -243,7 +243,7 @@ const ROAD_SEGMENT := 4.8
 var road_segments: Array[Dictionary] = []
 var road_vehicles: Array[Node3D] = []
 
-const PORT_LEG_Z := 55.6
+const PORT_LEG_Z := 41.2
 
 var leg_segments: Array[Dictionary] = []
 

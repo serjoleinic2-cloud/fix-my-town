@@ -64,6 +64,14 @@ var fire_ruins: Dictionary = {}
 var fire_jobs: Dictionary = {}
 var jam_cleared: Dictionary = {}
 var police_job: Dictionary = {}
+# The police helicopter flies straight to a heavy case, ignoring roads and
+# traffic, clears it (including a stuck police car) and flies home.
+const HELI_COST := 600
+const HELI_SPEED := 9.0
+const HELI_HOVER := 2.5
+const HELI_COOLDOWN := 30.0
+var heli_job: Dictionary = {}
+var heli_cooldown := 0.0
 var construction_job: Dictionary = {}
 var parallel_construction_jobs: Array[Dictionary] = []
 var construction_batch := false
@@ -172,6 +180,8 @@ func start_empty_city() -> void:
 	fire_ruins.clear()
 	fire_jobs.clear()
 	police_job.clear()
+	heli_job.clear()
+	heli_cooldown = 0.0
 	jam_cleared.clear()
 	construction_job.clear()
 	parallel_construction_jobs.clear()
@@ -2929,6 +2939,76 @@ func nearest_station_center(types: Array, point: Vector3) -> Vector3:
 			return territory.building_center(ordered[0])
 	return Vector3.INF
 
+func heli_target_valid(incident_id: String) -> bool:
+	if jam_cleared.has(incident_id) and not bool(jam_cleared[incident_id]):
+		return true
+	if incidents.has(incident_id):
+		var kind := str(incidents[incident_id].get("type", ""))
+		return kind in ["strike", "traffic_jam"] and str(incidents[incident_id].get("state", "new")) != "resolved"
+	return false
+
+func can_call_helicopter(incident_id: String) -> bool:
+	return heli_job.is_empty() and heli_cooldown <= 0.0 and budget >= HELI_COST and has_police_base() and heli_target_valid(incident_id)
+
+func has_police_base() -> bool:
+	return has_service_building("police_station")
+
+func call_helicopter(incident_id: String) -> bool:
+	if not can_call_helicopter(incident_id):
+		return false
+	var target_id := incident_id
+	if incidents.has(incident_id):
+		target_id = str(incidents[incident_id].get("target_id", incident_id))
+	var target_world := building_world_for_id(target_id)
+	if target_world.is_equal_approx(Vector3.ZERO):
+		return false
+	var origin_world := Vector3.INF
+	for type_id in ["police_station", "depot"]:
+		var ordered := stations_by_distance(type_id, target_world)
+		if not ordered.is_empty():
+			origin_world = territory.building_center(ordered[0])
+			break
+	if origin_world == Vector3.INF:
+		return false
+	budget -= HELI_COST
+	var origin := DistrictWorld.logical_position(origin_world)
+	heli_job = {"incident_id": incident_id, "origin": origin, "target": DistrictWorld.logical_position(target_world), "pos": origin, "phase": "fly", "left": HELI_HOVER}
+	save_game()
+	return true
+
+func advance_helicopter(delta: float) -> bool:
+	if heli_cooldown > 0.0:
+		heli_cooldown = maxf(0.0, heli_cooldown - delta)
+	if heli_job.is_empty():
+		return false
+	var pos: Vector3 = heli_job.pos
+	match str(heli_job.phase):
+		"fly":
+			pos = pos.move_toward(heli_job.target, delta * HELI_SPEED)
+			heli_job.pos = pos
+			if pos.distance_to(heli_job.target) < 0.05:
+				heli_job.phase = "hover"
+		"hover":
+			heli_job.left = float(heli_job.left) - delta
+			if float(heli_job.left) <= 0.0:
+				var incident_id := str(heli_job.incident_id)
+				if jam_cleared.has(incident_id):
+					jam_cleared[incident_id] = true
+				elif incidents.has(incident_id):
+					resolve_problem(incident_id, "helicopter_response")
+				# the helicopter also frees a police car that is stuck in traffic
+				police_job = {}
+				heli_job.phase = "return"
+				return true
+		"return":
+			pos = pos.move_toward(heli_job.origin, delta * HELI_SPEED * 1.3)
+			heli_job.pos = pos
+			if pos.distance_to(heli_job.origin) < 0.05:
+				heli_job = {}
+				heli_cooldown = HELI_COOLDOWN
+				return true
+	return false
+
 func dispatch_police(incident_id: String) -> bool:
 	var is_riot := incidents.has(incident_id) and str(incidents[incident_id].get("type", "")) == "strike" and str(incidents[incident_id].get("state", "new")) != "resolved"
 	if (not is_riot and (not jam_cleared.has(incident_id) or bool(jam_cleared[incident_id]))) or not police_job.is_empty():
@@ -3241,6 +3321,8 @@ func tick(delta: float, movement_allowed: bool = true, movement_fraction: float 
 					assignment.phase = "return"
 					changed = true
 		fire_jobs[identifier] = assignment
+	if advance_helicopter(delta):
+		changed = true
 	if not police_job.is_empty():
 		if not police_target_still_active():
 			if begin_police_return():
@@ -3648,6 +3730,11 @@ func _save_game_inner() -> void:
 		var assigned_vehicle: Vector3 = assignment.vehicle
 		assignment.vehicle = [assigned_vehicle.x, assigned_vehicle.y, assigned_vehicle.z]
 		encoded_fire_jobs[str(identifier)] = assignment
+	var encoded_heli_job := heli_job.duplicate(true)
+	for key in ["origin", "target", "pos"]:
+		if encoded_heli_job.has(key):
+			var point: Vector3 = encoded_heli_job[key]
+			encoded_heli_job[key] = [point.x, point.y, point.z]
 	var encoded_police_job := police_job.duplicate(true)
 	if not encoded_police_job.is_empty():
 		var police_points: Array = []
@@ -3664,7 +3751,7 @@ func _save_game_inner() -> void:
 		"signal_fixed": signal_fixed, "buildings": buildings, "job": job, "job_phase": job_phase, "route": points, "target_instance_id": target_instance_id, "depot_instance_id": depot_instance_id,
 		"route_index": route_index, "vehicle": [vehicle.x, vehicle.y, vehicle.z],
 		"repair_left": repair_left, "job_problem_id": job_problem_id, "income_clock": income_clock, "service_neglect_clock": service_neglect_clock, "housing_neglect_clock": housing_neglect_clock, "housing_neglect": housing_neglect, "public_discontent_clock": public_discontent_clock, "transit": transit.data(), "fire_triggered": fire_triggered, "fires": active_fires, "fire_damage": fire_damage,
-		"fire_ruins": fire_ruins, "fire_jobs": encoded_fire_jobs, "job_vehicle_id": job_vehicle_id, "jam_cleared": jam_cleared, "police_job": encoded_police_job, "construction_job": construction_job, "parallel_construction_jobs": parallel_construction_jobs, "boosts": boosts, "quest_ready": quest_ready, "quest_serial": quest_serial, "crystals": crystals, "quest_ambulance_only": true,
+		"fire_ruins": fire_ruins, "fire_jobs": encoded_fire_jobs, "job_vehicle_id": job_vehicle_id, "jam_cleared": jam_cleared, "police_job": encoded_police_job, "heli_job": encoded_heli_job, "construction_job": construction_job, "parallel_construction_jobs": parallel_construction_jobs, "boosts": boosts, "quest_ready": quest_ready, "quest_serial": quest_serial, "crystals": crystals, "quest_ambulance_only": true,
 		"incident_seed": incident_seed, "incident_rng_state": str(incident_rng.state), "incident_clock": incident_clock, "incidents": incidents,
 		"last_incident_type": last_incident_type, "incident_type_cooldowns": incident_type_cooldowns, "fire_cooldown_left": fire_cooldown_left, "farm_stock": farm_stock, "day_time": day_time, "battery_charge": battery_charge, "farm_grain": farm_grain, "farm_flour": farm_flour, "farm_blueprint": farm_blueprint, "season_days": season_days, "market_order_amount": market_order_amount, "market_order_reward": market_order_reward, "market_order_days_left": market_order_days_left, "market_order_fresh": market_order_fresh, "market_order_id": market_order_id, "market_order_serial": market_order_serial, "market_order_history": market_order_history, "notification_history": notification_history,
 		"district_house_limit": district_house_limit, "district_tasks": district_tasks, "external_locations": external_locations.data()}
@@ -4084,6 +4171,20 @@ func load_game() -> bool:
 	fire_jobs = loaded_fire_jobs
 	jam_cleared = loaded_jam_cleared
 	police_job = loaded_police_job
+	heli_job = {}
+	heli_cooldown = 0.0
+	var raw_heli: Variant = data.get("heli_job", {})
+	if raw_heli is Dictionary and not raw_heli.is_empty():
+		var valid_heli := true
+		var restored := {"incident_id": str(raw_heli.get("incident_id", "")), "phase": str(raw_heli.get("phase", "fly")), "left": float(raw_heli.get("left", HELI_HOVER))}
+		for key in ["origin", "target", "pos"]:
+			var raw_point: Variant = raw_heli.get(key, [])
+			if raw_point is Array and raw_point.size() == 3:
+				restored[key] = Vector3(float(raw_point[0]), float(raw_point[1]), float(raw_point[2]))
+			else:
+				valid_heli = false
+		if valid_heli and str(restored.phase) in ["fly", "hover", "return"]:
+			heli_job = restored
 	# Older saves stored a return trip by reversing the outbound points and then
 	# appending the station centre. Rebuild it from the nearest road cells so a
 	# loaded patrol never cuts diagonally through the station or nearby lots.

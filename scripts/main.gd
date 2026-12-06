@@ -14,6 +14,7 @@ const ExternalLocations = preload("res://scripts/external_locations.gd")
 const SaveTransfer = preload("res://scripts/save_transfer.gd")
 const QuestGame = preload("res://scripts/quest_game.gd")
 const AmbulanceDrive = preload("res://scripts/ambulance_drive.gd")
+const HelicopterModel = preload("res://scripts/helicopter_model.gd")
 const PoliceChase = preload("res://scripts/police_chase.gd")
 const FireRescue = preload("res://scripts/fire_rescue.gd")
 const PizzaCourier = preload("res://scripts/pizza_courier.gd")
@@ -4153,10 +4154,13 @@ func build_sheet() -> void:
 		var call_police := button(sheet_column, tr_text("Вызвать полицию", "Call police") if police_available else tr_text("Построить участок", "Build police station"), call_police_for_jam if police_available else open_police_station_build, true)
 		call_police.name = "CallPolice"
 		call_police.disabled = police_available and (not game.police_job.is_empty() or bool(game.jam_cleared.get(selected_fire_id, false)))
+		if police_available:
+			add_helicopter_button(selected_fire_id)
 	elif selection_kind == "police_vehicle":
-		action_height = 190
+		action_height = 300
 		header(tr_text("Патруль", "Police patrol"))
 		label(20, sheet_column, tr_text("Едет освобождать дорогу", "Clearing the road"))
+		add_helicopter_button(str(game.police_job.get("incident_id", "")))
 	elif selection_kind == "city_problem":
 		build_city_problem_sheet()
 	elif selection_kind in ["signal", "leak"]:
@@ -4699,11 +4703,31 @@ func build_city_problem_sheet() -> void:
 		action_button.disabled = game.has_service_building("depot") and (game.job != "" or game.service_route(target_id).is_empty())
 	elif kind == "strike":
 		action_button.disabled = game.has_service_building("police_station") and (not game.police_job.is_empty() or not game.incidents.has(selected_problem_id))
+	if kind in ["strike", "traffic_jam"] and game.has_service_building("police_station"):
+		add_helicopter_button(selected_problem_id)
 	button(sheet_column, t("cancel"), close_sheet)
 
 func city_problem_time_text(incident: Dictionary) -> String:
 	var remaining := float(incident.get("reaction_left", 0.0))
 	return tr_text("Время на реакцию: %d сек.", "Time to respond: %d sec.") % ceili(remaining) if remaining > 0 else tr_text("Последствия нарастают постепенно", "Consequences are building gradually")
+
+func add_helicopter_button(incident_id: String) -> void:
+	var text := tr_text("Вызвать вертолёт · $%d", "Call helicopter · $%d") % game.HELI_COST
+	var heli_button := button(sheet_column, text, call_helicopter.bind(incident_id), true)
+	heli_button.name = "CallHelicopter"
+	heli_button.disabled = not game.can_call_helicopter(incident_id)
+	if not game.heli_job.is_empty():
+		heli_button.text = tr_text("Вертолёт уже в воздухе", "Helicopter is airborne")
+	elif game.heli_cooldown > 0.0:
+		heli_button.text = tr_text("Вертолёт заправляется…", "Helicopter is refuelling…")
+
+func call_helicopter(incident_id: String) -> void:
+	if game.call_helicopter(incident_id):
+		audio.play("siren", "Effects", game.heli_job.pos)
+		close_sheet()
+	else:
+		audio.play_ui("deny")
+		refresh()
 
 func call_police_for_jam() -> void:
 	if game.dispatch_police(selected_fire_id):
@@ -4823,6 +4847,35 @@ func sync_police_vehicle() -> void:
 	police.set_emergency_lights(game.police_job.phase == "travel", elapsed)
 	if audio != null:
 		audio.set_loop("police_siren", "siren", "Effects", game.police_job.phase == "travel", game.police_job.vehicle, 0.3)
+
+func sync_helicopter() -> void:
+	var heli := world.get_node_or_null("PoliceHelicopter") as Node3D
+	if game.heli_job.is_empty():
+		if heli != null:
+			heli.queue_free()
+		if audio != null:
+			audio.set_loop("heli", "siren", "Effects", false)
+		return
+	if heli == null:
+		heli = HelicopterModel.build()
+		world.add_child(heli)
+	var here: Vector3 = map_position(game.heli_job.pos)
+	var phase := str(game.heli_job.phase)
+	var goal: Vector3 = map_position(game.heli_job.target if phase == "fly" else game.heli_job.origin)
+	var direction := goal - here
+	if phase != "hover" and direction.length() > 0.05:
+		var wanted := atan2(direction.x, direction.z)
+		heli.rotation.y = lerp_angle(heli.rotation.y, wanted, 0.12)
+	heli.position = here
+	var body := heli.get_node("Body") as Node3D
+	(body.get_node("Rotor") as Node3D).rotation.y += 0.9
+	(body.get_node("TailRotor") as Node3D).rotation.x += 0.9
+	body.position.y = 7.5 + sin(elapsed * 3.0) * 0.12
+	body.rotation.x = 0.1 if phase != "hover" else 0.0
+	var blink := int(elapsed * 4.0) % 2 == 0
+	(body.get_node("LightBlue") as MeshInstance3D).visible = blink
+	(body.get_node("LightRed") as MeshInstance3D).visible = not blink
+	(heli.get_node("Beam") as Node3D).visible = phase == "hover"
 
 func sync_service_vehicle_parking() -> void:
 	if game == null or territory_visuals == null:
@@ -4999,7 +5052,7 @@ func _process(delta: float) -> void:
 	if not game.police_job.is_empty():
 		var police_actor_id := "police_" + str(game.police_job.get("depot_instance_id", ""))
 		if game.police_job.phase == "clearing":
-			scenery.traffic_controller.blocking_positions.append({"id": police_actor_id, "position": map_position(game.police_job.vehicle), "half_extents": scenery.traffic_controller.service_half_extents("police_car", "H")})
+			# The patrol pulls over to the kerb while clearing: it must not become the jam itself.
 			fire_motion["police"] = 1.0
 		if game.police_job.phase in ["travel", "return"] and int(game.police_job.route_index) < game.police_job.route.size():
 			var police_current := map_position(game.police_job.vehicle)
@@ -5098,6 +5151,7 @@ func _process(delta: float) -> void:
 	pf("fire_nodes", _pt)
 	_pt = Time.get_ticks_usec()
 	sync_police_vehicle()
+	sync_helicopter()
 	pf("police_vehicle", _pt)
 	_pt = Time.get_ticks_usec()
 	sync_service_vehicle_parking()

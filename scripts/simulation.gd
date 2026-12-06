@@ -536,9 +536,37 @@ func grant_campaign_stage_reward(stage: int) -> int:
 	campaign_reward_granted_stage = stage
 	return reward
 
+# Crystals: earned in the mini games, paid to finish a campaign stage.
+# Stages 1-3 (tutorial) are free. CRYSTAL_NEED_SCALE is kept small while the
+# game is being tested; raise it (x6..x10) before release so later stages
+# take hours instead of minutes.
+const CRYSTAL_NEED_SCALE := 1.0
+var crystals := 0
+
+func campaign_crystal_need(stage: int = -1) -> int:
+	var value := campaign_stage if stage < 0 else stage
+	if value <= 3:
+		return 0
+	return int(round(float(value - 1) * CRYSTAL_NEED_SCALE))
+
+func campaign_crystals_ok() -> bool:
+	return crystals >= campaign_crystal_need()
+
+func campaign_total_progress() -> float:
+	var need := campaign_crystal_need()
+	if need <= 0:
+		return campaign_stage_progress()
+	return (campaign_stage_progress() + minf(1.0, float(crystals) / float(need))) * 0.5
+
+func add_crystals(amount: int) -> void:
+	crystals = maxi(0, crystals + amount)
+
 func evaluate_campaign_stage() -> void:
 	if not empty_city_mode or campaign_complete_pending or campaign_finished or not campaign_stage_goal_met():
 		return
+	if not campaign_crystals_ok():
+		return
+	crystals -= campaign_crystal_need()
 	campaign_complete_pending = true
 	campaign_completed_stage = campaign_stage
 	campaign_star_rating = campaign_stars_for_time(campaign_elapsed_seconds)
@@ -1759,17 +1787,35 @@ var parallel_finished: Array[Dictionary] = []
 # Timed arcade quests: next one becomes available at this unix time.
 # Only the 3D ambulance game is active for now; fire and pizza quests need rework.
 const QUEST_ROTATION := ["ambulance", "police", "fire", "pizza"]
-const QUEST_COOLDOWN := 600
-var quest_next_unix := 0
+const QUEST_COOLDOWN := 240
 var quest_serial := 0
 
-func quest_available() -> bool:
-	if quest_next_unix <= 0:
-		quest_next_unix = int(Time.get_unix_time_from_system()) + 120
-	return int(Time.get_unix_time_from_system()) >= quest_next_unix and territory.buildings.size() >= 3
+# A mini game appears only when its service or building has been built.
+const QUEST_BUILDINGS := {"ambulance": "hospital", "police": "police_station", "fire": "fire_station", "pizza": "pizzeria"}
+var quest_ready: Dictionary = {}
+var quest_current := ""
+
+func quest_unlocked(kind: String) -> bool:
+	var type_id: String = QUEST_BUILDINGS.get(kind, "")
+	for entry: Dictionary in territory.buildings:
+		if str(entry.get("type_id", "")) == type_id:
+			return true
+	return false
 
 func quest_kind() -> String:
-	return QUEST_ROTATION[quest_serial % QUEST_ROTATION.size()]
+	var now := int(Time.get_unix_time_from_system())
+	for step in range(QUEST_ROTATION.size()):
+		var kind: String = QUEST_ROTATION[(quest_serial + step) % QUEST_ROTATION.size()]
+		if quest_unlocked(kind) and int(quest_ready.get(kind, 0)) <= now:
+			quest_current = kind
+			return kind
+	return ""
+
+func quest_available() -> bool:
+	return quest_kind() != ""
+
+func quest_crystal_reward(success: bool) -> int:
+	return (4 + campaign_stage / 4) if success else 1
 
 func quest_reward(kind: String) -> Dictionary:
 	match kind:
@@ -1780,10 +1826,14 @@ func quest_reward(kind: String) -> Dictionary:
 	return {"cash": 400 + 60 * maxi(1, city_level())}
 
 func finish_quest(success: bool) -> Dictionary:
-	var kind := quest_kind()
+	var kind := quest_current if quest_current != "" else quest_kind()
 	var reward := quest_reward(kind) if success else {}
+	reward["crystals"] = quest_crystal_reward(success)
+	add_crystals(int(reward.crystals))
 	quest_serial += 1
-	quest_next_unix = int(Time.get_unix_time_from_system()) + (QUEST_COOLDOWN if success else QUEST_COOLDOWN / 2)
+	quest_ready[kind] = int(Time.get_unix_time_from_system()) + (QUEST_COOLDOWN if success else QUEST_COOLDOWN / 2)
+	quest_current = ""
+	evaluate_campaign_stage()
 	if reward.has("cash"):
 		budget += int(reward.cash)
 	elif reward.has("boost"):
@@ -3614,7 +3664,7 @@ func _save_game_inner() -> void:
 		"signal_fixed": signal_fixed, "buildings": buildings, "job": job, "job_phase": job_phase, "route": points, "target_instance_id": target_instance_id, "depot_instance_id": depot_instance_id,
 		"route_index": route_index, "vehicle": [vehicle.x, vehicle.y, vehicle.z],
 		"repair_left": repair_left, "job_problem_id": job_problem_id, "income_clock": income_clock, "service_neglect_clock": service_neglect_clock, "housing_neglect_clock": housing_neglect_clock, "housing_neglect": housing_neglect, "public_discontent_clock": public_discontent_clock, "transit": transit.data(), "fire_triggered": fire_triggered, "fires": active_fires, "fire_damage": fire_damage,
-		"fire_ruins": fire_ruins, "fire_jobs": encoded_fire_jobs, "job_vehicle_id": job_vehicle_id, "jam_cleared": jam_cleared, "police_job": encoded_police_job, "construction_job": construction_job, "parallel_construction_jobs": parallel_construction_jobs, "boosts": boosts, "quest_next_unix": quest_next_unix, "quest_serial": quest_serial, "quest_ambulance_only": true,
+		"fire_ruins": fire_ruins, "fire_jobs": encoded_fire_jobs, "job_vehicle_id": job_vehicle_id, "jam_cleared": jam_cleared, "police_job": encoded_police_job, "construction_job": construction_job, "parallel_construction_jobs": parallel_construction_jobs, "boosts": boosts, "quest_ready": quest_ready, "quest_serial": quest_serial, "crystals": crystals, "quest_ambulance_only": true,
 		"incident_seed": incident_seed, "incident_rng_state": str(incident_rng.state), "incident_clock": incident_clock, "incidents": incidents,
 		"last_incident_type": last_incident_type, "incident_type_cooldowns": incident_type_cooldowns, "fire_cooldown_left": fire_cooldown_left, "farm_stock": farm_stock, "day_time": day_time, "battery_charge": battery_charge, "farm_grain": farm_grain, "farm_flour": farm_flour, "farm_blueprint": farm_blueprint, "season_days": season_days, "market_order_amount": market_order_amount, "market_order_reward": market_order_reward, "market_order_days_left": market_order_days_left, "market_order_fresh": market_order_fresh, "market_order_id": market_order_id, "market_order_serial": market_order_serial, "market_order_history": market_order_history, "notification_history": notification_history,
 		"district_house_limit": district_house_limit, "district_tasks": district_tasks, "external_locations": external_locations.data()}
@@ -4047,9 +4097,11 @@ func load_game() -> bool:
 	for raw_parallel: Variant in data.get("parallel_construction_jobs", []):
 		if raw_parallel is Dictionary and float(raw_parallel.get("remaining", 0.0)) > 0.0 and str(raw_parallel.get("kind", "")) != "departing":
 			parallel_construction_jobs.append(raw_parallel)
-	quest_next_unix = int(data.get("quest_next_unix", 0))
-	if not data.has("quest_ambulance_only"):
-		quest_next_unix = 1  # first launch of the new ambulance game: available at once
+	quest_ready = {}
+	var saved_ready: Dictionary = data.get("quest_ready", {})
+	for ready_kind in saved_ready:
+		quest_ready[str(ready_kind)] = int(saved_ready[ready_kind])
+	crystals = int(data.get("crystals", 0))
 	quest_serial = int(data.get("quest_serial", 0))
 	boosts.clear()
 	var raw_boosts: Variant = data.get("boosts", {})

@@ -582,9 +582,13 @@ func build_ui() -> void:
 	language_button.hide()
 	audio_button = button(controls_row, "☷", open_settings)
 	state_button = button(controls_row, "", toggle_quality)
-	orders_button = button(controls_row, "▤", open_orders_sheet)
+	orders_button = button(controls_row, "", open_orders_sheet)
 	orders_button.name = "OrdersButton"
-	orders_button.tooltip_text = tr_text("Заказы города", "City orders")
+	orders_button.icon = load("res://assets/icons/crystal.svg")
+	orders_button.expand_icon = true
+	orders_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	orders_button.add_theme_constant_override("icon_max_width", 40)
+	orders_button.tooltip_text = tr_text("Кристаллы", "Crystals")
 	boosts_button = button(controls_row, "⚡", open_boosts_sheet)
 	boosts_button.name = "BoostsButton"
 	boosts_button.tooltip_text = tr_text("Бусты", "Boosts")
@@ -677,6 +681,9 @@ func build_ui() -> void:
 	day_clock_label.name = "DayClock"
 	day_clock_label.add_theme_color_override("font_color", INK)
 	day_clock_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	day_clock_label.clip_text = true
+	day_clock_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	day_clock_label.custom_minimum_size.x = 0
 	energy_panel = PanelContainer.new()
 	energy_panel.name = "EnergyCard"
 	energy_panel.add_theme_stylebox_override("panel", style(PAPER, 12))
@@ -844,6 +851,9 @@ func update_layout() -> void:
 	# Compact cards stay close to their content while the time/energy pair gets
 	# the remaining width on wider portrait screens.
 	var compact_width := hud.size.x
+	# The HUD panel may be taller than the size set above if its content needs
+	# more room; everything placed below it follows the real height.
+	var hud_h: float = maxf(hud.size.y, hud.get_combined_minimum_size().y)
 	var time_width := clampf(compact_width * 0.35, 168.0, 184.0)
 	var budget_width := clampf(compact_width * 0.21, 96.0, 104.0)
 	var rating_width := clampf(compact_width * 0.19, 88.0, 96.0)
@@ -857,7 +867,7 @@ func update_layout() -> void:
 	var tool_w: float = maxf(76.0, region_overview_button.get_combined_minimum_size().x)
 	region_overview_button.size.x = tool_w
 	var tool_x: float = size_value.x - safe_right - tool_w
-	var tool_y: float = (safe_top + 78.0) if hud_collapsed else (hud.position.y + hud.size.y + 8.0 + (54.0 if region_overview_active else 0.0))
+	var tool_y: float = (safe_top + 78.0) if hud_collapsed else (hud.position.y + hud_h + 8.0 + (54.0 if region_overview_active else 0.0))
 	region_overview_button.position = Vector2(tool_x, tool_y)
 	region_overview_button.custom_minimum_size = Vector2(76, 62)
 	region_overview_button.size = Vector2(tool_w, 62)
@@ -869,7 +879,7 @@ func update_layout() -> void:
 		var chip_h: float = maxf(46.0, region_chip_row.get_combined_minimum_size().y)
 		region_overview_button.custom_minimum_size = Vector2(chip_w, chip_h)
 		region_overview_button.size = Vector2(chip_w, chip_h)
-		region_overview_button.position = Vector2(hud.position.x + hud.size.x - chip_w, hud.position.y + hud.size.y + 8.0 + chip_h + 8.0)
+		region_overview_button.position = Vector2(hud.position.x + hud.size.x - chip_w, hud.position.y + hud_h + 8.0 + chip_h + 8.0)
 	boosts_button.size = Vector2(68, 62)
 	if hud_collapsed:
 		# Chips share one row with the boosts button at the top of the screen.
@@ -881,7 +891,7 @@ func update_layout() -> void:
 		region_chip_row.columns = ExternalLocations.DEFINITIONS.size()
 		# Locations sit directly under the HUD, as wide as the HUD; the region
 		# button (now a close button) goes below them.
-		region_chip_row.position = Vector2(hud.position.x, hud.position.y + hud.size.y + 8.0)
+		region_chip_row.position = Vector2(hud.position.x, hud.position.y + hud_h + 8.0)
 		var chip_row_h: float = maxf(46.0, region_chip_row.get_combined_minimum_size().y)
 		region_chip_row.size = Vector2(hud.size.x, chip_row_h)
 	var budget_card := hud.find_child("BudgetCard", true, false)
@@ -2743,10 +2753,8 @@ func select_tab(key: String) -> void:
 func update_orders_badge() -> void:
 	if orders_button == null:
 		return
-	var unread := game.unread_order_count()
-	orders_button.text = "▤" if unread <= 0 else "▤ %d" % unread
-	orders_button.add_theme_color_override("font_color", Color("c84c43") if unread > 0 else INK)
-	orders_button.tooltip_text = tr_text("Заказы города · непрочитанных: %d", "City orders · unread: %d") % unread
+	orders_button.text = ""
+	orders_button.tooltip_text = tr_text("Кристаллы", "Crystals")
 
 const BOOST_CATALOG := [
 	{"id": "queue_day", "icon": "🏠", "ru": "Вторая очередь · 24 ч", "en": "Second queue · 24 h", "ru_d": "Две стройки одновременно на сутки.", "en_d": "Two builds at once for a day.", "price": "$0.99", "seconds": 86400},
@@ -3067,6 +3075,8 @@ func catalog_entry_button(parent: Control, type_id: String) -> Button:
 			lock_text = tr_text("Нужен логистический центр", "Logistics center required")
 		elif type_id == "warehouse" and game.logistics_warehouse_count() >= game.logistics_warehouse_limit():
 			lock_text = tr_text("Лимит складов", "Warehouse limit")
+		elif type_id == "logistics_center" and not game.logistics_center_entry().is_empty():
+			lock_text = tr_text("Уже построен (один на город)", "Already built (one per city)")
 		var lock_label := label(14, item, lock_text, true)
 		lock_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 		lock_label.add_theme_color_override("font_color", Color("986f48"))
@@ -3727,12 +3737,14 @@ func refresh() -> void:
 	mission_icon.texture = load("res://assets/icons/ui_" + mission_symbol + ".svg")
 	if game.empty_city_mode:
 		objective.text = tr_text("Этап %d · %s\n%s", "Stage %d · %s\n%s") % [game.campaign_stage, game.campaign_stage_title(), campaign_goal_text(game.campaign_stage)]
+		if game.campaign_crystal_need() > 0:
+			objective.text += "  ◆ %d/%d" % [game.crystals, game.campaign_crystal_need()]
 		objective.add_theme_font_size_override("font_size", 16)
 		objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		objective.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		objective.get_parent().get_node("MissionCounter").text = format_duration(game.campaign_elapsed_seconds)
 		progress_bar.max_value = 1.0
-		progress_bar.value = game.campaign_stage_progress()
+		progress_bar.value = game.campaign_total_progress()
 		mission_icon.texture = load("res://assets/icons/ui_star.svg")
 	else:
 		var completed_steps := int(not leak_active) + int(not signal_active) + int(game.buildings.has("cafe") or game.buildings.has("park"))
@@ -3964,6 +3976,9 @@ func update_campaign_intro() -> void:
 	upgrades.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var goal := label(20, content, tr_text("Главная цель: %s", "Main goal: %s") % campaign_goal_text(game.campaign_stage), true)
 	goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if game.campaign_crystal_need() > 0:
+		var gems_line := label(19, content, tr_text("◆ Кристаллы: %d — собирайте в мини-играх", "◆ Crystals: %d — earn them in mini games") % game.campaign_crystal_need(), true)
+		gems_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var start := flat_button(content, tr_text("Начать развитие", "Start development"), close_campaign_intro, true)
 	start.name = "StartCampaignStage"
 	start.custom_minimum_size.y = 68
@@ -4943,7 +4958,7 @@ func _process(delta: float) -> void:
 			diagnostic_clock = 0
 			print("FMT_METRICS ", JSON.stringify({"quality": quality, "fps": Engine.get_frames_per_second(), "citizens_pool": citizen_pool.get_child_count() if citizen_pool != null else 0, "citizens_on_screen": on_screen_citizen_count(), "map_size": str(viewport_container.get_child(0).size), "draw_calls": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), "safe_top": safe_top, "safe_bottom": safe_bottom, "selection": selection_kind, "job": game.job, "leak_fixed": game.leak_fixed, "signal_fixed": game.signal_fixed}))
 			print("FMT_PROF ", JSON.stringify(prof_report()))
-			print("FMT_CAMPAIGN ", JSON.stringify({"stage": game.campaign_stage, "empty_city_mode": game.empty_city_mode, "pending": game.campaign_complete_pending, "finished": game.campaign_finished, "goal_met": game.campaign_stage_goal_met(), "farm_module0": game.farm_module_built(0), "farm_road": game.external_locations.road_built("farm_campus"), "intro_ack": game.campaign_intro_acknowledged_stage}))
+			print("FMT_CAMPAIGN ", JSON.stringify({"stage": game.campaign_stage, "empty_city_mode": game.empty_city_mode, "pending": game.campaign_complete_pending, "finished": game.campaign_finished, "goal_met": game.campaign_stage_goal_met(), "crystals": game.crystals, "need": game.campaign_crystal_need(), "logi_entry": not game.logistics_center_entry().is_empty(), "logi_allowed": game.can_build_logistics_center(), "farm_module0": game.farm_module_built(0), "farm_road": game.external_locations.road_built("farm_campus"), "intro_ack": game.campaign_intro_acknowledged_stage}))
 	scenery.traffic_controller.signal_fixed = game.signal_fixed
 	scenery.traffic_controller.service_position = car.position if car != null else Vector3(1000, 0, 1000)
 	scenery.traffic_controller.service_active = game.job != "" and game.job != "fire" and car != null
@@ -5608,9 +5623,9 @@ func on_quest_finished(kind: String, success: bool) -> void:
 			for entry: Dictionary in BOOST_CATALOG:
 				if str(entry.id) == boost_name:
 					detail = tr_text("Награда: буст «%s» на 1 час", "Reward: boost “%s” for 1 hour") % tr_text(str(entry.ru), str(entry.en))
-		show_short_notice("★ " + title + (" · " + detail if detail != "" else ""), 5.0, true)
+		show_short_notice("★ " + title + " · ◆ +%d" % int(reward.get("crystals", 0)) + (" · " + detail if detail != "" else ""), 5.0, true)
 	else:
-		show_short_notice(title + " · " + tr_text("не успели, в следующий раз получится!", "too slow, next time!"), 4.0, true)
+		show_short_notice(title + " · " + tr_text("не успели, в следующий раз получится!", "too slow, next time!") + " ◆ +%d" % int(reward.get("crystals", 0)), 4.0, true)
 	refresh()
 
 func update_quest_button(delta: float) -> void:
@@ -5655,50 +5670,35 @@ func order_status_text(status: String) -> String:
 
 func build_orders_sheet() -> void:
 	action_height = 520
-	header(tr_text("▤ Заказы города", "▤ City orders"))
-	var unread := game.unread_order_count()
-	var intro := label(18, sheet_column, tr_text("История последних заказов и уведомлений · непрочитанных: %d", "Recent orders and notices · unread: %d") % unread, true)
-	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var history: Array[Dictionary] = game.market_order_history.duplicate(true)
-	history.reverse()
-	if history.is_empty():
-		label(19, sheet_column, tr_text("Заказов пока нет.", "No orders yet."))
-	for entry: Dictionary in history:
-		var order_id := str(entry.get("id", ""))
-		var status := str(entry.get("status", "active"))
-		var read := bool(entry.get("read", false))
-		var line := button(sheet_column, ("● " if not read else "") + "%s · %s" % [order_status_text(status), tr_text("%d продукции · награда %d", "%d goods · reward %d") % [int(entry.get("amount", 0)), int(entry.get("reward", 0))]], func():
-			game.mark_order_read(order_id)
-			refresh()
-		)
-		line.name = "Order_%s" % order_id
-		line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		line.custom_minimum_size.x = 0
-		line.clip_text = true
-		line.add_theme_font_size_override("font_size", 19)
-		if status == "expired":
-			line.add_theme_color_override("font_color", Color("9b6259"))
-		elif status == "completed":
-			line.add_theme_color_override("font_color", Color("337b52"))
+	header(tr_text("Кристаллы", "Crystals"))
+	var count_row := hbox(sheet_column, 12)
+	var gem := TextureRect.new()
+	gem.texture = load("res://assets/icons/crystal.svg")
+	gem.custom_minimum_size = Vector2(64, 64)
+	gem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	gem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	count_row.add_child(gem)
+	var count := label(40, count_row, str(game.crystals), true)
+	count.name = "CrystalCount"
+	var need: int = game.campaign_crystal_need()
+	var stage_text := (tr_text("Для этапа %d нужно: %d", "Stage %d needs: %d") % [game.campaign_stage, need]) if need > 0 else (tr_text("Этап %d: кристаллы не нужны.", "Stage %d needs no crystals.") % game.campaign_stage)
+	var stage_line := label(19, sheet_column, stage_text, true)
+	stage_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var how := label(17, sheet_column, tr_text("Кристаллы дают мини-игры: победа — %d, попытка — 1. Мини-игра открывается, когда построено нужное здание:", "Mini games give crystals: a win gives %d, an attempt gives 1. A mini game unlocks when its building is built:") % game.quest_crystal_reward(true))
+	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var names := {"ambulance": [tr_text("Скорая", "Ambulance"), tr_text("Больница", "Hospital")], "police": [tr_text("Полиция", "Police"), tr_text("Полицейский участок", "Police station")], "fire": [tr_text("Пожарные", "Firefighters"), tr_text("Пожарная часть", "Fire station")], "pizza": [tr_text("Пицца", "Pizza"), tr_text("Пиццерия", "Pizzeria")]}
+	for kind in ["ambulance", "police", "fire", "pizza"]:
+		var unlocked: bool = game.quest_unlocked(kind)
+		var wait: int = maxi(0, int(game.quest_ready.get(kind, 0)) - int(Time.get_unix_time_from_system()))
+		var state_text: String
+		if not unlocked:
+			state_text = tr_text("постройте: %s", "build: %s") % names[kind][1]
+		elif wait > 0:
+			state_text = tr_text("через %d сек.", "in %d s") % wait
 		else:
-			line.add_theme_color_override("font_color", Color("b36b49") if not read else INK)
-		var detail := label(16, sheet_column, tr_text("Требование: %d продукции · осталось дней: %d", "Requirement: %d goods · days left: %d") % [int(entry.get("amount", 0)), int(entry.get("days_left", 0))])
-		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var notices: Array[Dictionary] = game.notification_history.duplicate(true)
-	if not notices.is_empty():
-		label(21, sheet_column, tr_text("Уведомления", "Notifications"), true)
-		notices.reverse()
-		for notice: Dictionary in notices:
-			var notice_id := str(notice.get("id", ""))
-			var notice_button := button(sheet_column, ("● " if not bool(notice.get("read", false)) else "") + str(notice.get("message", "")), func():
-				game.mark_order_read(notice_id)
-				refresh()
-			)
-			notice_button.add_theme_font_size_override("font_size", 18)
-			notice_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			notice_button.custom_minimum_size.x = 0
-			notice_button.clip_text = true
-	button(sheet_column, t("cancel"), close_sheet)
+			state_text = tr_text("✓ доступна", "✓ ready")
+		var line := label(19, sheet_column, "%s · %s" % [names[kind][0], state_text])
+		line.add_theme_color_override("font_color", Color("337b52") if unlocked and wait <= 0 else (INK if unlocked else Color("9b6259")))
 
 func build_district_sheet() -> void:
 	action_height = 420
@@ -7180,9 +7180,10 @@ func apply_day_night() -> void:
 		get_tree().call_group("night_visuals", "set_night", night_now)
 	var hour: float = game.game_hour()
 	var text_value := "%02d:%02d" % [int(hour), int((hour - floorf(hour)) * 60.0)]
-	text_value += (tr_text(" · ночь", " · night") if game.is_night() else tr_text(" · день", " · day"))
+	text_value += (tr_text(" ночь", " night") if game.is_night() else tr_text(" день", " day"))
 	if game.seasons_enabled():
 		text_value += " · " + season_label(game.season_key())
+	day_clock_label.add_theme_font_size_override("font_size", 16 if game.seasons_enabled() else 18)
 	day_clock_label.text = text_value
 	var has_power: bool = game.power_enabled()
 	energy_icon.visible = true
@@ -7426,7 +7427,7 @@ func update_harvest_button() -> void:
 		return
 	harvest_ready_count = game.farm_ready_count()
 	harvest_all_button.text = tr_text("Собрать всё · %d", "Collect all · %d") % harvest_ready_count
-	harvest_all_button.visible = harvest_ready_count > 0 and not bool(harvest_all_button.get_meta("menu_hidden", false))
+	harvest_all_button.visible = false
 
 func building_effect(kind: String, level_value: int) -> String:
 	var data := Catalog.level_data(kind, level_value)

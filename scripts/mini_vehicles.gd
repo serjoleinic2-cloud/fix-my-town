@@ -104,7 +104,7 @@ static func fire_truck(car: Node3D, body: Node3D) -> Dictionary:
 	var glass := Color("27384a")
 	var steel := Color("b8bec4")
 	var chassis := Color("30353b")
-	box(body, Vector3(0, 0.78, -0.1), Vector3(2.3, 0.7, 5.8), chassis)
+	box(body, Vector3(0, 0.78, 0.2), Vector3(2.3, 0.7, 4.6), chassis)
 	# cab: hood, windscreen, roof
 	box(body, Vector3(0, 1.3, 2.35), Vector3(2.4, 0.9, 1.15), red)
 	box(body, Vector3(0, 1.82, 1.55), Vector3(2.4, 1.1, 1.45), red)
@@ -114,25 +114,25 @@ static func fire_truck(car: Node3D, body: Node3D) -> Dictionary:
 		box(body, Vector3(sx * 1.3, 1.75, 2.35), Vector3(0.12, 0.2, 0.3), chassis)
 	box(body, Vector3(0, 2.4, 1.55), Vector3(2.3, 0.1, 1.35), dark_red)
 	# rear body with roller-door lockers and a stripe
-	box(body, Vector3(0, 1.62, -1.2), Vector3(2.4, 1.5, 3.3), red)
-	box(body, Vector3(0, 2.4, -1.2), Vector3(2.4, 0.1, 3.3), dark_red)
+	box(body, Vector3(0, 1.62, -0.8), Vector3(2.4, 1.5, 2.3), red)
+	box(body, Vector3(0, 2.4, -0.8), Vector3(2.4, 0.1, 2.3), dark_red)
 	for sx in [-1.0, 1.0]:
-		box(body, Vector3(sx * 1.21, 1.5, -1.2), Vector3(0.05, 1.05, 2.7), steel)
+		box(body, Vector3(sx * 1.21, 1.5, -0.8), Vector3(0.05, 1.05, 1.9), steel)
 		for h in [1.2, 1.4, 1.6, 1.8]:
-			box(body, Vector3(sx * 1.235, h, -1.2), Vector3(0.03, 0.03, 2.7), Color("7c838a"))
-		box(body, Vector3(sx * 1.22, 0.98, -0.5), Vector3(0.05, 0.14, 5.0), Color("f2e8c8"))
-		cyl(body, Vector3(sx * 1.0, 0.95, -2.9), 0.1, 0.5, steel, Vector3(90, 0, 0))
+			box(body, Vector3(sx * 1.235, h, -0.8), Vector3(0.03, 0.03, 1.9), Color("7c838a"))
+		box(body, Vector3(sx * 1.22, 0.98, -0.1), Vector3(0.05, 0.14, 4.0), Color("f2e8c8"))
+		cyl(body, Vector3(sx * 1.0, 0.95, -2.1), 0.1, 0.5, steel, Vector3(90, 0, 0))
 	# roof ladder with rungs, either side of the water cannon
 	for sx in [-1.0, 1.0]:
-		box(body, Vector3(sx * 0.95, 2.56, -1.2), Vector3(0.08, 0.1, 3.2), steel)
-	for k in range(8):
-		box(body, Vector3(0, 2.56, -2.5 + float(k) * 0.4), Vector3(1.9, 0.05, 0.06), steel)
+		box(body, Vector3(sx * 0.95, 2.56, -0.8), Vector3(0.08, 0.1, 2.2), steel)
+	for k in range(6):
+		box(body, Vector3(0, 2.56, -1.8 + float(k) * 0.4), Vector3(1.9, 0.05, 0.06), steel)
 	# bumpers, grille, lamps
 	box(body, Vector3(0, 0.6, 3.0), Vector3(2.4, 0.3, 0.3), steel)
 	box(body, Vector3(0, 1.1, 2.93), Vector3(1.2, 0.5, 0.06), Color("15181c"))
-	box(body, Vector3(0, 0.55, -3.05), Vector3(2.3, 0.2, 0.3), steel)
+	box(body, Vector3(0, 0.55, -2.25), Vector3(2.3, 0.2, 0.3), steel)
 	lamp_pair(body, 2.94, 1.1, 0.95, Vector3(0.32, 0.2, 0.06), Color("fff3b8"), 1.0)
-	lamp_pair(body, -3.0, 1.2, 0.95, Vector3(0.3, 0.3, 0.06), Color("d8332d"), 0.8)
+	lamp_pair(body, -2.2, 1.2, 0.95, Vector3(0.3, 0.3, 0.06), Color("d8332d"), 0.8)
 	# light bar
 	var bars: Array[StandardMaterial3D] = []
 	box(body, Vector3(0, 2.52, 1.55), Vector3(1.5, 0.1, 0.4), Color("1a1c20"))
@@ -140,7 +140,7 @@ static func fire_truck(car: Node3D, body: Node3D) -> Dictionary:
 		var lens := box(body, Vector3(sx * 0.4, 2.65, 1.55), Vector3(0.66, 0.2, 0.34), Color("e53935") if sx < 0.0 else Color("ffb02e"), Vector3.ZERO, 1.5)
 		bars.append(lens.material_override)
 	var wheels: Array[Node3D] = []
-	for corner in [Vector3(-1.1, 0.5, 2.05), Vector3(1.1, 0.5, 2.05), Vector3(-1.1, 0.5, -1.6), Vector3(1.1, 0.5, -1.6)]:
+	for corner in [Vector3(-1.1, 0.5, 1.85), Vector3(1.1, 0.5, 1.85), Vector3(-1.1, 0.5, -1.2), Vector3(1.1, 0.5, -1.2)]:
 		wheels.append(wheel(car, corner, 0.5, 0.4))
 		box(body, Vector3(corner.x * 1.08, 1.05, corner.z), Vector3(0.14, 0.2, 1.3), chassis)
 	return {"wheels": wheels, "bars": bars}

@@ -22,6 +22,8 @@ var lines_group: Node3D
 var road_group: Node3D
 var road_marker: Node3D
 var link_marker: Node3D
+var gate_arch: Node3D
+var road_linked := false
 var anims: Array = []
 var built_cache: Array[bool] = [false, false, false, false]
 var road_cache: bool = false
@@ -65,6 +67,11 @@ func setup(id: String) -> void:
 	link_marker.visible = false
 	add_child(link_marker)
 	build_link_marker()
+	gate_arch = Node3D.new()
+	gate_arch.name = "GateArch"
+	gate_arch.visible = false
+	add_child(gate_arch)
+	build_gate_arch()
 	match id:
 		"airport": build_airport()
 		"rail_depot": build_depot()
@@ -289,6 +296,9 @@ func update_port_leg() -> void:
 		(leg.bridge as Node3D).visible = absf(x - river_local) < 8.0
 	link_marker.position = Vector3(river_local + 10.0, 0.0, PORT_LEG_Z)
 	link_marker.rotation.y = PI / 2.0
+	if gate_arch != null:
+		gate_arch.position = link_marker.position
+		gate_arch.rotation.y = PI / 2.0
 
 func build_access_road() -> void:
 	var length: float = ROAD_LENGTH.get(location_id, 40.0)
@@ -322,6 +332,15 @@ func build_access_road() -> void:
 	var back := vehicle(road_group, Color("e6e2d4"), 2.6, 1.2, 0.9)
 	road_vehicles.append(back)
 	shuttle(back, Vector3(-0.8, 0, z0 + 3.0), Vector3(-0.8, 0, z0 + length - 2.0), 5.0, 6.0, 3.0)
+	# Once the road is public, ordinary city cars use it as well.
+	var civil_colors: Array[Color] = [Color("c9544a"), Color("4c78b8"), Color("e1d9c2")]
+	for k in range(3):
+		var civil := vehicle(road_group, civil_colors[k], 2.6, 1.2, 0.9)
+		road_vehicles.append(civil)
+		if k % 2 == 0:
+			shuttle(civil, Vector3(0.8, 0, z0 + length - 3.0), Vector3(0.8, 0, z0 + 4.0), 7.0 + k, 2.0, 1.5 * k)
+		else:
+			shuttle(civil, Vector3(-0.8, 0, z0 + 4.0), Vector3(-0.8, 0, z0 + length - 3.0), 7.0, 2.0, 2.0)
 
 func build_link_marker() -> void:
 	# Barrier at the end of the access road: the city street must reach it.
@@ -347,6 +366,34 @@ func build_link_marker() -> void:
 	text.position = Vector3(0, 4.6, 0)
 	link_marker.add_child(text)
 	update_port_leg()
+
+func build_gate_arch() -> void:
+	# Open checkpoint: a stone portal (П-shape) over the public road.
+	var z_end: float = size.y * 0.5 + 1.4 + float(ROAD_LENGTH.get(location_id, 40.0)) + 1.5
+	gate_arch.position = Vector3(0, 0, z_end)
+	for x in [-3.0, 3.0]:
+		box(gate_arch, Vector3(x, 2.4, 0), Vector3(0.9, 4.8, 0.9), Color("c9c3b2"))
+		box(gate_arch, Vector3(x, 0.25, 0), Vector3(1.3, 0.5, 1.3), Color("9d978a"))
+	box(gate_arch, Vector3(0, 5.05, 0), Vector3(7.6, 0.9, 1.1), Color("b8b2a1"))
+	box(gate_arch, Vector3(0, 5.65, 0), Vector3(8.0, 0.3, 1.3), Color("8f8a7d"))
+	box(gate_arch, Vector3(0, 5.05, 0.58), Vector3(5.2, 0.55, 0.06), Color("2f8f5b"))
+	for x in [-2.0, 0.0, 2.0]:
+		box(gate_arch, Vector3(x, 4.5, 0.2), Vector3(0.28, 0.28, 0.28), Color("49e46b"))
+	var plate := Label3D.new()
+	plate.text = "ПРОЕЗД ОТКРЫТ"
+	plate.font_size = 40
+	plate.pixel_size = 0.02
+	plate.modulate = Color("f4fff4")
+	plate.position = Vector3(0, 5.05, 0.64)
+	gate_arch.add_child(plate)
+	var plate_back := Label3D.new()
+	plate_back.text = "ПРОЕЗД ОТКРЫТ"
+	plate_back.font_size = 40
+	plate_back.pixel_size = 0.02
+	plate_back.modulate = Color("f4fff4")
+	plate_back.position = Vector3(0, 5.05, -0.64)
+	plate_back.rotation.y = PI
+	gate_arch.add_child(plate_back)
 
 func build_road_marker() -> void:
 	var z := size.y * 0.5 + 6.0
@@ -1494,7 +1541,7 @@ func fit_road_to_city(territory: TerritoryGrid) -> void:
 		bridge.visible = over_river and not blocked
 		any_hidden = any_hidden or blocked
 	for vehicle_node in road_vehicles:
-		vehicle_node.visible = not any_hidden
+		vehicle_node.visible = not any_hidden and road_linked
 
 func apply_state(stage: int, locations: ExternalLocations, territory: TerritoryGrid = null) -> void:
 	if territory != null:
@@ -1503,6 +1550,10 @@ func apply_state(stage: int, locations: ExternalLocations, territory: TerritoryG
 	road_group.visible = road
 	road_marker.visible = (not road) and stage >= locations.road_stage(location_id)
 	link_marker.visible = road and not locations.is_linked(location_id)
+	road_linked = road and locations.is_linked(location_id)
+	gate_arch.visible = road_linked
+	for vehicle_node in road_vehicles:
+		vehicle_node.visible = vehicle_node.visible and road_linked
 	for index in range(4):
 		var built := locations.module_built(location_id, index)
 		var group := module_groups[index]

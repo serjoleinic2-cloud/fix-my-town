@@ -23,6 +23,7 @@ var expansion_rows: Vector2i = EXPANSION_ROWS
 var strict_building_frontier: bool = false
 var river_frontier_enabled: bool = false
 var bridge_built: bool = false
+var extra_bridge_rows: Array = []
 var river_cols: Vector2i = RIVER_COLS
 var bridge_site: Vector2i = BRIDGE_SITE
 var river_layout_version: int = 0
@@ -47,6 +48,7 @@ func reset() -> void:
 	strict_building_frontier = false
 	river_frontier_enabled = false
 	bridge_built = false
+	extra_bridge_rows.clear()
 	river_cols = RIVER_COLS
 	bridge_site = BRIDGE_SITE
 	river_layout_version = 0
@@ -212,7 +214,34 @@ func is_river_column_cell(col: int, row: int) -> bool:
 	return river_frontier_enabled and river_layout_version >= 1 and in_bounds(col, row) and col >= river_cols.x and col <= river_cols.y
 
 func is_bridge_road_cell(col: int, row: int) -> bool:
-	return bridge_built and row == bridge_site.y and col in range(bridge_site.x, bridge_site.x + 2)
+	return bridge_built and (row == bridge_site.y or row in extra_bridge_rows) and col in range(bridge_site.x, bridge_site.x + 2)
+
+func rebuild_bridge_rows() -> void:
+	extra_bridge_rows.clear()
+	for entry: Dictionary in buildings:
+		if str(entry.get("type_id", "")) == "bridge" and int(entry.get("row", -1)) != bridge_site.y:
+			extra_bridge_rows.append(int(entry.row))
+
+func extra_bridge_row_ready(col: int, row: int) -> bool:
+	# Additional crossings: any dry-bank row with a connected road on the west
+	# side, two clear river cells and at least 3 rows from another bridge.
+	if not bridge_built or absi(col - river_cols.x) > 2 or not in_bounds(river_cols.x + 1, row) or not is_revealed(river_cols.x, row):
+		return false
+	col = river_cols.x
+	for other: int in [bridge_site.y] + extra_bridge_rows:
+		if absi(other - row) < 3:
+			return false
+	for dx in range(2):
+		if state_at(col + dx, row) not in ["forest", "free"]:
+			return false
+	if not connected_road(river_cols.x - 1, row):
+		return false
+	return in_bounds(river_cols.y + 1, row) and state_at(river_cols.y + 1, row) in ["forest", "free", "road"]
+
+func bridge_site_ready_any(col: int, row: int) -> bool:
+	if Vector2i(col, row) == bridge_site:
+		return bridge_site_ready()
+	return extra_bridge_row_ready(col, row)
 
 func farm_start_sites() -> Array[Vector2i]:
 	var sites := farm_campaign_sites()
@@ -374,8 +403,34 @@ func river_frontier_ready() -> bool:
 				return true
 	return false
 
+func place_extra_bridge(col: int, row: int) -> bool:
+	if not extra_bridge_row_ready(col, row):
+		return false
+	col = river_cols.x
+	for dx in range(2):
+		cells[row][col + dx] = "road"
+	buildings.append({"type_id": "bridge", "instance_id": "bridge_row_%d" % row, "col": col, "row": row, "width": 2, "height": 1, "level": 1, "inspected": false, "passable_road": true})
+	extra_bridge_rows.append(row)
+	var landing := river_cols.y + 1
+	if state_at(landing, row) in ["forest", "free"]:
+		cells[row][landing] = "road"
+	# Continue the far-bank street until it meets the farm access road.
+	var access_col: int = farm_access_col()
+	for road_col in range(landing, access_col + 1):
+		if state_at(road_col, row) in ["forest", "free"]:
+			cells[row][road_col] = "road"
+		elif state_at(road_col, row) != "road":
+			break
+	reveal_area(landing, row, 2)
+	invalidate_routing_cache()
+	return true
+
 func place_bridge(col: int, row: int) -> bool:
-	if Vector2i(col, row) != bridge_site or not bridge_site_ready():
+	if bridge_built:
+		return place_extra_bridge(col, row)
+	if Vector2i(col, row) != bridge_site:
+		return false
+	if not bridge_site_ready():
 		return false
 	for dx in range(2):
 		cells[row][col + dx] = "road"
@@ -929,6 +984,8 @@ func placement_reason(col: int, row: int, tool: String) -> String:
 			if not is_revealed(col + dx, row + dy):
 				return "outside"
 	if tool == "bridge":
+		if bridge_built:
+			return "" if extra_bridge_row_ready(col, row) else "bridge_site"
 		if Vector2i(col, row) != bridge_site:
 			return "bridge_site"
 		if not bridge_has_road_access():
@@ -1210,6 +1267,7 @@ func restore(value: Variant) -> bool:
 	buildings = new_buildings.duplicate(true)
 	river_frontier_enabled = bool(value.get("river_frontier_enabled", false))
 	bridge_built = bool(value.get("bridge_built", false)) or buildings.any(func(entry: Dictionary) -> bool: return str(entry.get("type_id", "")) == "bridge")
+	extra_bridge_rows.clear()
 	var saved_river_cols: Variant = value.get("river_cols", null)
 	var saved_bridge_site: Variant = value.get("bridge_site", null)
 	if saved_river_cols is Array and saved_river_cols.size() == 2 and saved_bridge_site is Array and saved_bridge_site.size() == 2:
@@ -1218,6 +1276,7 @@ func restore(value: Variant) -> bool:
 		river_layout_version = maxi(1, int(value.get("river_layout_version", 1)))
 	else:
 		river_layout_version = 0
+	rebuild_bridge_rows()
 	if bridge_built and river_layout_version > 0 and river_layout_version < RIVER_LAYOUT_VERSION:
 		migrate_legacy_farm_road_contours()
 		river_layout_version = RIVER_LAYOUT_VERSION

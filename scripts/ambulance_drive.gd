@@ -54,6 +54,7 @@ var marker_color := Color("7be36b")
 var marker_emission := Color("39b54a")
 var score_glyph := "✚"
 var stop_radius := STOP_RADIUS
+var wheel_base := WHEEL_BASE
 var marker_lift := 4.0
 var marker_bob := 0.35
 var marker_spin := true
@@ -784,7 +785,7 @@ func drive(dt: float, input: Vector2) -> void:
 	speed = clampf(speed, -MAX_REVERSE, MAX_SPEED)
 	var limit := lerpf(1.0, 0.7, clampf(absf(speed) / MAX_SPEED, 0.0, 1.0))
 	steer_visual = lerpf(steer_visual, steer * MAX_STEER * limit, minf(1.0, dt * 10.0))
-	yaw_rate = -speed / WHEEL_BASE * tan(steer_visual)
+	yaw_rate = -speed / wheel_base * tan(steer_visual)
 	heading += yaw_rate * dt
 	var forward := Vector2(sin(heading), cos(heading))
 	car_pos += forward * speed * dt

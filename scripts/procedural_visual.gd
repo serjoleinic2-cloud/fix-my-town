@@ -127,6 +127,8 @@ func _process(delta: float) -> void:
 		animate_farm_animals(delta)
 	if mill_blades != null:
 		mill_blades.rotation.z += delta * 0.9
+	if wind_rotor != null:
+		wind_rotor.rotation.z -= delta * 1.6
 	if police_helicopter == null or helicopter_rotor == null:
 		return
 	helicopter_rotor.rotation.y += delta * 16.0
@@ -1239,12 +1241,18 @@ func energy_leisure_building(kind: String) -> void:
 		"wind_turbine":
 			Art.cylinder(self, Vector3(0, 4.6, 0), 0.35, 9.0, Color("e8ecef"), 0.6)
 			Art.box(self, Vector3(0, 9.3, 0.4), Vector3(0.9, 0.9, 1.6), Color("d5dade"))
+			wind_rotor = Node3D.new()
+			wind_rotor.position = Vector3(0, 9.3, 1.3)
+			add_child(wind_rotor)
 			for angle in [0.0, 120.0, 240.0]:
 				var blade := Node3D.new()
-				blade.position = Vector3(0, 9.3, 1.3)
 				blade.rotation_degrees.z = angle
-				add_child(blade)
-				Art.box(blade, Vector3(0, 2.2, 0), Vector3(0.28, 4.4, 0.08), Color("f4f6f7"))
+				wind_rotor.add_child(blade)
+				var blade_mesh := Art.box(blade, Vector3(0, 2.2, 0), Vector3(0.28, 4.4, 0.08), Color("f4f6f7"))
+				blade_mesh.set_meta("dynamic", true)
+			var wind_hub := Art.sphere(wind_rotor, Vector3(0, 0, 0.1), 0.35, Color("d5dade"))
+			wind_hub.set_meta("dynamic", true)
+			set_process(true)
 		"solar_panel":
 			for x in [-2.4, 0.0, 2.4]:
 				for z in [-1.8, 1.8]:
@@ -1314,6 +1322,7 @@ func energy_leisure_building(kind: String) -> void:
 
 var farm_animals: Array = []
 var mill_blades: Node3D
+var wind_rotor: Node3D
 
 func farm_roof(center: Vector3, width: float, depth: float, rise: float, color: Color) -> void:
 	# Gabled roof along X: two slopes plus triangular gable ends.

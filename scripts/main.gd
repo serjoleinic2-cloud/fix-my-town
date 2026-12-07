@@ -1635,8 +1635,19 @@ func draw_riverfront_cell(parent: Node3D, center: Vector3, col: int, row: int) -
 	# Road, pavement and furniture are generated separately on dry/bridge cells.
 	Art.box(parent, center + Vector3(0, 0.035, 0), Vector3(TerritoryGrid.CELL_SIZE + 0.08, 0.07, TerritoryGrid.CELL_SIZE + 0.08), Color("4d91b8"))
 
+func near_bridge_zone(col: int, row: int) -> bool:
+	# Lamps and signals at a bridge mouth stack into a pile of poles: keep the
+	# crossing and its two approach cells clean.
+	var t: TerritoryGrid = game.territory
+	if not t.bridge_built or col < t.river_cols.x - 2 or col > t.river_cols.y + 2:
+		return false
+	for bridge_row: int in [t.bridge_site.y] + t.extra_bridge_rows:
+		if absi(row - bridge_row) <= 1:
+			return true
+	return false
+
 func draw_riverbank_edge(parent: Node3D, center: Vector3, col: int, row: int) -> void:
-	if not game.territory.bridge_built or row == game.territory.bridge_site.y:
+	if not game.territory.bridge_built or row == game.territory.bridge_site.y or row in game.territory.extra_bridge_rows:
 		return
 	var river_side := 0.0
 	if col == game.territory.river_cols.x - 1:
@@ -1654,7 +1665,7 @@ func draw_riverbank_edge(parent: Node3D, center: Vector3, col: int, row: int) ->
 		Art.box(parent, center + Vector3(rail_x, 0.72, z_offset), Vector3(0.12, 1.15, 0.12), Color("6d7776"))
 	for rail_height in [0.52, 0.94]:
 		Art.box(parent, center + Vector3(rail_x, rail_height, 0), Vector3(0.11, 0.10, TerritoryGrid.CELL_SIZE), Color("74807f"))
-	if posmod(row, 4) == 0:
+	if posmod(row, 4) == 0 and not near_bridge_zone(col, row):
 		Art.lamp(parent, center + Vector3(river_side * 1.72, 0.24, 0), 5.6, 0.0 if river_side < 0 else PI)
 
 func draw_road_cell(tile_visuals: Node3D, col: int, row: int, center: Vector3) -> void:
@@ -1746,7 +1757,8 @@ func draw_road_cell(tile_visuals: Node3D, col: int, row: int, center: Vector3) -
 				var dash_center := center + Vector3(offset.x * distance, 0.205, offset.y * distance)
 				var dash_size := Vector3(0.62, 0.018, 0.055) if offset.x != 0 else Vector3(0.055, 0.018, 0.62)
 				Art.box(tile_visuals, dash_center, dash_size, markings)
-	if topology in ["straight", "dead_end"] and posmod(col + row, 3) == 0 and not game.territory.is_river_column_cell(col, row):
+	var bridge_zone: bool = near_bridge_zone(col, row)
+	if topology in ["straight", "dead_end"] and posmod(col + row, 3) == 0 and not game.territory.is_river_column_cell(col, row) and not bridge_zone:
 		# A lamp tucked behind a building lights nothing the player can see:
 		# keep the pole but skip the costly ground light pool.
 		if Vector2i.LEFT in links or Vector2i.RIGHT in links:
@@ -1755,7 +1767,7 @@ func draw_road_cell(tile_visuals: Node3D, col: int, row: int, center: Vector3) -
 		else:
 			var shadowed_side: bool = not game.territory.building_at(col + 1, row).is_empty() or not game.territory.building_at(col + 2, row).is_empty()
 			Art.lamp(tile_visuals, center + Vector3(3.05, 0.2, 0), 6.2, PI / 2, "night_glow", not shadowed_side)
-	if junction_has_signal(topology) and not game.territory.is_river_column_cell(col, row):
+	if junction_has_signal(topology) and not game.territory.is_river_column_cell(col, row) and not bridge_zone:
 		var road_light := create_object(territory_visuals, "traffic_signal", "expansion_signal_%d_%d" % [col, row], center)
 		var signal_model: Node = road_light.visual_root.get_child(0) if road_light.visual_root.get_child_count() > 0 else null
 		if signal_model != null and signal_model.has_method("configure_signal_links"):
@@ -2984,7 +2996,7 @@ func catalog_requirement(type_id: String) -> String:
 	if type_id == "warehouse":
 		return t("catalog_requirement_warehouse")
 	if type_id == "bridge":
-		return tr_text("Специальный участок на реке; открывается после этапа 10", "Dedicated river site; unlocks after stage 10")
+		return tr_text("Первый мост — на отмеченном участке, дополнительные — на любом берегу с дорогой (через 3 клетки)", "First bridge on the marked site; extra bridges anywhere a road meets the bank (3+ cells apart)")
 	if Catalog.is_farm(type_id):
 		return tr_text("Участок 2×2 в открытой фермерской зоне за рекой", "A 2×2 lot in the unlocked farming zone across the river")
 	if type_id == "road":

@@ -1134,7 +1134,7 @@ func advance_power(delta: float) -> void:
 	battery_charge = minf(battery_charge, battery_capacity())
 
 func lamp_lit() -> bool:
-	return power_ratio >= 0.5
+	return power_ratio >= 0.3 or battery_charge > 0.0
 
 # A home counts as lit at night when a working lamp stands close by.
 func home_has_street_light(point: Vector3) -> bool:

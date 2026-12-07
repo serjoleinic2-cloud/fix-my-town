@@ -15,7 +15,8 @@ func _init() -> void:
 	goal = 8
 	max_missed = 3
 	cure_time = 3.5
-	duration = 120.0
+	duration = 150.0
+	wheel_base = 2.9
 	infection_life = 30.0
 	max_active = 3
 	stop_radius = 4.8
@@ -93,7 +94,7 @@ func build_car() -> void:
 	for item: StandardMaterial3D in data.bars:
 		bar_materials.append(item)
 	turret = Node3D.new()
-	turret.position = Vector3(0, NOZZLE_HEIGHT - 0.2, -0.7)
+	turret.position = Vector3(0, NOZZLE_HEIGHT - 0.2, -0.3)
 	car.add_child(turret)
 	body_part(turret, Vector3(0, 0.0, 0), Vector3(0.9, 0.35, 0.9), Color("8c9298"))
 	barrel = Node3D.new()
@@ -101,18 +102,19 @@ func build_car() -> void:
 	turret.add_child(barrel)
 	body_part(barrel, Vector3(0, 0, 0.55), Vector3(0.3, 0.3, 1.3), Color("c9ccd0"))
 	body_part(barrel, Vector3(0, 0, 1.25), Vector3(0.4, 0.4, 0.2), Color("2a3744"))
-	jet = particles(Color("9fd4ff"), 0.13, 70, 0.7)
+	jet = particles(Color("8cc8ff"), 0.2, 160, 0.5)
+	jet.direction = Vector3(0, 0, 1)
 	jet.position = Vector3(0, 0, 1.4)
-	jet.spread = 3.0
+	jet.spread = 6.0
 	jet.initial_velocity_min = 11.0
 	jet.initial_velocity_max = 13.0
-	jet.gravity = Vector3(0, -9.8, 0)
+	jet.gravity = Vector3(0, -3.0, 0)
 	barrel.add_child(jet)
-	splash = particles(Color("d6ecff"), 0.11, 46, 0.6)
+	splash = particles(Color("d6ecff"), 0.16, 90, 0.7)
 	splash.direction = Vector3(0, 1, 0)
 	splash.spread = 180.0
-	splash.initial_velocity_min = 2.5
-	splash.initial_velocity_max = 6.5
+	splash.initial_velocity_min = 3.0
+	splash.initial_velocity_max = 8.0
 	splash.gravity = Vector3(0, -9.8, 0)
 	viewport_3d.get_child(0).add_child(splash)
 	apply_car_transform()
@@ -155,10 +157,11 @@ func update_world(dt: float) -> void:
 		var flat := Vector2(point.x - car_pos.x, point.z - car_pos.y)
 		want = wrapf(atan2(flat.x, flat.y) - heading, -PI, PI)
 		var dist := maxf(flat.length(), 1.0)
-		var elevation := atan2(point.y - NOZZLE_HEIGHT, dist) + 0.32
+		var elevation := atan2(point.y - NOZZLE_HEIGHT, dist) + 0.05
+		var reach := Vector2(dist, point.y - NOZZLE_HEIGHT).length()
 		barrel.rotation.x = lerpf(barrel.rotation.x, -elevation, minf(1.0, dt * 8.0))
-		jet.initial_velocity_min = clampf(dist * 1.5 + 6.0, 9.0, 15.0)
-		jet.initial_velocity_max = jet.initial_velocity_min + 1.5
+		jet.initial_velocity_min = clampf(reach / 0.45, 8.0, 26.0)
+		jet.initial_velocity_max = jet.initial_velocity_min * 1.08
 		splash.position = point
 	else:
 		barrel.rotation.x = lerpf(barrel.rotation.x, 0.0, minf(1.0, dt * 4.0))

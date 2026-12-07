@@ -139,9 +139,6 @@ func build_world() -> void:
 	curb.rings = 48
 	curb.ring_segments = 8
 	put("curb", curb, Vector3(0, 0.25, 0), Vector3.ONE, Color("d2c8ae"))
-	for i in range(12):
-		var a := float(i) / 12.0 * TAU
-		put("box", cube, Vector3(sin(a) * 18.0, 0.10, cos(a) * 18.0), Vector3(0.20, 0.03, 0.70), Color("f0e5b7"), a + PI * 0.5)
 	# the bank
 	put("box", cube, Vector3(0, 3.7, -0.5), Vector3(15.0, 7.0, 12.0), Color("e9e2d2"))
 	put("box", cube, Vector3(0, 7.4, -0.5), Vector3(16.0, 0.8, 13.0), Color("b8b09c"))
@@ -366,7 +363,11 @@ func spawn_thief() -> void:
 	sack.radial_segments = 8
 	sack.rings = 4
 	var stripe_dark := Color("2a2d33")
-	part(node, body, Vector3(0, 1.2, 0), Color("f2f2f2"))
+	var shirts := [Color("e0554f"), Color("4f8fe0"), Color("4fb56e"), Color("eab240"), Color("a566d9"), Color("ee8a3c"), Color("3cb9b9"), Color("e66aa0")]
+	var trousers := [Color("2a2d33"), Color("3d4a6b"), Color("5a4a3a"), Color("4a5a47")]
+	var picked := rng.randi_range(0, shirts.size() - 1)
+	stripe_dark = trousers[rng.randi_range(0, trousers.size() - 1)]
+	part(node, body, Vector3(0, 1.2, 0), shirts[picked])
 	part(node, leg, Vector3(-0.18, 0.35, 0), stripe_dark)
 	part(node, leg, Vector3(0.18, 0.35, 0), stripe_dark)
 	part(node, head, Vector3(0, 1.95, 0), Color("f0c9a0"))

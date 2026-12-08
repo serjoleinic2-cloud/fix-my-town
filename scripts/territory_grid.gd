@@ -542,10 +542,19 @@ func connected_road(col: int, row: int) -> bool:
 	var reaches_city := row <= 18 and ((row % 3 == 0) or (col <= 18 and col % 3 == 0))
 	if reaches_city:
 		return true
-	while not queue.is_empty():
-		var current: Vector2i = queue.pop_front()
-		if current.y == 18 and current.x >= 0 and current.x < WIDTH or is_city_hall_access_cell(current):
+	var cursor := 0
+	var halls: Array[Dictionary] = []
+	for entry: Dictionary in buildings:
+		if entry.type_id == CITY_HALL_TYPE:
+			halls.append(entry)
+	while cursor < queue.size():
+		var current: Vector2i = queue[cursor]
+		cursor += 1
+		if current.y == 18 and current.x >= 0 and current.x < WIDTH:
 			return true
+		for hall: Dictionary in halls:
+			if hall_access_cell(hall, current):
+				return true
 		for offset: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 			var next: Vector2i = current + offset
 			if in_bounds(next.x, next.y) and cells[next.y][next.x] == "road" and not visited.has(next):
@@ -565,6 +574,12 @@ func is_city_hall_access_cell(cell: Vector2i) -> bool:
 	for entry: Dictionary in buildings:
 		if entry.type_id != CITY_HALL_TYPE:
 			continue
+		if hall_access_cell(entry, cell):
+			return true
+	return false
+
+func hall_access_cell(entry: Dictionary, cell: Vector2i) -> bool:
+	if true:
 		var inside_x: bool = cell.x >= int(entry.col) and cell.x < int(entry.col) + int(entry.width)
 		var inside_y: bool = cell.y >= int(entry.row) and cell.y < int(entry.row) + int(entry.height)
 		if (inside_x and cell.y in [entry.row - 1, entry.row + entry.height]) or (inside_y and cell.x in [entry.col - 1, entry.col + entry.width]):
@@ -993,8 +1008,6 @@ func placement_reason(col: int, row: int, tool: String) -> String:
 		return "" if bridge_site_ready() else "clear_first"
 	if Catalog.is_farm(tool) and not farm_site_allowed(col, row, footprint):
 		return "across_river"
-	if Catalog.is_farm(tool) and not farm_campaign_sites().has(Vector2i(col, row)) and not farm_lot_taken_nearby(col, row):
-		return "farm_lot"
 	for dy in range(footprint.y):
 		for dx in range(footprint.x):
 			if is_river_cell(col + dx, row + dy):
@@ -1121,14 +1134,41 @@ func road_removal_blocker(col: int, row: int, transit: RefCounted = null) -> Dic
 				return {"kind": "stop"}
 	cells[row][col] = "free"
 	var blocker: Dictionary = {}
+	# One flood fill from the town centre replaces a path search per building edge.
+	var reach := reachable_road_set(Vector2i(12, 18))
 	for entry: Dictionary in buildings:
 		if entry.type_id in ["lawn", "flower_bed", "street_tree", "bush", "street_lamp"]:
 			continue
-		if access_path(entry, Vector2i(12, 18)).is_empty():
+		if not entry_touches_road_set(entry, reach):
 			blocker = {"kind": "access", "building": entry}
 			break
 	cells[row][col] = "road"
 	return blocker
+
+func reachable_road_set(start: Vector2i) -> Dictionary:
+	var seen: Dictionary = {}
+	if state_at(start.x, start.y) != "road":
+		return seen
+	var queue: Array[Vector2i] = [start]
+	seen[start] = true
+	var cursor := 0
+	while cursor < queue.size():
+		var current := queue[cursor]
+		cursor += 1
+		for offset: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var next := current + offset
+			if not seen.has(next) and state_at(next.x, next.y) == "road":
+				seen[next] = true
+				queue.append(next)
+	return seen
+
+func entry_touches_road_set(entry: Dictionary, reach: Dictionary) -> bool:
+	for dy in range(entry.height):
+		for dx in range(entry.width):
+			for offset: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				if reach.has(Vector2i(entry.col + dx, entry.row + dy) + offset):
+					return true
+	return false
 
 func can_remove_road(col: int, row: int, transit: RefCounted = null) -> bool:
 	return road_removal_blocker(col, row, transit).is_empty()

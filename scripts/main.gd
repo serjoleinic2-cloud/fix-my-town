@@ -1703,7 +1703,7 @@ func draw_road_cell(tile_visuals: Node3D, col: int, row: int, center: Vector3) -
 		for side_x in [-1.0, 1.0]:
 			for side_z in [-1.0, 1.0]:
 				Art.box(tile_visuals, center + Vector3(side_x * 1.85, 0.16, side_z * 1.85), Vector3(1.0, 0.1, 1.0), concrete)
-		if topology == "tee":
+		if topology in ["tee", "corner"]:
 			for missing: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 				if missing in links:
 					continue

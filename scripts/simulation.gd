@@ -2326,8 +2326,7 @@ func demolish_grid_building(identifier: String) -> bool:
 	# Farm parcels do not own the surrounding road ring. Keep neighbouring
 	# streets and bridge approaches intact so the freed footprint can be reused
 	# by another farm or any other permitted 2x2 building.
-	if not Catalog.is_farm(str(entry.type_id)):
-		reclaim_unused_roads(entry)
+	reclaim_unused_roads(entry)
 	housing_neglect.erase(identifier)
 	save_game()
 	return true
@@ -2349,9 +2348,8 @@ func reclaim_unused_roads(entry: Dictionary) -> int:
 				continue
 			if not can_demolish_road(col, row):
 				continue
-			if territory.road_removal_blocker(col, row, transit).is_empty():
-				territory.cells[row][col] = "free"
-				removed += 1
+			territory.cells[row][col] = "free"
+			removed += 1
 	if removed > 0:
 		territory.invalidate_routing_cache()
 	return removed

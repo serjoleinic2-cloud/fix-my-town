@@ -5738,7 +5738,7 @@ func build_orders_sheet() -> void:
 	var stage_text := (tr_text("Для этапа %d нужно: %d", "Stage %d needs: %d") % [game.campaign_stage, need]) if need > 0 else (tr_text("Этап %d: кристаллы не нужны.", "Stage %d needs no crystals.") % game.campaign_stage)
 	var stage_line := label(19, sheet_column, stage_text, true)
 	stage_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var upgrade_line := label(17, sheet_column, tr_text("Улучшения: ◆1 для 2-го уровня, ◆2 для 3-го.", "Upgrades: ◆1 for level 2, ◆2 for level 3."))
+	var upgrade_line := label(17, sheet_column, tr_text("Улучшения: ◆2 для 2-го уровня, ◆4 для 3-го.", "Upgrades: ◆2 for level 2, ◆4 for level 3."))
 	upgrade_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var how := label(17, sheet_column, tr_text("Кристаллы дают мини-игры: победа — %d, попытка — 1. Мини-игра открывается, когда построено нужное здание:", "Mini games give crystals: a win gives %d, an attempt gives 1. A mini game unlocks when its building is built:") % game.quest_crystal_reward(true))
 	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

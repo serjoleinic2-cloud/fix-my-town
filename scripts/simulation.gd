@@ -576,7 +576,7 @@ func add_crystals(amount: int) -> void:
 func upgrade_crystal_cost(level: int) -> int:
 	if level <= 0 or level >= 3:
 		return 0
-	return 1 if level == 1 else 2
+	return 2 if level == 1 else 4
 
 func evaluate_campaign_stage() -> void:
 	if not empty_city_mode or campaign_complete_pending or campaign_finished or not campaign_stage_goal_met():

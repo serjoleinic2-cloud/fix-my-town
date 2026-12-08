@@ -501,10 +501,11 @@ func build_hud(view: Vector2) -> void:
 	style_round_button(quit)
 	add_child(quit)
 	pause_button = Button.new()
-	pause_button.text = "⏸"
+	# Minimal outline-style controls: two pause bars, then a play triangle.
+	pause_button.text = "Ⅱ"
 	pause_button.position = Vector2(16, view.y - 76)
 	pause_button.size = Vector2(60, 60)
-	pause_button.add_theme_font_size_override("font_size", 26)
+	pause_button.add_theme_font_size_override("font_size", 30)
 	pause_button.pressed.connect(toggle_pause)
 	style_round_button(pause_button)
 	add_child(pause_button)
@@ -556,7 +557,7 @@ func hud_panel(content: Label) -> PanelContainer:
 
 func toggle_pause() -> void:
 	paused = not paused
-	pause_button.text = "▶" if paused else "⏸"
+	pause_button.text = "▷" if paused else "Ⅱ"
 	pause_label.visible = paused
 	if paused:
 		joy = Vector2.ZERO

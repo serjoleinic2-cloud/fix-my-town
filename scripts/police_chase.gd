@@ -131,14 +131,17 @@ func build_world() -> void:
 	put("disc", disc, Vector3(0, 0.03, 0), Vector3(48.0, 0.08, 48.0), asphalt)
 	put("disc", disc, Vector3(0, 0.09, 0), Vector3(25.0, 0.2, 25.0), Color("cdc8ba"))
 	put("disc", disc, Vector3(0, 0.2, 0), Vector3(22.6, 0.2, 22.6), Color("e3dccb"))
-	for i in range(36):
-		var a := float(i) / 36.0 * TAU
-		put("box", cube, Vector3(sin(a) * RING_R, 0.09, cos(a) * RING_R), Vector3(0.25, 0.02, 2.2), Color("e8dfa8"), a + PI * 0.5)
-	for step in range(-50, 50, 6):
-		for axis in [Vector2(1, 0), Vector2(0, 1)]:
-			var p: Vector2 = axis * float(step)
-			if p.length() > 25.0:
-				put("box", cube, Vector3(p.x, 0.09, p.y), Vector3(0.22, 0.02, 2.4) if axis.y != 0.0 else Vector3(2.4, 0.02, 0.22), Color("e8dfa8"))
+	# The ring is intentionally clean: a raised curb and a few road studs read
+	# better than dense decorative stripes during the chase.
+	var curb := TorusMesh.new()
+	curb.inner_radius = 12.35
+	curb.outer_radius = 12.85
+	curb.rings = 48
+	curb.ring_segments = 8
+	put("curb", curb, Vector3(0, 0.25, 0), Vector3.ONE, Color("d2c8ae"))
+	for i in range(12):
+		var a := float(i) / 12.0 * TAU
+		put("box", cube, Vector3(sin(a) * 18.0, 0.10, cos(a) * 18.0), Vector3(0.20, 0.03, 0.70), Color("f0e5b7"), a + PI * 0.5)
 	# the bank
 	put("box", cube, Vector3(0, 3.7, -0.5), Vector3(15.0, 7.0, 12.0), Color("e9e2d2"))
 	put("box", cube, Vector3(0, 7.4, -0.5), Vector3(16.0, 0.8, 13.0), Color("b8b09c"))

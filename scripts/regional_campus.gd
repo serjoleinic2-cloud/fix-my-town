@@ -26,6 +26,7 @@ var anims: Array = []
 var built_cache: Array[bool] = [false, false, false, false]
 var road_cache: bool = false
 var growing: Array = []
+var wind_rotors: Array[Node3D] = []
 var clock: float = 0.0
 
 static func rotated_footprint(id: String) -> Vector2:
@@ -1036,6 +1037,7 @@ func farm_details() -> void:
 	shuttle(loader, Vector3(8, 0, -8), Vector3(22, 0, -8), 2.2, 6.0, 2.0)
 
 func build_energy() -> void:
+	wind_rotors.clear()
 	# Module 0: solar rows that slowly follow the sun.
 	var g := module_groups[0]
 	box(g, Vector3(-12, 0.3, 4), Vector3(18, 0.1, 15), Color("8f9b86"))
@@ -1069,7 +1071,7 @@ func build_energy() -> void:
 			rotor.add_child(arm)
 			box(arm, Vector3(0, 3.4, 0), Vector3(0.5, 6.8, 0.16), Color("f2f4ee"))
 		cyl(rotor, Vector3.ZERO, 0.55, 0.8, Color("c9ccc6"), 1.0, 8).rotation_degrees.x = 90
-		spin(rotor, Vector3(0, 0, 1), 1.0 + float(n) * 0.18)
+		wind_rotors.append(rotor)
 		var warn := glow(g, base + Vector3(0, 14.2, 0), Vector3(0.4, 0.4, 0.4), Color("ff4a3f"))
 		blink(warn, 1.8, float(n) * 0.7)
 
@@ -1520,6 +1522,11 @@ func smooth_step(value: float) -> float:
 func animate(delta: float) -> void:
 	clock += delta
 	event_tick(delta)
+	# Keep turbine motion explicit: newly revealed modules can be added after
+	# the static batch pass, so their rotors must not depend on a baked mesh.
+	for rotor in wind_rotors:
+		if is_instance_valid(rotor) and rotor.is_visible_in_tree():
+			rotor.rotation.z = fposmod(rotor.rotation.z + delta * 1.8, TAU)
 	for entry in growing.duplicate():
 		if entry.n == null or not is_instance_valid(entry.n):
 			growing.erase(entry)

@@ -571,6 +571,13 @@ func campaign_total_progress() -> float:
 func add_crystals(amount: int) -> void:
 	crystals = maxi(0, crystals + amount)
 
+# Crystals are a scarce long-term upgrade currency.  Every building upgrade
+# consumes them in addition to coins, so late-game crystals remain useful.
+func upgrade_crystal_cost(level: int) -> int:
+	if level <= 0 or level >= 3:
+		return 0
+	return 1 if level == 1 else 2
+
 func evaluate_campaign_stage() -> void:
 	if not empty_city_mode or campaign_complete_pending or campaign_finished or not campaign_stage_goal_met():
 		return
@@ -1977,17 +1984,21 @@ func start_grid_upgrade(identifier: String) -> bool:
 	if empty_city_mode and campaign_stage <= level_value:
 		return false
 	var price: int = Catalog.level_data(entry.type_id, level_value).upgrade_cost
-	if level_value >= 3 or price <= 0 or budget < price:
+	var crystal_price := upgrade_crystal_cost(level_value)
+	if level_value >= 3 or price <= 0 or budget < price or crystals < crystal_price:
 		return false
 	return _start_construction({"kind": "upgrade_grid", "type_id": entry.type_id, "identifier": identifier,
-		"col": entry.col, "row": entry.row, "level": level_value, "cost": price})
+		"col": entry.col, "row": entry.row, "level": level_value, "cost": price, "crystal_cost": crystal_price})
 
 func start_legacy_upgrade(index: int) -> bool:
 	var identifier := "pine_district_legacy_%d" % index
-	if construction_busy() or upgrade_cost(index) <= 0 or budget < upgrade_cost(index) or is_ruined(identifier):
+	if index < 0 or index >= 24:
+		return false
+	var crystal_price := upgrade_crystal_cost(building_level(index))
+	if construction_busy() or upgrade_cost(index) <= 0 or budget < upgrade_cost(index) or crystals < crystal_price or is_ruined(identifier):
 		return false
 	return _start_construction({"kind": "upgrade_legacy", "type_id": buildings[index], "index": index,
-		"level": building_level(index), "col": -1, "row": -1, "cost": upgrade_cost(index)})
+		"level": building_level(index), "col": -1, "row": -1, "cost": upgrade_cost(index), "crystal_cost": crystal_price})
 
 func start_grid_clear(col: int, row: int) -> bool:
 	if construction_busy() or budget < 5 or territory.placement_reason(col, row, "clear") != "":
@@ -2016,11 +2027,13 @@ func start_road_demolition(col: int, row: int) -> bool:
 	return _start_construction({"kind": "demolish_road", "type_id": "", "col": col, "row": row, "cost": 0})
 
 func _start_construction(fields: Dictionary) -> bool:
-	if construction_conflict(fields) or budget < int(fields.get("cost", 0)):
+	var crystal_cost := int(fields.get("crystal_cost", 0))
+	if construction_conflict(fields) or budget < int(fields.get("cost", 0)) or crystals < crystal_cost:
 		return false
 	var data := fields.duplicate(true)
 	data.work_id = "%s_%d" % [str(fields.kind), Time.get_ticks_usec()]
 	budget -= int(data.get("cost", 0))
+	crystals -= crystal_cost
 	data.total = CONSTRUCTION_DURATION
 	data.remaining = CONSTRUCTION_DURATION
 	data.position = _construction_position(data)

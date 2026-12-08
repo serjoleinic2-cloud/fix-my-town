@@ -29,7 +29,10 @@ func build() -> void:
 	# The city grid remains compact, but the regional campuses are intentionally
 	# outside it. Keep one continuous terrain plane so they never appear as
 	# floating cards or as objects squeezed into the city.
-	Art.box(self, Vector3(0, -0.5, 0), Vector3(900, 0.9, 900), Color("8eaa69"))
+	# Keep a continuous safety apron beyond the camera's maximum overview. This
+	# remains visible when debug fog is disabled, preventing exposed grid edges
+	# and holes under regional campuses.
+	Art.box(self, Vector3(0, -0.5, 0), Vector3(1800, 0.9, 1800), Color("8eaa69"))
 	# Р’РѕРґР° Рё РЅР°Р±РµСЂРµР¶РЅР°СЏ РЅР° РїСЂР°РІРѕР№ РіСЂР°РЅРёС†Рµ СЂР°Р№РѕРЅР°.
 	Art.box(self, Vector3(43, -0.8, 0), Vector3(17, 0.25, 292), Color("62a8c2"))
 	Art.box(self, Vector3(34.5, -0.1, 0), Vector3(1, 1.3, 292), Color("b8b7a6"))
@@ -48,6 +51,9 @@ func build() -> void:
 				var first_x: float = ROAD_X_POINTS[index]
 				var second_x: float = ROAD_X_POINTS[index + 1]
 				Art.box(self, Vector3((first_x + second_x) * 0.5, 0.16, z + side * 1.85), Vector3(second_x - first_x - 3.0, 0.1, 0.9), Color("b6b2a3"))
+			# Close the two outer ends of the district sidewalk strips.
+			for end_x in [-62.4, 30.0]:
+				Art.box(self, Vector3(end_x, 0.16, z + side * 1.85), Vector3(5.0, 0.1, 0.9), Color("b6b2a3"))
 	for x in [-57.6, -43.2, -28.8, -14.4, 0, 14.4, 28.8]:
 		Art.box(self, Vector3(x, 0.14, 0), Vector3(2.8, 0.08, 96), Color("777d80"))
 		for side in [-1.0, 1.0]:
@@ -55,6 +61,8 @@ func build() -> void:
 				var first_z: float = ROAD_Z_POINTS[index]
 				var second_z: float = ROAD_Z_POINTS[index + 1]
 				Art.box(self, Vector3(x + side * 1.85, 0.16, (first_z + second_z) * 0.5), Vector3(0.9, 0.1, second_z - first_z - 3.0), Color("b6b2a3"))
+			for end_z in [-46.8, 46.8]:
+				Art.box(self, Vector3(x + side * 1.85, 0.16, end_z), Vector3(0.9, 0.1, 5.0), Color("b6b2a3"))
 	# Углы тротуаров остаются вокруг перекрёстка, не пересекают его центр.
 	for x in [-57.6, -43.2, -28.8, -14.4, 0, 14.4, 28.8]:
 		for z in [-43.2, -28.8, -14.4, 0, 14.4, 28.8, 43.2]:

@@ -4159,7 +4159,7 @@ func build_sheet() -> void:
 			label(20, sheet_column, busy_text)
 		add_manual_traffic_control_action()
 	elif selection_kind == "traffic_jam":
-		action_height = 300
+		action_height = 400
 		header(tr_text("Затор у пожарной машины", "Fire engine roadblock"))
 		label(20, sheet_column, tr_text("Дорога перекрыта. Полиция поможет освободить проезд.", "The lane is blocked. Police can clear traffic."))
 		var police_available: bool = game.has_service_building("police_station")
@@ -4169,7 +4169,7 @@ func build_sheet() -> void:
 		if police_available:
 			add_helicopter_button(selected_fire_id)
 	elif selection_kind == "police_vehicle":
-		action_height = 300
+		action_height = 360
 		header(tr_text("Патруль", "Police patrol"))
 		label(20, sheet_column, tr_text("Едет освобождать дорогу", "Clearing the road"))
 		add_helicopter_button(str(game.police_job.get("incident_id", "")))

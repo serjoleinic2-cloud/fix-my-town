@@ -57,7 +57,12 @@ static func build(parent: Node3D, rects: Array) -> Node3D:
 	land.material_override = land_material
 	land.name = "OpenLand"
 	land.position.y = -0.45
-	root.add_child(land)
+	# The open land is the world's floor, so it is not part of the fog toggle:
+	# hiding the haze must never reveal bare edges or gaps.
+	var old_land := parent.get_node_or_null("OpenLand")
+	if old_land != null:
+		old_land.queue_free()
+	parent.add_child(land)
 	var radii: Array[float] = []
 	for i in range(SEGMENTS):
 		var angle := TAU * float(i) / float(SEGMENTS)

@@ -1832,7 +1832,8 @@ func quest_available() -> bool:
 	return quest_kind() != ""
 
 func quest_crystal_reward(success: bool) -> int:
-	return (4 + campaign_stage / 4) if success else 1
+	# A loss pays nothing, so quitting a mini game cannot farm crystals.
+	return (4 + campaign_stage / 4) if success else 0
 
 func quest_reward(kind: String) -> Dictionary:
 	match kind:

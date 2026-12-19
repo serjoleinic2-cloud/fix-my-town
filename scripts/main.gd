@@ -109,6 +109,7 @@ var language_button: Button
 var audio_button: Button
 var orders_button: Button
 var boosts_button: Button
+var hall_coin_marker: Label3D
 var quest_button: Button
 var mission_handle: Button
 var event_handle: Button
@@ -558,6 +559,8 @@ func build_ui() -> void:
 	budget_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	budget_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	budget_label.clip_text = true
+	budget_card.mouse_filter = Control.MOUSE_FILTER_STOP
+	budget_card.gui_input.connect(_on_budget_card_input)
 	var rating_card := card(top_row)
 	rating_card.name = "RatingCard"
 	rating_card.custom_minimum_size.x = 132
@@ -1895,11 +1898,37 @@ func redraw_territory() -> void:
 					continue
 				var offset: Vector3 = game.territory.cell_world(entry.col + dx, entry.row + dy) - position
 				Art.box(object, offset + Vector3(0, 0.14, 0), Vector3(TerritoryGrid.CELL_SIZE - 0.2, 0.12, TerritoryGrid.CELL_SIZE - 0.2), base_color)
+		if quality_mode:
+			add_neon_outline(tile_visuals, entry, position, base_color)
 	RegionalFog.build_forest(tile_visuals, forest_points)
 	Art.batch(tile_visuals)
 	update_fog_overlay()
 	rebuild_regional_forest()
 	_add_profile_service_refresh_stage("territory_visual_rebuild_ms", rebuild_started_usec)
+
+func add_neon_outline(object: Node3D, entry: Dictionary, position: Vector3, color: Color) -> void:
+	# Glowing frame around the lot so each building's condition is readable at night.
+	var first: Vector3 = game.territory.cell_world(entry.col, entry.row) - position
+	var last: Vector3 = game.territory.cell_world(entry.col + int(entry.width) - 1, entry.row + int(entry.height) - 1) - position
+	var half := TerritoryGrid.CELL_SIZE * 0.5 - 0.05
+	var x0: float = minf(first.x, last.x) - half
+	var x1: float = maxf(first.x, last.x) + half
+	var z0: float = minf(first.z, last.z) - half
+	var z1: float = maxf(first.z, last.z) + half
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = color.lerp(Color.WHITE, 0.2)
+	var thick := 0.32
+	for spec in [[Vector3((x0 + x1) * 0.5, 0.7, z0), Vector3(x1 - x0, 0.3, thick)], [Vector3((x0 + x1) * 0.5, 0.7, z1), Vector3(x1 - x0, 0.3, thick)], [Vector3(x0, 0.7, (z0 + z1) * 0.5), Vector3(thick, 0.3, z1 - z0)], [Vector3(x1, 0.7, (z0 + z1) * 0.5), Vector3(thick, 0.3, z1 - z0)]]:
+		var bar := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = spec[1]
+		bar.mesh = mesh
+		bar.material_override = material
+		bar.position = position + spec[0]
+		bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		bar.set_meta("dynamic", true)
+		object.add_child(bar)
 
 func junction_has_signal(topology: String) -> bool:
 	return topology in ["tee", "cross"]
@@ -3752,6 +3781,8 @@ func refresh() -> void:
 		objective.text = tr_text("Этап %d · %s\n%s", "Stage %d · %s\n%s") % [game.campaign_stage, game.campaign_stage_title(), campaign_goal_text(game.campaign_stage)]
 		if game.campaign_crystal_need() > 0:
 			objective.text += "  ◆ %d/%d" % [game.crystals, game.campaign_crystal_need()]
+			if game.campaign_stage_goal_met() and not game.campaign_crystals_ok():
+				objective.text += tr_text("\nЦель готова! Не хватает ◆ %d: победите в мини-игре (больница, полиция, пожарная или пиццерия).", "\nGoal done! Need ◆ %d more: win a mini game (hospital, police, fire station or pizzeria).") % (game.campaign_crystal_need() - game.crystals)
 		objective.add_theme_font_size_override("font_size", 16)
 		objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		objective.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -4953,6 +4984,8 @@ func _process(delta: float) -> void:
 	var _pt := Time.get_ticks_usec()
 	var _frame_start := _pt
 	update_quest_button(delta)
+	align_hud_toggle()
+	update_hall_coin_marker(delta)
 	if world == null or camera == null:
 		return
 	_pt = Time.get_ticks_usec()
@@ -5691,7 +5724,7 @@ func on_quest_finished(kind: String, success: bool) -> void:
 					detail = tr_text("Награда: буст «%s» на 1 час", "Reward: boost “%s” for 1 hour") % tr_text(str(entry.ru), str(entry.en))
 		show_short_notice("★ " + title + " · ◆ +%d" % int(reward.get("crystals", 0)) + (" · " + detail if detail != "" else ""), 5.0, true)
 	else:
-		show_short_notice(title + " · " + tr_text("не успели, в следующий раз получится!", "too slow, next time!") + " ◆ +%d" % int(reward.get("crystals", 0)), 4.0, true)
+		show_short_notice(title + " · " + tr_text("не успели, в следующий раз получится!", "too slow, next time!"), 4.0, true)
 	refresh()
 
 func update_quest_button(delta: float) -> void:
@@ -5711,6 +5744,40 @@ func update_quest_button(delta: float) -> void:
 		quest_button.pivot_offset = quest_button.size * 0.5
 		var pulse := 1.0 + 0.08 * sin(Time.get_ticks_msec() / 220.0)
 		quest_button.scale = Vector2(pulse, pulse)
+
+func update_hall_coin_marker(_delta: float) -> void:
+	# A golden spinning dollar over the city hall tells a broke player where
+	# to tap for city support.
+	var wanted: bool = game != null and game.empty_city_mode and game.budget <= 0 and game.can_offer_subsidy() and world != null
+	if not wanted:
+		if hall_coin_marker != null and is_instance_valid(hall_coin_marker):
+			hall_coin_marker.visible = false
+		return
+	if hall_coin_marker == null or not is_instance_valid(hall_coin_marker):
+		hall_coin_marker = Label3D.new()
+		hall_coin_marker.name = "HallCoinMarker"
+		hall_coin_marker.text = "$"
+		hall_coin_marker.font_size = 220
+		hall_coin_marker.pixel_size = 0.012
+		hall_coin_marker.modulate = Color("ffc928")
+		hall_coin_marker.outline_modulate = Color("8a5a00")
+		hall_coin_marker.outline_size = 36
+		hall_coin_marker.double_sided = true
+		hall_coin_marker.no_depth_test = true
+		hall_coin_marker.shaded = false
+		world.add_child(hall_coin_marker)
+	var hall_pos: Variant = null
+	for entry: Dictionary in game.territory.buildings:
+		if entry.type_id == "city_hall":
+			hall_pos = game.territory.building_center(entry)
+			break
+	if hall_pos == null:
+		hall_coin_marker.visible = false
+		return
+	hall_coin_marker.visible = true
+	var seconds := Time.get_ticks_msec() / 1000.0
+	hall_coin_marker.position = (hall_pos as Vector3) + Vector3(0, 9.0 + sin(seconds * 2.4) * 0.6, 0)
+	hall_coin_marker.rotation.y = seconds * 2.2
 
 func align_hud_toggle() -> void:
 	if hud_toggle_button == null or boosts_button == null:
@@ -5752,7 +5819,7 @@ func build_orders_sheet() -> void:
 	stage_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var upgrade_line := label(17, sheet_column, tr_text("Улучшения: ◆2 для 2-го уровня, ◆4 для 3-го.", "Upgrades: ◆2 for level 2, ◆4 for level 3."))
 	upgrade_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var how := label(17, sheet_column, tr_text("Кристаллы дают мини-игры: победа — %d, попытка — 1. Мини-игра открывается, когда построено нужное здание:", "Mini games give crystals: a win gives %d, an attempt gives 1. A mini game unlocks when its building is built:") % game.quest_crystal_reward(true))
+	var how := label(17, sheet_column, tr_text("Кристаллы даёт только победа в мини-игре: %d. Мини-игра открывается, когда построено нужное здание:", "Crystals come only from winning a mini game: %d per win. A mini game unlocks when its building is built:") % game.quest_crystal_reward(true))
 	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var names := {"ambulance": [tr_text("Скорая", "Ambulance"), tr_text("Больница", "Hospital")], "police": [tr_text("Полиция", "Police"), tr_text("Полицейский участок", "Police station")], "fire": [tr_text("Пожарные", "Firefighters"), tr_text("Пожарная часть", "Fire station")], "pizza": [tr_text("Пицца", "Pizza"), tr_text("Пиццерия", "Pizzeria")]}
 	for kind in ["ambulance", "police", "fire", "pizza"]:
@@ -5920,6 +5987,10 @@ func build_grid_house_sheet() -> void:
 			button(sheet_column, tr_text("Ещё", "More"), open_grid_more).name = "MoreButton"
 		elif entry.type_id == "city_hall":
 			label(18, sheet_column, tr_text("Постоянный городской центр района.", "Permanent civic center of the district."))
+			if game.can_offer_subsidy():
+				button(sheet_column, tr_text("Получить поддержку города", "Get city support"), func():
+					close_sheet()
+					maybe_offer_subsidy(), true)
 			if OS.is_debug_build():
 				var reward_amount := game.debug_rewarded_placeholder_amount()
 				button(sheet_column, tr_text("Тест рекламы · +%d монет", "Test ad · +%d coins") % reward_amount, show_rewarded_placeholder)
@@ -7440,6 +7511,22 @@ func _on_energy_card_input(event: InputEvent) -> void:
 		text_value = tr_text("Энергия %.0f%% · запас %.0f из %.0f. Ночью расход выше.", "Energy %.0f%% · reserve %.0f of %.0f. Demand is higher at night.") % [game.power_ratio * 100.0, game.battery_charge, game.battery_capacity()]
 	show_short_notice(text_value, 6.0)
 
+func _on_budget_card_input(event: InputEvent) -> void:
+	var tapped := false
+	if event is InputEventMouseButton:
+		tapped = event.button_index == MOUSE_BUTTON_LEFT and event.pressed
+	elif event is InputEventScreenTouch:
+		tapped = event.pressed
+	if not tapped:
+		return
+	if game.budget <= 0 and game.can_offer_subsidy():
+		maybe_offer_subsidy()
+		return
+	if game.budget <= 0:
+		show_short_notice(tr_text("Монет нет. Нажмите на мэрию — там можно получить поддержку.", "Out of coins. Tap the city hall for support."), 5.0)
+	else:
+		show_short_notice(tr_text("Монеты: %d · доход %+d в минуту", "Coins: %d · income %+d per minute") % [game.budget, game.net_income()], 4.0)
+
 func _on_rating_card_input(event: InputEvent) -> void:
 	var tapped := false
 	if event is InputEventMouseButton:
@@ -7708,8 +7795,11 @@ func layout_side_notices() -> void:
 		handle_node.position = Vector2(screen.size.x - HUD_HANDLE_W, y)
 		handle_node.text = "›" if bool(state.open) else "‹"
 		y -= 6.0
-	fire_notice.size = Vector2(minf(screen.size.x - safe_left - safe_right, 440.0), 58)
-	fire_notice.position = Vector2(safe_left, y - 58.0)
+	var notice_w: float = minf(screen.size.x - safe_left - safe_right, 440.0)
+	var notice_lines: int = maxi(1, int(ceil(float(fire_notice_label.text.length()) * 9.6 / maxf(80.0, notice_w - 28.0))))
+	var notice_h: float = maxf(58.0, float(notice_lines) * 24.0 + 22.0)
+	fire_notice.size = Vector2(notice_w, notice_h)
+	fire_notice.position = Vector2(safe_left, y - notice_h)
 	if fire_notice_centered:
 		fire_notice.position = Vector2((screen.size.x - fire_notice.size.x) * 0.5, (screen.size.y - fire_notice.size.y) * 0.5)
 

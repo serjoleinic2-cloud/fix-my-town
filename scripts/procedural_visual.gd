@@ -60,11 +60,11 @@ func _ready() -> void:
 		fire_station()
 		parked_service_vehicle("fire_engine", 0)
 	elif visual_type == "police_station":
-		service_station(Color("54768c"), Color("d9e5e6"), "ПОЛИЦИЯ")
+		service_station(Color("6f93ad"), Color("d9e5e6"), "ПОЛИЦИЯ", Color("8fb0c8"))
 		police_helipad()
 		parked_service_vehicle("police_car")
 	elif visual_type == "hospital":
-		service_station(Color("e6e5dc"), Color("62a9a0"), "БОЛЬНИЦА")
+		service_station(Color("f1efe6"), Color("62a9a0"), "БОЛЬНИЦА", Color("c2d0d4"))
 		medical_roof_emblem()
 		parked_service_vehicle("ambulance")
 	elif visual_type == "park":
@@ -330,7 +330,7 @@ func supermarket() -> void:
 	# shopping-cart shelter and a wide glazed entrance.
 	Art.box(self, Vector3(0, 0.16, 0), Vector3(8.1, 0.28, 8.2), Color("b7b7a9"))
 	Art.box(self, Vector3(0, 1.65, -0.8), Vector3(7.2, 3.1, 5.5), Color("e2ded2"))
-	Art.box(self, Vector3(0, 3.35, -0.8), Vector3(7.7, 0.35, 5.9), Color("4b7880"))
+	Art.box(self, Vector3(0, 3.35, -0.8), Vector3(7.7, 0.35, 5.9), Color("7fb3b8"))
 	Art.box(self, Vector3(0, 2.9, 2.02), Vector3(6.9, 0.72, 0.16), Color("e4aa55"))
 	Art.night_windows(self, [{"center": Vector3(0, 1.65, -0.8), "size": Vector3(7.2, 3.1, 5.5), "floors": 1}], 4, 7, 0.9)
 	for x in [-2.6, -1.35, 1.35, 2.6]:
@@ -479,7 +479,7 @@ func warehouse() -> void:
 		Art.cylinder(self, Vector3(2.55, 4.25, -2.1), 1.12, 0.72, Color("718b91"), 0.08, 12)
 
 func fire_station() -> void:
-	service_building_shell(Color("c96b52"), Color("6d7070"), Color("8f8170"))
+	service_building_shell(Color("d9795e"), Color("b05646"), Color("b5a891"))
 	Art.box(self, Vector3(-0.9, 1.3, 2.34), Vector3(3.5, 2.6, 0.08), Color("48565a"))
 	for y in [0.35, 0.75, 1.15, 1.55, 1.95, 2.35]:
 		Art.box(self, Vector3(-0.9, y, 2.40), Vector3(3.42, 0.045, 0.04), Color("99a5a0"))
@@ -638,8 +638,8 @@ func police_helipad() -> void:
 	helicopter_rng.seed = absi(str(get_parent().get_parent().get("instance_id")).hash()) + 9271
 	helicopter_timer = helicopter_rng.randf_range(20.0, 45.0)
 
-func service_station(wall: Color, accent: Color, sign_text: String) -> void:
-	service_building_shell(wall, Color("70787a"), Color("8f8170"))
+func service_station(wall: Color, accent: Color, sign_text: String, roof_colour: Color = Color("b9c3c6")) -> void:
+	service_building_shell(wall, roof_colour, Color("b5a891"))
 	Art.box(self, Vector3(-0.9, 1.25, 2.34), Vector3(3.2, 2.5, 0.08), Color("56666a"))
 	Art.box(self, Vector3(-0.9, 3.1, 2.42), Vector3(4.5, 0.72, 0.13), accent)
 	for x in [-2.4, -0.9, 0.6]:

@@ -1727,10 +1727,10 @@ func draw_road_cell(tile_visuals: Node3D, col: int, row: int, center: Vector3) -
 			# cut diagonally through the intersection.
 			if offset.x != 0:
 				for side in [-1.0, 1.0]:
-					Art.box(tile_visuals, center + Vector3(offset.x * 1.8, 0.16, side * 1.85), Vector3(1.2, 0.1, 0.9), concrete)
+					Art.box(tile_visuals, center + Vector3(offset.x * 1.9, 0.16, side * 1.9), Vector3(1.0, 0.1, 1.0), concrete)
 			else:
 				for side in [-1.0, 1.0]:
-					Art.box(tile_visuals, center + Vector3(side * 1.85, 0.16, offset.y * 1.8), Vector3(0.9, 0.1, 1.2), concrete)
+					Art.box(tile_visuals, center + Vector3(side * 1.9, 0.16, offset.y * 1.9), Vector3(1.0, 0.1, 1.0), concrete)
 			if topology in ["tee", "cross"] and not is_in_compact_road_square(col, row):
 				# Only the junction cell owns its crossings. Neighbouring road
 				# cells must not add a second STOP line at the same approach.
@@ -1739,13 +1739,13 @@ func draw_road_cell(tile_visuals: Node3D, col: int, row: int, center: Vector3) -
 		# Four small corner pads connect the split sidewalk segments.
 		for side_x in [-1.0, 1.0]:
 			for side_z in [-1.0, 1.0]:
-				Art.box(tile_visuals, center + Vector3(side_x * 1.85, 0.16, side_z * 1.85), Vector3(1.0, 0.1, 1.0), concrete)
+				Art.box(tile_visuals, center + Vector3(side_x * 1.9, 0.16, side_z * 1.9), Vector3(1.0, 0.1, 1.0), concrete)
 		if topology in ["tee", "corner"]:
 			for missing: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 				if missing in links:
 					continue
-				var cap_center := center + Vector3(missing.x * 1.58, 0.18, missing.y * 1.58)
-				var cap_size := Vector3(0.34, 0.18, 2.9) if missing.x != 0 else Vector3(2.9, 0.18, 0.34)
+				var cap_center := center + Vector3(missing.x * 1.58, 0.16, missing.y * 1.58)
+				var cap_size := Vector3(0.34, 0.1, 2.9) if missing.x != 0 else Vector3(2.9, 0.1, 0.34)
 				Art.box(tile_visuals, cap_center, cap_size, concrete)
 				var green_center := center + Vector3(missing.x * 2.12, 0.08, missing.y * 2.12)
 				var green_size := Vector3(0.72, 0.10, 4.5) if missing.x != 0 else Vector3(4.5, 0.10, 0.72)
@@ -1756,12 +1756,12 @@ func draw_road_cell(tile_visuals: Node3D, col: int, row: int, center: Vector3) -
 		var segment_size := Vector3(3.8, 0.08, 2.8) if direction.x != 0 else Vector3(2.8, 0.08, 3.8)
 		Art.box(tile_visuals, segment_center, segment_size, asphalt)
 		for side in [-1.0, 1.0]:
-			var walk_offset := Vector3(0, 0, side * 1.85) if direction.x != 0 else Vector3(side * 1.85, 0, 0)
-			var walk_size := Vector3(3.8, 0.1, 0.9) if direction.x != 0 else Vector3(0.9, 0.1, 3.8)
+			var walk_offset := Vector3(0, 0, side * 1.9) if direction.x != 0 else Vector3(side * 1.9, 0, 0)
+			var walk_size := Vector3(3.8, 0.1, 1.0) if direction.x != 0 else Vector3(1.0, 0.1, 3.8)
 			Art.box(tile_visuals, segment_center + walk_offset + Vector3(0, 0.02, 0), walk_size, concrete)
 		var closed := -direction
-		var end_cap_center := center + Vector3(closed.x * 1.58, 0.18, closed.y * 1.58)
-		var end_cap_size := Vector3(0.38, 0.18, 4.55) if closed.x != 0 else Vector3(4.55, 0.18, 0.38)
+		var end_cap_center := center + Vector3(closed.x * 1.58, 0.16, closed.y * 1.58)
+		var end_cap_size := Vector3(0.38, 0.1, 4.55) if closed.x != 0 else Vector3(4.55, 0.1, 0.38)
 		Art.box(tile_visuals, end_cap_center, end_cap_size, concrete)
 		var end_green_center := center + Vector3(closed.x * 2.14, 0.08, closed.y * 2.14)
 		var end_green_size := Vector3(0.70, 0.10, 4.55) if closed.x != 0 else Vector3(4.55, 0.10, 0.70)
@@ -1769,11 +1769,11 @@ func draw_road_cell(tile_visuals: Node3D, col: int, row: int, center: Vector3) -
 	elif Vector2i.LEFT in links or Vector2i.RIGHT in links:
 		Art.box(tile_visuals, center + Vector3(0, 0.14, 0), Vector3(TerritoryGrid.CELL_SIZE - 0.04, 0.08, 2.8), asphalt)
 		for side in [-1.0, 1.0]:
-			Art.box(tile_visuals, center + Vector3(0, 0.16, side * 1.85), Vector3(TerritoryGrid.CELL_SIZE - 0.04, 0.1, 0.9), concrete)
+			Art.box(tile_visuals, center + Vector3(0, 0.16, side * 1.9), Vector3(TerritoryGrid.CELL_SIZE, 0.1, 1.0), concrete)
 	else:
 		Art.box(tile_visuals, center + Vector3(0, 0.14, 0), Vector3(2.8, 0.08, TerritoryGrid.CELL_SIZE - 0.04), asphalt)
 		for side in [-1.0, 1.0]:
-			Art.box(tile_visuals, center + Vector3(side * 1.85, 0.16, 0), Vector3(0.9, 0.1, TerritoryGrid.CELL_SIZE - 0.04), concrete)
+			Art.box(tile_visuals, center + Vector3(side * 1.9, 0.16, 0), Vector3(1.0, 0.1, TerritoryGrid.CELL_SIZE), concrete)
 	if game.territory.is_bridge_road_cell(col, row):
 		# Bridge rails use the same road cell and never add a second asphalt deck.
 		# They sit outside the continuous sidewalks and stop at the dry approaches.

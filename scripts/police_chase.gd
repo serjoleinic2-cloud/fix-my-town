@@ -122,7 +122,7 @@ func build_world() -> void:
 	sphere.rings = 4
 	var prism := PrismMesh.new()
 	prism.size = Vector3.ONE
-	put("box", cube, Vector3(0, -0.2, 0), Vector3(150, 0.4, 150), Color("86b861"))
+	put("box", cube, Vector3(0, -0.2, 0), Vector3(340, 0.4, 340), Color("86b861"))
 	# cross roads leading out of the roundabout, then the roundabout itself
 	for arm in [Vector2(0, 1), Vector2(0, -1)]:
 		put("box", cube, Vector3(0, 0.02, arm.y * 40.0), Vector3(8.0, 0.08, 56.0), asphalt)
@@ -238,6 +238,21 @@ func build_world() -> void:
 		var a := float(i) / 12.0 * TAU
 		put("pole", cylinder, Vector3(sin(a) * 25.3, 1.8, cos(a) * 25.3), Vector3(0.18, 3.6, 0.18), Color("40464d"))
 		put("glow", sphere, Vector3(sin(a) * 25.3, 3.8, cos(a) * 25.3), Vector3(0.6, 0.6, 0.6), Color("ffe9a3"), 0.0, true)
+	# Zebra crossings on every arm and wired utility poles around the roundabout.
+	for arm in [Vector2(0, 1), Vector2(0, -1)]:
+		add_crosswalk(cube, Vector3(0, 0.0, arm.y * 22.0), false)
+	for arm in [Vector2(1, 0), Vector2(-1, 0)]:
+		add_crosswalk(cube, Vector3(arm.x * 22.0, 0.0, 0), true)
+	var pole_ring: Array[Vector3] = []
+	for i in range(8):
+		var a := float(i) / 8.0 * TAU + PI / 8.0
+		pole_ring.append(Vector3(sin(a) * 34.0, 0.0, cos(a) * 34.0))
+	for i in range(pole_ring.size()):
+		add_utility_pole(cube, cylinder, pole_ring[i])
+		var next_pole: Vector3 = pole_ring[(i + 1) % pole_ring.size()]
+		for side in [-1.0, 1.0]:
+			put_wire(cube, wire_anchor(pole_ring[i], side), wire_anchor(next_pole, side), 1.3)
+	build_city_extras(cube, cylinder, sphere, 58.0, [0.0])
 	flush_batches(root)
 
 func yard_fence(cube: Mesh, centre: Vector3, half_x: float, half_z: float, toward: Vector2) -> void:

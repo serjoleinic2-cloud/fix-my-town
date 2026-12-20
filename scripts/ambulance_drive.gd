@@ -202,7 +202,7 @@ func build_world() -> void:
 	var kerb := Color("cdc8ba")
 	var lawn := Color("77ad55")
 	var cube := box_mesh()
-	put("box", cube, Vector3(0, -0.2, 0), Vector3(150, 0.4, 150), grass)
+	put("box", cube, Vector3(0, -0.2, 0), Vector3(340, 0.4, 340), grass)
 	var cylinder := CylinderMesh.new()
 	cylinder.top_radius = 0.5
 	cylinder.bottom_radius = 0.5
@@ -310,7 +310,201 @@ func build_world() -> void:
 				var side := Vector2(1, -1) if (sign_index % 2 == 0) else Vector2(-1, 1)
 				road_sign(cube, cylinder, sphere, Vector3(jx + side.x * 4.6, 0.0, jz + side.y * 4.6), Vector2(-side.x, -side.y), sign_index % 4)
 				sign_index += 1
+	# Zebra crossings beside every junction and utility poles with sagging wires.
+	for jx: float in lines:
+		for jz: float in lines:
+			for dist in [-5.4, 5.4]:
+				if absf(jx + dist) <= 50.0:
+					add_crosswalk(cube, Vector3(jx + dist, 0.0, jz), true)
+				if absf(jz + dist) <= 50.0:
+					add_crosswalk(cube, Vector3(jx, 0.0, jz + dist), false)
+	for bx in centres:
+		for bz in centres:
+			var pole_at := Vector3(bx + 7.6, 0.0, bz + 3.2)
+			add_utility_pole(cube, cylinder, pole_at)
+			var next_pole := Vector3(bx + 7.6, 0.0, bz + 24.0 + 3.2)
+			if bz < 36.0:
+				for side in [-1.0, 1.0]:
+					put_wire(cube, wire_anchor(pole_at, side), wire_anchor(next_pole, side), 0.9)
+	build_city_extras(cube, cylinder, sphere, 58.0, [-48.0, -24.0, 0.0, 24.0, 48.0])
 	flush_batches(root)
+
+
+# ---------------------------------------------------------------- scenery
+func put_xf(key: String, mesh: Mesh, xf: Transform3D, color: Color, unshaded: bool = false) -> void:
+	var entry := batch_of(key, mesh, unshaded)
+	(entry.xf as Array).append(xf)
+	(entry.col as Array).append(color)
+
+# A thin box laid between two points (wires, rails).
+func put_segment(cube: Mesh, a: Vector3, b: Vector3, thickness: float, color: Color) -> void:
+	var dir := b - a
+	var length := dir.length()
+	if length < 0.01:
+		return
+	var basis := Basis.looking_at(dir.normalized(), Vector3.UP) * Basis.from_scale(Vector3(thickness, thickness, length))
+	put_xf("box", cube, Transform3D(basis, (a + b) * 0.5), color)
+
+func put_wire(cube: Mesh, a: Vector3, b: Vector3, sag: float) -> void:
+	var previous := a
+	for step in range(1, 9):
+		var f := float(step) / 8.0
+		var point := a.lerp(b, f)
+		point.y -= sag * 4.0 * f * (1.0 - f)
+		put_segment(cube, previous, point, 0.06, Color("2b2b30"))
+		previous = point
+
+# Zebra crossing over a road; `along_x` is the travel direction of the road.
+func add_crosswalk(cube: Mesh, centre: Vector3, along_x: bool, road_width: float = 8.0) -> void:
+	var count := int(road_width / 1.1)
+	for i in range(count):
+		var offset := (float(i) - float(count - 1) * 0.5) * 1.1
+		if along_x:
+			put("box", cube, centre + Vector3(0, 0.1, offset), Vector3(2.0, 0.02, 0.6), Color("f4f1e6"))
+		else:
+			put("box", cube, centre + Vector3(offset, 0.1, 0), Vector3(0.6, 0.02, 2.0), Color("f4f1e6"))
+
+func add_utility_pole(cube: Mesh, cylinder: Mesh, pos: Vector3) -> void:
+	put("pole", cylinder, pos + Vector3(0, 3.6, 0), Vector3(0.3, 7.2, 0.3), Color("6e5640"))
+	put("box", cube, pos + Vector3(0, 6.9, 0), Vector3(1.8, 0.2, 0.2), Color("5a4634"))
+	for dx in [-0.8, 0.8]:
+		put("box", cube, pos + Vector3(dx, 7.05, 0), Vector3(0.16, 0.22, 0.16), Color("d9d4c8"))
+
+func wire_anchor(pos: Vector3, side: float) -> Vector3:
+	return pos + Vector3(side * 0.8, 7.15, 0)
+
+# Parks outside the street grid, separated from the city by a decorative fence.
+func add_park_belt(cube: Mesh, cylinder: Mesh, sphere: Mesh, half: float, gaps: Array) -> void:
+	var fence_colour := Color("efe9d8")
+	var rail_colour := Color("d7d0bd")
+	var park := Color("6fa84e")
+	for side in [-1.0, 1.0]:
+		# park lawns beyond the fence on all four sides
+		put("box", cube, Vector3(side * (half + 9.0), 0.0, 0), Vector3(14.0, 0.1, half * 2.0 + 28.0), park)
+		put("box", cube, Vector3(0, 0.0, side * (half + 9.0)), Vector3(half * 2.0 + 28.0, 0.1, 14.0), park)
+		# a footpath winds along the fence
+		put("box", cube, Vector3(side * (half + 3.4), 0.03, 0), Vector3(2.2, 0.04, half * 2.0), Color("d9ccaa"))
+		put("box", cube, Vector3(0, 0.03, side * (half + 3.4)), Vector3(half * 2.0, 0.04, 2.2), Color("d9ccaa"))
+	var step := 3.0
+	for axis in range(2):
+		for side in [-1.0, 1.0]:
+			var t := -half
+			var run_start := -half
+			while t <= half + 0.01:
+				var gap := false
+				for g: float in gaps:
+					if absf(t - g) < 5.5:
+						gap = true
+				if not gap:
+					var pos := Vector3(side * half, 0, t) if axis == 0 else Vector3(t, 0, side * half)
+					put("box", cube, pos + Vector3(0, 0.75, 0), Vector3(0.28, 1.5, 0.28), fence_colour)
+					put("box", cube, pos + Vector3(0, 1.55, 0), Vector3(0.4, 0.16, 0.4), rail_colour)
+					var next_t := t + step
+					var next_gap := false
+					for g: float in gaps:
+						if absf(next_t - g) < 5.5:
+							next_gap = true
+					if not next_gap and next_t <= half + 0.01:
+						var mid_pos := Vector3(side * half, 0, t + step * 0.5) if axis == 0 else Vector3(t + step * 0.5, 0, side * half)
+						var size := Vector3(0.1, 0.12, step - 0.3) if axis == 0 else Vector3(step - 0.3, 0.12, 0.1)
+						put("box", cube, mid_pos + Vector3(0, 0.55, 0), size, fence_colour)
+						put("box", cube, mid_pos + Vector3(0, 1.1, 0), size, fence_colour)
+				t += step
+	# trees, benches, flower patches in the park zone
+	var seed := 0
+	for i in range(34):
+		var a := float(i) / 34.0 * TAU
+		var radius := half + 8.0 + float((i * 5) % 4) * 2.2
+		var spot := Vector3(clampf(sin(a) * radius * 1.2, -half - 14.0, half + 14.0), 0.0, clampf(cos(a) * radius * 1.2, -half - 14.0, half + 14.0))
+		if maxf(absf(spot.x), absf(spot.z)) < half + 6.0:
+			continue
+		seed += 1
+		var tints: Array[Color] = [Color("4f9a45"), Color("5fa84e"), Color("3f8a4a")]
+		var tint: Color = tints[seed % 3]
+		var tall := 3.0 + float(seed % 3) * 0.7
+		put("pole", cylinder, spot + Vector3(0, 1.1, 0), Vector3(0.5, 2.2, 0.5), Color("6b4a2f"))
+		put("crown", sphere, spot + Vector3(0, 2.2 + tall * 0.5, 0), Vector3(tall, tall, tall), tint)
+	for i in range(8):
+		var a := float(i) / 8.0 * TAU + 0.4
+		var bench := Vector3(sin(a) * (half + 5.4), 0.0, cos(a) * (half + 5.4))
+		bench.x = clampf(bench.x, -half - 6.0, half + 6.0)
+		bench.z = clampf(bench.z, -half - 6.0, half + 6.0)
+		if maxf(absf(bench.x), absf(bench.z)) < half + 4.5:
+			continue
+		put("box", cube, bench + Vector3(0, 0.5, 0), Vector3(1.8, 0.14, 0.6), Color("8a5a36"))
+		put("box", cube, bench + Vector3(0, 0.25, 0), Vector3(1.5, 0.3, 0.4), Color("5d3d26"))
+		put("glow", sphere, bench + Vector3(1.8, 0.4, 0.6), Vector3(0.5, 0.5, 0.5), Color("e85d75"), 0.0, true)
+		put("glow", sphere, bench + Vector3(-1.8, 0.4, -0.6), Vector3(0.5, 0.5, 0.5), Color("ffd24a"), 0.0, true)
+
+func build_city_extras(cube: Mesh, cylinder: Mesh, sphere: Mesh, half: float, gaps: Array) -> void:
+	add_park_belt(cube, cylinder, sphere, half, gaps)
+
+# Birds now and then cross the view, so the town feels alive.
+var birds: Array[Dictionary] = []
+var bird_clock := 6.0
+
+func spawn_bird() -> void:
+	var world := viewport_3d.get_node_or_null("World")
+	if world == null or camera == null:
+		return
+	var node := Node3D.new()
+	var body := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.35
+	sphere.height = 0.7
+	sphere.radial_segments = 6
+	sphere.rings = 3
+	body.mesh = sphere
+	body.scale = Vector3(1.0, 0.8, 1.6)
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = Color("2f3238")
+	body.material_override = material
+	node.add_child(body)
+	var wings: Array[Node3D] = []
+	for sign_value in [-1.0, 1.0]:
+		var pivot := Node3D.new()
+		var wing := MeshInstance3D.new()
+		var wing_mesh := BoxMesh.new()
+		wing_mesh.size = Vector3(1.4, 0.06, 0.5)
+		wing.mesh = wing_mesh
+		wing.position = Vector3(sign_value * 0.7, 0, 0)
+		wing.material_override = material
+		pivot.add_child(wing)
+		pivot.position = Vector3(sign_value * 0.2, 0.05, 0)
+		node.add_child(pivot)
+		wings.append(pivot)
+	world.add_child(node)
+	var transform := camera.global_transform
+	var direction := 1.0 if rng.randf() < 0.5 else -1.0
+	var start: Vector3 = transform.origin - transform.basis.z * (14.0 + rng.randf() * 6.0) + transform.basis.y * (rng.randf_range(-6.0, 5.0)) - transform.basis.x * direction * 17.0
+	node.global_position = start
+	var velocity: Vector3 = transform.basis.x * direction * rng.randf_range(7.0, 11.0) + transform.basis.y * rng.randf_range(-0.4, 0.8)
+	node.look_at(start + velocity, Vector3.UP)
+	node.scale = Vector3.ONE * rng.randf_range(0.5, 0.8)
+	birds.append({"node": node, "wings": wings, "velocity": velocity, "age": 0.0, "phase": rng.randf() * TAU})
+
+func update_birds(dt: float) -> void:
+	bird_clock -= dt
+	if bird_clock <= 0.0 and birds.size() < 2:
+		spawn_bird()
+		if rng.randf() < 0.35:
+			spawn_bird()
+		bird_clock = rng.randf_range(12.0, 26.0)
+	for entry in birds.duplicate():
+		var node: Node3D = entry.node
+		if not is_instance_valid(node):
+			birds.erase(entry)
+			continue
+		entry.age = float(entry.age) + dt
+		node.global_position += (entry.velocity as Vector3) * dt
+		var flap := sin(float(entry.age) * 14.0 + float(entry.phase)) * 0.7
+		var wings: Array = entry.wings
+		(wings[0] as Node3D).rotation.z = flap
+		(wings[1] as Node3D).rotation.z = -flap
+		if float(entry.age) > 4.5:
+			node.queue_free()
+			birds.erase(entry)
 
 # A house front: framed windows with sills, a framed door with a canopy and a
 # step, plus side windows and a chimney. `w` is the width, `d` the depth.
@@ -833,6 +1027,7 @@ func hint_for(_near: bool) -> void:
 func update_world(dt: float) -> void:
 	siren_clock += dt
 	spark_cooldown = maxf(0.0, spark_cooldown - dt)
+	update_birds(dt)
 	hint_label.visible = time_left > duration - 9.0
 	var phase := int(siren_clock * 4.0) % 2
 	if bar_materials.size() == 2:

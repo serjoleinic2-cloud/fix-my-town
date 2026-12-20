@@ -24,6 +24,7 @@ const INK = Color("252c38")
 const BLUE = Color("258ed2")
 const PAPER = Color("fbf9f4")
 const SETTINGS_PATH = "user://graphics_settings.json"
+const TIPS_PATH = "user://tips_seen.json"
 var game = Simulation.new(false)
 var audio: Node
 var camera: Camera3D
@@ -35,6 +36,9 @@ var external_location_visuals: Node3D
 var regional_fog: Node3D
 var regional_refresh_clock: float = 0.0
 var backup_clock: float = 20.0
+var tips_seen: Dictionary = {}
+var tips_loaded := false
+var tip_cooldown := 8.0
 var regional_campuses: Dictionary = {}
 var external_location_elapsed: float = 0.0
 var clean_start_visual: bool = false
@@ -5775,6 +5779,7 @@ func update_quest_button(delta: float) -> void:
 		quest_check_clock = 1.0
 		update_mission_visibility()
 		quest_button.visible = quest_game == null and game.quest_available()
+		check_tips()
 		quest_button.tooltip_text = tr_text("Мини-квест: ", "Mini quest: ") + quest_title(game.quest_kind())
 	if quest_button.visible:
 		var quest_y: float = maxf(screen.size.y * 0.28, safe_top + 90.0)
@@ -5784,6 +5789,39 @@ func update_quest_button(delta: float) -> void:
 		quest_button.pivot_offset = quest_button.size * 0.5
 		var pulse := 1.0 + 0.08 * sin(Time.get_ticks_msec() / 220.0)
 		quest_button.scale = Vector2(pulse, pulse)
+
+# One-time, low-key hints: each appears once per device, never while another
+# notice is on screen, and at most one every ~25 seconds.
+func check_tips() -> void:
+	if not tips_loaded:
+		tips_loaded = true
+		if FileAccess.file_exists(TIPS_PATH):
+			var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(TIPS_PATH))
+			if parsed is Dictionary:
+				tips_seen = parsed
+	tip_cooldown -= 1.0
+	if tip_cooldown > 0.0 or game == null or quest_game != null or fire_notice.visible:
+		return
+	if world == null or region_overview_active:
+		return
+	if game.empty_city_mode and game.budget <= 0 and game.can_offer_subsidy():
+		offer_tip("subsidy", "Деньги закончились: нажмите на мэрию (золотой $) — город окажет поддержку.", "Out of money: tap the city hall (golden $) — the city will help.")
+	elif quest_button != null and quest_button.visible:
+		offer_tip("quest", "Доступна мини-игра — кнопка справа. За победу даются кристаллы ◆ для новых этапов.", "A mini game is ready — button on the right. Winning gives ◆ crystals for new stages.")
+	elif Art.night_on:
+		offer_tip("night", "Ночью включите режим «Состояние»: здания подсветятся неоновыми рамками.", "At night try the Condition view: buildings get neon outlines.")
+	elif game.territory.buildings.size() >= 4 and game.power_ratio < 0.5:
+		offer_tip("power", "Не хватает энергии: постройте ветряк, солнечную панель или электростанцию.", "Not enough power: build a wind turbine, solar panel or power plant.")
+
+func offer_tip(id: String, ru: String, en: String) -> void:
+	if bool(tips_seen.get(id, false)):
+		return
+	tips_seen[id] = true
+	tip_cooldown = 25.0
+	var file := FileAccess.open(TIPS_PATH, FileAccess.WRITE)
+	if file != null:
+		file.store_string(JSON.stringify(tips_seen))
+	show_short_notice(tr_text(ru, en), 6.0)
 
 func update_hall_coin_marker(_delta: float) -> void:
 	# A golden spinning dollar over the city hall tells a broke player where

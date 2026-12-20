@@ -6,8 +6,8 @@ extends Control
 
 signal finished(kind: String, success: bool)
 
-const DURATION := 180.0
-const GOAL := 5
+const DURATION := 150.0
+const GOAL := 8
 const MAX_MISSED := 3
 const CURE_TIME := 5.0
 const INFECTION_LIFE := 70.0

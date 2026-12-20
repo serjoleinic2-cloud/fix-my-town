@@ -110,6 +110,7 @@ var audio_button: Button
 var orders_button: Button
 var boosts_button: Button
 var hall_coin_marker: Label3D
+var fog_texture: GradientTexture2D
 var quest_button: Button
 var mission_handle: Button
 var event_handle: Button
@@ -367,6 +368,9 @@ const TEXT = {
 }
 
 func t(key: String) -> String:
+	if not TEXT.has(key):
+		# Never show an internal identifier to the player.
+		return key.replace("_", " ").capitalize()
 	return TEXT[key][0 if game.language == "ru" else 1]
 
 func flat_button(parent: Control, caption: String, action: Callable, prominent: bool = false) -> Button:
@@ -1537,24 +1541,54 @@ func build_fog_overlay() -> void:
 	fog_visuals.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(fog_visuals)
 
+func fog_puff_texture() -> GradientTexture2D:
+	if fog_texture == null:
+		var gradient := Gradient.new()
+		gradient.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+		gradient.colors = PackedColorArray([Color(1, 1, 1, 1.0), Color(1, 1, 1, 0.8), Color(1, 1, 1, 0.0)])
+		fog_texture = GradientTexture2D.new()
+		fog_texture.gradient = gradient
+		fog_texture.fill = GradientTexture2D.FILL_RADIAL
+		fog_texture.fill_from = Vector2(0.5, 0.5)
+		fog_texture.fill_to = Vector2(1.0, 0.5)
+		fog_texture.width = 128
+		fog_texture.height = 128
+	return fog_texture
+
 func update_fog_overlay() -> void:
+	# Soft overlapping puffs instead of hard squares: the fog edge fades
+	# smoothly into the revealed city and looks the same at any zoom.
 	if fog_visuals == null:
 		return
 	var transforms: Array[Transform3D] = []
+	var territory: TerritoryGrid = game.territory
 	for row in range(TerritoryGrid.HEIGHT):
 		for col in range(TerritoryGrid.WIDTH):
-			if not game.territory.is_revealed(col, row):
-				transforms.append(Transform3D(Basis.IDENTITY, game.territory.cell_world(col, row) + Vector3(0, 6.2, 0)))
+			if territory.is_revealed(col, row):
+				continue
+			var edge := false
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					if territory.in_bounds(col + dx, row + dy) and territory.is_revealed(col + dx, row + dy):
+						edge = true
+			if not edge and (col + row) % 2 != 0:
+				continue
+			var jitter := RegionalFog.hash01(col * 7 + 3, row * 11 + 5)
+			var puff_scale := 2.3 + jitter * 0.5
+			var basis := Basis.IDENTITY.scaled(Vector3(puff_scale, 1.0, puff_scale))
+			transforms.append(Transform3D(basis, territory.cell_world(col, row) + Vector3(0, 6.0 + jitter * 1.2, 0)))
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.instance_count = transforms.size()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(TerritoryGrid.CELL_SIZE, TerritoryGrid.CELL_SIZE)
 	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.97, 0.985, 0.985, 1.0) if game.empty_city_mode else Color(0.93, 0.96, 0.96, 0.90)
+	material.albedo_texture = fog_puff_texture()
+	material.albedo_color = Color(0.97, 0.985, 0.985, 1.0) if game.empty_city_mode else Color(0.93, 0.96, 0.96, 0.92)
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.no_depth_test = false
 	plane.material = material
 	multi.mesh = plane
 	for index in range(transforms.size()):
@@ -2210,8 +2244,7 @@ func build_region_sheet() -> void:
 			var linked_line := label(17, sheet_column, tr_text("✔ Соединена с городом: доход и бонусы полные.", "✔ Linked to the city: full income and bonuses."))
 			linked_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		else:
-			var gate_cell := ExternalLocations.gate_cell(location_id, game.river_axis_x())
-			var unlinked := label(17, sheet_column, tr_text("⚠ Нет связи с городом: доход и бонусы вдвое меньше. Проложите городские дороги до мигающего шлагбаума у конца дороги (клетка %d, %d).", "⚠ Not linked to the city: income and bonuses are halved. Build city streets to the flashing barrier at the end of the road (cell %d, %d).") % [gate_cell.x, gate_cell.y])
+			var unlinked := label(17, sheet_column, tr_text("⚠ Нет связи с городом: доход и бонусы вдвое меньше. Проложите городские дороги до мигающего шлагбаума у конца дороги.", "⚠ Not linked to the city: income and bonuses are halved. Build city streets to the flashing barrier at the end of the road."))
 			unlinked.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			unlinked.add_theme_color_override("font_color", Color("a1642c"))
 	else:
@@ -3421,7 +3454,7 @@ func build_land_cell_sheet() -> void:
 	action_height = 235
 	var state: String = game.territory.state_at(territory_cell.x, territory_cell.y)
 	header(tr_text("Земля района", "District land"))
-	label(20, sheet_column, tr_text("Клетка %d,%d · %s", "Cell %d,%d · %s") % [territory_cell.x + 1, territory_cell.y + 1, t(state)])
+	label(20, sheet_column, tr_text("Участок · %s", "Plot · %s") % t(state))
 	if state == "forest":
 		label(18, sheet_column, tr_text("Расчищайте подсвеченные клетки рядом с подключённой дорогой. Далёкая расчистка не откроет место для строительства.", "Clear highlighted cells beside a connected road. Clearing distant forest will not create a buildable lot.")).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var clear_button := button(sheet_column, tr_text("Расчистить участок · 5", "Clear tile · 5"), clear_selected_land_cell, true)
@@ -3539,7 +3572,7 @@ func build_territory_sheet() -> void:
 	var status_text := t("cell_unselected")
 	if territory_cell.x >= 0:
 		var cell_state: String = game.territory.state_at(territory_cell.x, territory_cell.y)
-		status_text = tr_text("Клетка %d,%d · %s", "Cell %d,%d · %s") % [territory_cell.x + 1, territory_cell.y + 1, t("occupied_state") if cell_state == "occupied" else t(cell_state)]
+		status_text = tr_text("Участок · %s", "Plot · %s") % (t("occupied_state") if cell_state == "occupied" else t(cell_state))
 	var cell_status := label(15, sheet_column, status_text)
 	cell_status.name = "TerrainCellStatus"
 	var hint := label(16, sheet_column, placement_hint(reason))

@@ -22,7 +22,7 @@ static func title_of(_kind: String, lang: String) -> String:
 	return "Курьер пиццерии" if lang == "ru" else "Pizza courier"
 
 func hint_text() -> String:
-	return "Заберите пиццу в центре города 🍕 и довезите до дома с меткой: просто въезжайте в круг. На заказ — 45 сек. Доставьте %d." % goal if language == "ru" else "Pick up the pizza in the town centre 🍕 and bring it to the marked house: just drive into the circle. 45 s per order. Deliver %d." % goal
+	return "Заберите пиццу в центре города 🍕 и довезите до дома с меткой: просто въезжайте в круг. Чем быстрее довезёте, тем горячее: быстрая доставка даёт чаевые +1. Доставьте %d." % goal if language == "ru" else "Pick up the pizza in the town centre 🍕 and bring it to the marked house: just drive into the circle. Fast delivery earns a +1 tip. Deliver %d." % goal
 
 func setup(kind_id: String, lang: String) -> void:
 	super.setup(kind_id, lang)
@@ -78,38 +78,15 @@ func build_car() -> void:
 	viewport_3d.get_child(0).add_child(car)
 	car_body = Node3D.new()
 	car.add_child(car_body)
-	body_part(car_body, Vector3(0, 0.95, -0.1), Vector3(2.2, 1.2, 3.5), Color("f2b632"))
-	body_part(car_body, Vector3(0, 0.7, 1.8), Vector3(2.1, 0.8, 1.3), Color("f2b632"))
-	body_part(car_body, Vector3(0, 1.5, 1.2), Vector3(1.9, 0.6, 0.9), Color("2a3744"))
-	body_part(car_body, Vector3(0, 1.0, -0.1), Vector3(2.24, 0.2, 3.52), Color("d8312b"))
-	body_part(car_body, Vector3(0, 0.5, 2.48), Vector3(2.2, 0.35, 0.2), Color("6c747c"))
-	for sx in [-0.7, 0.7]:
-		body_part(car_body, Vector3(sx, 0.6, 2.48), Vector3(0.36, 0.2, 0.06), Color("fff2a8"))
-	body_part(car_body, Vector3(0, 1.95, -0.2), Vector3(1.2, 0.45, 0.5), Color("d8312b"))
+	var data: Dictionary = Vehicles.pizza_car(car, car_body, language)
+	for item: Node3D in data.wheels:
+		wheels.append(item)
 	pizza_box = Node3D.new()
 	pizza_box.position = Vector3(0, 1.85, -0.9)
 	body_part(pizza_box, Vector3(0, 0.15, 0), Vector3(1.3, 0.3, 1.3), Color("f4efe2"))
 	body_part(pizza_box, Vector3(0, 0.4, 0), Vector3(1.0, 0.2, 1.0), Color("f0b94d"))
 	pizza_box.visible = false
 	car_body.add_child(pizza_box)
-	for corner in [Vector3(-1.05, 0.42, 1.5), Vector3(1.05, 0.42, 1.5), Vector3(-1.05, 0.42, -1.4), Vector3(1.05, 0.42, -1.4)]:
-		var wheel := Node3D.new()
-		wheel.position = corner
-		car.add_child(wheel)
-		var tyre := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.45
-		cyl.bottom_radius = 0.45
-		cyl.height = 0.35
-		cyl.radial_segments = 10
-		tyre.mesh = cyl
-		tyre.rotation_degrees = Vector3(0, 0, 90)
-		var tyre_material := StandardMaterial3D.new()
-		tyre_material.albedo_color = Color("22262b")
-		tyre.material_override = tyre_material
-		wheel.add_child(tyre)
-		body_part(wheel, Vector3(0, 0, 0), Vector3(0.38, 0.5, 0.2), Color("b8bec4"))
-		wheels.append(wheel)
 	apply_car_transform()
 
 func update_cure(_dt: float, _input: Vector2) -> void:
@@ -123,9 +100,13 @@ func update_cure(_dt: float, _input: Vector2) -> void:
 			spawn_clock = 0.0
 			spawn_infection()
 		elif int(entry.id) != -1:
+			var fast := float(entry.age) < life_of(entry) * 0.4
 			clear_infection(entry)
 			has_pizza = false
 			score += 1
+			if fast:
+				score += 1
+				show_toast("Горячая пицца — чаевые! +1" if language == "ru" else "Hot pizza, tip! +1")
 			add_pickup()
 
 func update_world(dt: float) -> void:
@@ -140,5 +121,5 @@ func refresh_labels() -> void:
 	var order := ""
 	for entry in active:
 		if int(entry.id) != -1:
-			order = "  ⏱%d" % ceili(infection_life - float(entry.age))
+			order = "  ⏱%d" % ceili(life_of(entry) - float(entry.age))
 	score_label.text = "%s %d/%d%s   %s%s" % [score_glyph, score, goal, order, "●".repeat(maxi(0, max_missed - missed)), "○".repeat(mini(missed, max_missed))]

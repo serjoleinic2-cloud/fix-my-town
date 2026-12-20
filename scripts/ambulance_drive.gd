@@ -6,6 +6,7 @@ extends Control
 
 signal finished(kind: String, success: bool)
 
+const Vehicles = preload("res://scripts/mini_vehicles.gd")
 const DURATION := 150.0
 const GOAL := 8
 const MAX_MISSED := 3
@@ -49,6 +50,9 @@ var cure_time := CURE_TIME
 var duration := DURATION
 var infection_life := INFECTION_LIFE
 var max_active := MAX_ACTIVE
+var urgent_chance := 0.0
+var toast := ""
+var toast_left := 0.0
 var marker_glyph := "🦠"
 var marker_color := Color("7be36b")
 var marker_emission := Color("39b54a")
@@ -95,6 +99,8 @@ func setup(kind_id: String, lang: String) -> void:
 	language = lang
 	rng.randomize()
 	time_left = duration
+	if String(get_script().resource_path).ends_with("/ambulance_drive.gd"):
+		urgent_chance = 0.3
 	var view := get_viewport_rect().size
 	position = Vector2.ZERO
 	size = view
@@ -375,8 +381,8 @@ func wire_anchor(pos: Vector3, side: float) -> Vector3:
 
 # Parks outside the street grid, separated from the city by a decorative fence.
 func add_park_belt(cube: Mesh, cylinder: Mesh, sphere: Mesh, half: float, gaps: Array) -> void:
-	var fence_colour := Color("efe9d8")
-	var rail_colour := Color("d7d0bd")
+	var fence_colour := Color("6b4a2f")
+	var rail_colour := Color("4a3220")
 	var park := Color("6fa84e")
 	for side in [-1.0, 1.0]:
 		# park lawns beyond the fence on all four sides
@@ -564,50 +570,11 @@ func build_car() -> void:
 	viewport_3d.get_child(0).add_child(car)
 	car_body = Node3D.new()
 	car.add_child(car_body)
-	body_part(car_body, Vector3(0, 1.0, -0.2), Vector3(2.3, 1.3, 3.7), Color("f4f6f8"))
-	body_part(car_body, Vector3(0, 0.75, 1.9), Vector3(2.2, 0.8, 1.4), Color("f4f6f8"))
-	body_part(car_body, Vector3(0, 1.45, 1.35), Vector3(2.0, 0.7, 0.95), Color("2a3744"))
-	body_part(car_body, Vector3(0, 0.5, 2.62), Vector3(2.3, 0.35, 0.2), Color("6c747c"))
-	body_part(car_body, Vector3(0, 0.5, -2.1), Vector3(2.3, 0.35, 0.2), Color("6c747c"))
-	body_part(car_body, Vector3(0, 1.0, -0.2), Vector3(2.34, 0.28, 3.72), Color("d83a34"))
-	body_part(car_body, Vector3(0, 1.69, -0.5), Vector3(0.28, 0.04, 1.2), Color("d83a34"))
-	body_part(car_body, Vector3(0, 1.69, -0.5), Vector3(1.2, 0.04, 0.28), Color("d83a34"))
-	for sx in [-1.0, 1.0]:
-		body_part(car_body, Vector3(sx * 1.17, 1.15, -0.5), Vector3(0.04, 0.9, 0.28), Color("d83a34"))
-		body_part(car_body, Vector3(sx * 1.17, 1.15, -0.5), Vector3(0.04, 0.28, 0.9), Color("d83a34"))
-		body_part(car_body, Vector3(sx * 0.7, 0.6, 2.62), Vector3(0.36, 0.2, 0.06), Color("fff2a8"))
-	for sx in [-0.55, 0.55]:
-		var material := StandardMaterial3D.new()
-		material.albedo_color = Color("e53935") if sx < 0.0 else Color("1e6fe0")
-		material.emission_enabled = true
-		material.emission = material.albedo_color
-		material.emission_energy_multiplier = 1.5
-		var bar := MeshInstance3D.new()
-		var mesh := BoxMesh.new()
-		mesh.size = Vector3(0.9, 0.28, 0.5)
-		bar.mesh = mesh
-		bar.material_override = material
-		bar.position = Vector3(sx, 1.82, 1.3)
-		car_body.add_child(bar)
-		bar_materials.append(material)
-	for corner in [Vector3(-1.1, 0.42, 1.55), Vector3(1.1, 0.42, 1.55), Vector3(-1.1, 0.42, -1.5), Vector3(1.1, 0.42, -1.5)]:
-		var wheel := Node3D.new()
-		wheel.position = corner
-		car.add_child(wheel)
-		var tyre := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.45
-		cyl.bottom_radius = 0.45
-		cyl.height = 0.35
-		cyl.radial_segments = 10
-		tyre.mesh = cyl
-		tyre.rotation_degrees = Vector3(0, 0, 90)
-		var tyre_material := StandardMaterial3D.new()
-		tyre_material.albedo_color = Color("22262b")
-		tyre.material_override = tyre_material
-		wheel.add_child(tyre)
-		body_part(wheel, Vector3(0, 0, 0), Vector3(0.38, 0.5, 0.2), Color("b8bec4"))
-		wheels.append(wheel)
+	var data: Dictionary = Vehicles.ambulance(car, car_body)
+	for item: Node3D in data.wheels:
+		wheels.append(item)
+	for item: StandardMaterial3D in data.bars:
+		bar_materials.append(item)
 	apply_car_transform()
 
 func build_sparks() -> void:
@@ -657,7 +624,7 @@ func body_part(parent: Node3D, pos: Vector3, scale: Vector3, color: Color) -> vo
 # ---------------------------------------------------------------- hud
 
 func hint_text() -> String:
-	return "Тяните джойстик туда, куда ехать (вверх экрана — на север). У дома с вирусом 🦠 остановитесь и отпустите джойстик — лечение 5 сек." if language == "ru" else "Drive to infected houses 🦠, stop at the entrance and release the joystick: healing takes 5 s."
+	return "Тяните джойстик туда, куда ехать (вверх экрана — на север). У дома с вирусом 🦠 остановитесь и отпустите джойстик — лечение 5 сек. Красный вызов ⚡ срочный — успеете, получите +1." if language == "ru" else "Drive to infected houses 🦠, stop at the entrance and release the joystick: healing takes 5 s."
 
 func build_hud(view: Vector2) -> void:
 	var top := HBoxContainer.new()
@@ -822,9 +789,34 @@ func draw_overlay() -> void:
 func refresh_labels() -> void:
 	timer_label.text = "⏱ %d" % ceili(time_left)
 	# Healed houses as a plus counter, remaining lives as filled/empty dots.
-	score_label.text = score_glyph + " %d/%d   %s%s" % [score, goal, "●".repeat(maxi(0, max_missed - missed)), "○".repeat(mini(missed, max_missed))]
+	var urgent_left := 0
+	for entry in active:
+		if bool(entry.get("urgent", false)):
+			urgent_left = ceili(life_of(entry) - float(entry.age))
+	var urgent_text := "   ⚡%d" % urgent_left if urgent_left > 0 else ""
+	score_label.text = score_glyph + " %d/%d%s   %s%s" % [score, goal, urgent_text, "●".repeat(maxi(0, max_missed - missed)), "○".repeat(mini(missed, max_missed))]
+	if toast_left > 0.0:
+		hint_label.text = toast
+		hint_label.visible = true
 
 # ---------------------------------------------------------------- game
+
+func progress_ratio() -> float:
+	return clampf(1.0 - time_left / maxf(duration, 1.0), 0.0, 1.0)
+
+# Early in the round fewer calls are open at once; later they come faster and
+# each one has less time.
+func active_cap() -> int:
+	if max_active <= 1:
+		return max_active
+	return max_active if progress_ratio() > 0.3 else maxi(1, max_active - 1)
+
+func life_of(entry: Dictionary) -> float:
+	return float(entry.get("life", infection_life))
+
+func show_toast(text: String) -> void:
+	toast = text
+	toast_left = 2.2
 
 func spawn_infection() -> void:
 	var candidates: Array[Dictionary] = []
@@ -871,7 +863,19 @@ func make_marker() -> Node3D:
 func ignite(house: Dictionary) -> void:
 	house.infected = true
 	house.age = 0.0
+	var life := infection_life * lerpf(1.0, 0.75, progress_ratio())
+	var urgent := urgent_chance > 0.0 and rng.randf() < urgent_chance
+	house.urgent = urgent
+	var saved_colour := marker_color
+	var saved_emission := marker_emission
+	if urgent:
+		life *= 0.55
+		marker_color = Color("ff2a3a")
+		marker_emission = Color("ff0018")
+	house.life = life
 	var virus := make_marker()
+	if urgent:
+		virus.scale = Vector3.ONE * 1.35
 	var centre: Vector3 = house.centre
 	virus.position = centre + Vector3(0, float(house.height) + marker_lift, 0)
 	viewport_3d.get_child(0).add_child(virus)
@@ -894,6 +898,8 @@ func ignite(house: Dictionary) -> void:
 	ring.position = (house.stop as Vector3) + Vector3(0, 0.16, 0)
 	viewport_3d.get_child(0).add_child(ring)
 	house.ring = ring
+	marker_color = saved_colour
+	marker_emission = saved_emission
 	active.append(house)
 
 func clear_infection(house: Dictionary) -> void:
@@ -923,12 +929,12 @@ func _process(delta: float) -> void:
 	update_cure(dt, input)
 	update_world(dt)
 	spawn_clock -= dt
-	if spawn_clock <= 0.0 and active.size() < max_active:
+	if spawn_clock <= 0.0 and active.size() < active_cap():
 		spawn_infection()
-		spawn_clock = rng.randf_range(6.0, 10.0)
+		spawn_clock = rng.randf_range(6.0, 10.0) * lerpf(1.0, 0.65, progress_ratio())
 	for entry in active.duplicate():
 		entry.age = float(entry.age) + dt
-		if float(entry.age) >= infection_life:
+		if float(entry.age) >= life_of(entry):
 			clear_infection(entry)
 			missed += 1
 			spawn_infection()
@@ -1015,8 +1021,12 @@ func update_cure(dt: float, input: Vector2) -> void:
 		cure_progress += dt
 		if cure_progress >= cure_time:
 			cure_progress = 0.0
+			var was_urgent := bool(target.get("urgent", false))
 			clear_infection(target)
 			score += 1
+			if was_urgent:
+				score += 1
+				show_toast("Срочный вызов! +1" if language == "ru" else "Urgent call! +1")
 			spawn_clock = minf(spawn_clock, 2.5)
 	else:
 		cure_progress = maxf(0.0, cure_progress - dt * 1.5)
@@ -1028,7 +1038,13 @@ func update_world(dt: float) -> void:
 	siren_clock += dt
 	spark_cooldown = maxf(0.0, spark_cooldown - dt)
 	update_birds(dt)
-	hint_label.visible = time_left > duration - 9.0
+	toast_left = maxf(0.0, toast_left - dt)
+	if toast_left > 0.0:
+		hint_label.text = toast
+		hint_label.visible = true
+	else:
+		hint_label.text = hint_text()
+		hint_label.visible = time_left > duration - 12.0
 	var phase := int(siren_clock * 4.0) % 2
 	if bar_materials.size() == 2:
 		bar_materials[0].emission_energy_multiplier = 2.6 if phase == 0 else 0.15

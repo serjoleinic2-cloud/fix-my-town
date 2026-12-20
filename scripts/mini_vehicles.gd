@@ -144,3 +144,92 @@ static func fire_truck(car: Node3D, body: Node3D) -> Dictionary:
 		wheels.append(wheel(car, corner, 0.5, 0.4))
 		box(body, Vector3(corner.x * 1.08, 1.05, corner.z), Vector3(0.14, 0.2, 1.3), chassis)
 	return {"wheels": wheels, "bars": bars}
+
+static func ambulance(car: Node3D, body: Node3D) -> Dictionary:
+	var white := Color("f4f6f8")
+	var red := Color("d83a34")
+	var glass := Color("27384a")
+	var steel := Color("8d949b")
+	var dark := Color("15181c")
+	# chassis, tall cargo box, cab with sloped windscreen
+	box(body, Vector3(0, 0.8, -0.1), Vector3(2.3, 0.7, 4.4), white)
+	box(body, Vector3(0, 1.62, -0.75), Vector3(2.3, 1.3, 2.7), white)
+	box(body, Vector3(0, 1.12, 1.85), Vector3(2.2, 0.5, 1.2), white, Vector3(-4, 0, 0))
+	box(body, Vector3(0, 1.5, 1.05), Vector3(2.2, 0.8, 1.1), white)
+	box(body, Vector3(0, 1.58, 1.68), Vector3(2.0, 0.66, 0.07), glass, Vector3(-38, 0, 0))
+	box(body, Vector3(0, 2.0, 1.0), Vector3(2.1, 0.07, 1.0), white)
+	for sx in [-1.0, 1.0]:
+		box(body, Vector3(sx * 1.115, 1.6, 1.1), Vector3(0.05, 0.5, 0.85), glass)
+		# red side stripe and cross
+		box(body, Vector3(sx * 1.17, 0.98, -0.2), Vector3(0.05, 0.2, 4.2), red)
+		box(body, Vector3(sx * 1.17, 1.7, -1.0), Vector3(0.05, 0.85, 0.26), red)
+		box(body, Vector3(sx * 1.17, 1.7, -1.0), Vector3(0.05, 0.26, 0.85), red)
+		box(body, Vector3(sx * 1.17, 1.3, 0.6), Vector3(0.06, 0.07, 0.3), steel)
+		# wing mirrors
+		box(body, Vector3(sx * 1.3, 1.65, 1.75), Vector3(0.08, 0.28, 0.2), dark)
+	# roof cross
+	box(body, Vector3(0, 2.29, -1.0), Vector3(0.28, 0.04, 1.1), red)
+	box(body, Vector3(0, 2.29, -1.0), Vector3(1.1, 0.04, 0.28), red)
+	# rear doors
+	box(body, Vector3(0, 1.62, -2.12), Vector3(2.0, 1.0, 0.05), Color("e3e7ea"))
+	box(body, Vector3(0, 1.62, -2.15), Vector3(0.04, 1.05, 0.05), steel)
+	box(body, Vector3(0, 1.9, -2.15), Vector3(1.5, 0.22, 0.05), glass)
+	# bumpers, grille, lamps
+	box(body, Vector3(0, 0.5, 2.5), Vector3(2.3, 0.26, 0.2), steel)
+	box(body, Vector3(0, 0.5, -2.35), Vector3(2.3, 0.26, 0.2), steel)
+	box(body, Vector3(0, 0.88, 2.46), Vector3(1.0, 0.24, 0.05), dark)
+	lamp_pair(body, 2.47, 0.92, 0.82, Vector3(0.4, 0.18, 0.06), Color("fff3b8"), 1.0)
+	lamp_pair(body, -2.18, 1.0, 0.95, Vector3(0.22, 0.34, 0.06), Color("d8332d"), 0.8)
+	# light bar
+	box(body, Vector3(0, 2.1, 1.05), Vector3(1.6, 0.1, 0.4), Color("1a1c20"))
+	var bars: Array[StandardMaterial3D] = []
+	for sx in [-1.0, 1.0]:
+		var lens := box(body, Vector3(sx * 0.4, 2.23, 1.05), Vector3(0.7, 0.18, 0.32), Color("e53935") if sx < 0.0 else Color("1e6fe0"), Vector3.ZERO, 1.5)
+		bars.append(lens.material_override)
+	var wheels: Array[Node3D] = []
+	for corner in [Vector3(-1.1, 0.44, 1.6), Vector3(1.1, 0.44, 1.6), Vector3(-1.1, 0.44, -1.5), Vector3(1.1, 0.44, -1.5)]:
+		wheels.append(wheel(car, corner, 0.44, 0.32))
+		box(body, Vector3(corner.x * 1.02, 0.88, corner.z), Vector3(0.12, 0.1, 1.0), dark)
+	return {"wheels": wheels, "bars": bars}
+
+static func pizza_car(car: Node3D, body: Node3D, lang: String) -> Dictionary:
+	var yellow := Color("f2b632")
+	var red := Color("d8312b")
+	var glass := Color("27384a")
+	var steel := Color("8d949b")
+	var dark := Color("15181c")
+	box(body, Vector3(0, 0.78, 0.0), Vector3(2.1, 0.62, 4.1), yellow)
+	box(body, Vector3(0, 1.1, 1.5), Vector3(2.0, 0.14, 1.2), yellow, Vector3(-5, 0, 0))
+	box(body, Vector3(0, 1.1, -1.7), Vector3(2.0, 0.14, 0.8), yellow, Vector3(4, 0, 0))
+	box(body, Vector3(0, 1.38, -0.15), Vector3(1.8, 0.5, 1.7), glass)
+	box(body, Vector3(0, 1.4, 0.9), Vector3(1.7, 0.6, 0.07), glass, Vector3(-40, 0, 0))
+	box(body, Vector3(0, 1.4, -1.2), Vector3(1.7, 0.56, 0.07), glass, Vector3(40, 0, 0))
+	box(body, Vector3(0, 1.72, -0.15), Vector3(1.75, 0.08, 1.45), red)
+	for sx in [-1.0, 1.0]:
+		box(body, Vector3(sx * 1.06, 0.92, 0.0), Vector3(0.05, 0.18, 3.9), red)
+		box(body, Vector3(sx * 0.9, 1.4, 0.5), Vector3(0.07, 0.52, 0.08), yellow, Vector3(-30, 0, 0))
+		box(body, Vector3(sx * 0.9, 1.4, -0.8), Vector3(0.07, 0.52, 0.08), yellow, Vector3(30, 0, 0))
+		box(body, Vector3(sx * 1.18, 1.18, 0.75), Vector3(0.12, 0.14, 0.22), dark)
+	# roof sign with a pizza on top
+	box(body, Vector3(0, 2.0, 0.3), Vector3(1.1, 0.42, 0.45), red)
+	cyl(body, Vector3(0, 2.3, 0.3), 0.36, 0.08, Color("f0b94d"))
+	cyl(body, Vector3(0, 2.35, 0.3), 0.16, 0.06, Color("d8312b"))
+	for sx in [-1.0, 1.0]:
+		var label := Label3D.new()
+		label.text = "ПИЦЦА" if lang == "ru" else "PIZZA"
+		label.font_size = 44
+		label.pixel_size = 0.0055
+		label.modulate = Color("fff2c8")
+		label.position = Vector3(sx * 0.0, 2.0, 0.3 + sx * 0.235)
+		label.rotation.y = 0.0 if sx > 0.0 else PI
+		body.add_child(label)
+	box(body, Vector3(0, 0.52, 2.3), Vector3(2.1, 0.24, 0.2), steel)
+	box(body, Vector3(0, 0.52, -2.18), Vector3(2.1, 0.24, 0.2), steel)
+	box(body, Vector3(0, 0.82, 2.06), Vector3(0.9, 0.2, 0.05), dark)
+	lamp_pair(body, 2.07, 0.9, 0.78, Vector3(0.38, 0.17, 0.06), Color("fff3b8"), 1.0)
+	lamp_pair(body, -2.07, 0.9, 0.78, Vector3(0.38, 0.15, 0.06), Color("d8332d"), 0.8)
+	var wheels: Array[Node3D] = []
+	for corner in [Vector3(-1.05, 0.42, 1.5), Vector3(1.05, 0.42, 1.5), Vector3(-1.05, 0.42, -1.4), Vector3(1.05, 0.42, -1.4)]:
+		wheels.append(wheel(car, corner, 0.42, 0.3))
+		box(body, Vector3(corner.x * 1.02, 0.86, corner.z), Vector3(0.12, 0.1, 1.0), dark)
+	return {"wheels": wheels, "bars": [] as Array[StandardMaterial3D]}

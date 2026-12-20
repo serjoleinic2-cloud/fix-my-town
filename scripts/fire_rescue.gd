@@ -137,9 +137,12 @@ func fire_point(entry: Dictionary) -> Vector3:
 func update_world(dt: float) -> void:
 	super.update_world(dt)
 	for entry in active.duplicate():
-		if not bool(entry.get("spread", false)) and float(entry.age) >= infection_life * 0.5 and active.size() < 5:
+		if not bool(entry.get("spread", false)) and float(entry.age) >= life_of(entry) * 0.5 and active.size() < 5:
 			entry.spread = true
 			spawn_infection()
+	for entry in active:
+		if is_instance_valid(entry.node):
+			(entry.node as Node3D).scale = Vector3.ONE * (1.0 + 0.7 * clampf(float(entry.age) / life_of(entry), 0.0, 1.0))
 	var target := nearest_cure_target()
 	# the turret turns to the nearest fire like a tank gun
 	var aim: Dictionary = target

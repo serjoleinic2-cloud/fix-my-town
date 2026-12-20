@@ -1831,9 +1831,14 @@ func quest_kind() -> String:
 func quest_available() -> bool:
 	return quest_kind() != ""
 
-func quest_crystal_reward(success: bool) -> int:
-	# A loss pays nothing, so quitting a mini game cannot farm crystals.
-	return (4 + campaign_stage / 4) if success else 0
+const QUEST_HONEST_PLAY_SECONDS := 45.0
+
+func quest_crystal_reward(success: bool, played_seconds: float = 0.0) -> int:
+	# A win pays in full. A loss pays one crystal only when the game was really
+	# played to its end, so opening and dropping a game cannot farm crystals.
+	if success:
+		return 4 + campaign_stage / 4
+	return 1 if played_seconds >= QUEST_HONEST_PLAY_SECONDS else 0
 
 func quest_reward(kind: String) -> Dictionary:
 	match kind:
@@ -1843,10 +1848,10 @@ func quest_reward(kind: String) -> Dictionary:
 		"fire": return {"boost": "fire_shield", "seconds": 3600}
 	return {"cash": 400 + 60 * maxi(1, city_level())}
 
-func finish_quest(success: bool) -> Dictionary:
+func finish_quest(success: bool, played_seconds: float = 0.0) -> Dictionary:
 	var kind := quest_current if quest_current != "" else quest_kind()
 	var reward := quest_reward(kind) if success else {}
-	reward["crystals"] = quest_crystal_reward(success)
+	reward["crystals"] = quest_crystal_reward(success, played_seconds)
 	add_crystals(int(reward.crystals))
 	quest_serial += 1
 	quest_ready[kind] = int(Time.get_unix_time_from_system()) + (QUEST_COOLDOWN if success else QUEST_COOLDOWN / 2)

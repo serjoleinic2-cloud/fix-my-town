@@ -5741,10 +5741,17 @@ func quest_title(kind: String) -> String:
 	return quest_script(kind).title_of(kind, game.language)
 
 func on_quest_finished(kind: String, success: bool) -> void:
+	var played := 0.0
 	if quest_game != null:
+		var total: Variant = quest_game.get("duration")
+		if total == null:
+			total = quest_game.get("DURATION")
+		var left: Variant = quest_game.get("time_left")
+		if total != null and left != null:
+			played = maxf(0.0, float(total) - float(left))
 		quest_game.queue_free()
 		quest_game = null
-	var reward: Dictionary = game.finish_quest(success)
+	var reward: Dictionary = game.finish_quest(success, played)
 	var title := quest_title(kind)
 	if success:
 		var detail := ""
@@ -5757,7 +5764,7 @@ func on_quest_finished(kind: String, success: bool) -> void:
 					detail = tr_text("Награда: буст «%s» на 1 час", "Reward: boost “%s” for 1 hour") % tr_text(str(entry.ru), str(entry.en))
 		show_short_notice("★ " + title + " · ◆ +%d" % int(reward.get("crystals", 0)) + (" · " + detail if detail != "" else ""), 5.0, true)
 	else:
-		show_short_notice(title + " · " + tr_text("не успели, в следующий раз получится!", "too slow, next time!"), 4.0, true)
+		show_short_notice(title + " · " + tr_text("не успели, в следующий раз получится!", "too slow, next time!") + (" · ◆ +%d" % int(reward.get("crystals", 0)) if int(reward.get("crystals", 0)) > 0 else ""), 4.0, true)
 	refresh()
 
 func update_quest_button(delta: float) -> void:
@@ -5852,7 +5859,7 @@ func build_orders_sheet() -> void:
 	stage_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var upgrade_line := label(17, sheet_column, tr_text("Улучшения: ◆2 для 2-го уровня, ◆4 для 3-го.", "Upgrades: ◆2 for level 2, ◆4 for level 3."))
 	upgrade_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var how := label(17, sheet_column, tr_text("Кристаллы даёт только победа в мини-игре: %d. Мини-игра открывается, когда построено нужное здание:", "Crystals come only from winning a mini game: %d per win. A mini game unlocks when its building is built:") % game.quest_crystal_reward(true))
+	var how := label(17, sheet_column, tr_text("Кристаллы: победа — %d, честная игра до конца без победы — 1. Мини-игра открывается, когда построено нужное здание:", "Crystals: a win gives %d, a fair game played to the end gives 1. A mini game unlocks when its building is built:") % game.quest_crystal_reward(true))
 	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var names := {"ambulance": [tr_text("Скорая", "Ambulance"), tr_text("Больница", "Hospital")], "police": [tr_text("Полиция", "Police"), tr_text("Полицейский участок", "Police station")], "fire": [tr_text("Пожарные", "Firefighters"), tr_text("Пожарная часть", "Fire station")], "pizza": [tr_text("Пицца", "Pizza"), tr_text("Пиццерия", "Pizzeria")]}
 	for kind in ["ambulance", "police", "fire", "pizza"]:

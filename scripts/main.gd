@@ -114,6 +114,8 @@ var audio_button: Button
 var orders_button: Button
 var boosts_button: Button
 var hall_coin_marker: Label3D
+var power_fault_fx: Dictionary = {}
+var power_fault_known: Dictionary = {}
 var fog_texture: GradientTexture2D
 var quest_button: Button
 var mission_handle: Button
@@ -5023,6 +5025,7 @@ func _process(delta: float) -> void:
 	update_quest_button(delta)
 	align_hud_toggle()
 	update_hall_coin_marker(delta)
+	update_power_fault_fx(delta)
 	if world == null or camera == null:
 		return
 	_pt = Time.get_ticks_usec()
@@ -5823,6 +5826,124 @@ func offer_tip(id: String, ru: String, en: String) -> void:
 		file.store_string(JSON.stringify(tips_seen))
 	show_short_notice(tr_text(ru, en), 6.0)
 
+# Broken power plants crackle: lightning arcs, sparks jumping over the blocks,
+# a flickering light and a warning sign.
+func update_power_fault_fx(delta: float) -> void:
+	if game == null or world == null:
+		return
+	for identifier in game.power_faults.keys():
+		var id := str(identifier)
+		if not power_fault_fx.has(id) or not is_instance_valid(power_fault_fx[id].root):
+			var entry: Dictionary = game.territory.building_by_id(id)
+			if entry.is_empty():
+				continue
+			power_fault_fx[id] = make_power_fault_fx(game.territory.building_center(entry))
+			if not power_fault_known.has(id):
+				power_fault_known[id] = true
+				show_short_notice(tr_text("⚡ Авария на электростанции! Нажмите на неё и почините — иначе убыток и отключения.", "⚡ Power plant failure! Tap it and repair it, or you will lose coins and power."), 6.0)
+				audio.play_ui("deny")
+		animate_power_fault_fx(power_fault_fx[id], delta)
+	for identifier in power_fault_fx.keys():
+		if not game.power_faults.has(identifier):
+			var fx: Dictionary = power_fault_fx[identifier]
+			if is_instance_valid(fx.root):
+				fx.root.queue_free()
+			power_fault_fx.erase(identifier)
+			power_fault_known.erase(identifier)
+
+func make_power_fault_fx(center: Vector3) -> Dictionary:
+	var root := Node3D.new()
+	root.name = "PowerFaultFx"
+	root.position = center
+	world.add_child(root)
+	var spark_material := StandardMaterial3D.new()
+	spark_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	spark_material.albedo_color = Color("ffe24a")
+	var bolt_material := StandardMaterial3D.new()
+	bolt_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bolt_material.albedo_color = Color("2cc4ff")
+	var sparks: Array[MeshInstance3D] = []
+	for i in 10:
+		var spark := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.3, 0.3, 0.3)
+		spark.mesh = mesh
+		spark.material_override = spark_material
+		spark.visible = false
+		root.add_child(spark)
+		sparks.append(spark)
+	var segments: Array[MeshInstance3D] = []
+	for i in 18:
+		var seg := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.26, 0.26, 1.0)
+		seg.mesh = mesh
+		seg.material_override = bolt_material
+		seg.visible = false
+		root.add_child(seg)
+		segments.append(seg)
+	var light := OmniLight3D.new()
+	light.light_color = Color("a8e4ff")
+	light.omni_range = 14.0
+	light.light_energy = 0.0
+	light.position = Vector3(0, 4.0, 0)
+	root.add_child(light)
+	var sign_label := Label3D.new()
+	sign_label.text = "⚡!"
+	sign_label.font_size = 200
+	sign_label.pixel_size = 0.012
+	sign_label.modulate = Color("ffd23a")
+	sign_label.outline_modulate = Color("7a2a00")
+	sign_label.outline_size = 34
+	sign_label.no_depth_test = true
+	sign_label.shaded = false
+	sign_label.double_sided = true
+	sign_label.position = Vector3(0, 9.5, 0)
+	root.add_child(sign_label)
+	return {"root": root, "sparks": sparks, "segments": segments, "light": light, "sign": sign_label, "clock": 0.0, "bolt_clock": 0.0}
+
+func animate_power_fault_fx(fx: Dictionary, delta: float) -> void:
+	var root: Node3D = fx.root
+	fx.clock = float(fx.clock) + delta
+	fx.bolt_clock = float(fx.bolt_clock) - delta
+	var sign_label: Label3D = fx.sign
+	sign_label.position.y = 9.5 + sin(float(fx.clock) * 5.0) * 0.5
+	sign_label.visible = fposmod(float(fx.clock), 1.0) < 0.7
+	var light: OmniLight3D = fx.light
+	light.light_energy = 0.0 if randf() < 0.55 else randf_range(1.5, 4.5)
+	for spark: MeshInstance3D in fx.sparks:
+		if randf() < 0.18:
+			spark.visible = true
+			spark.position = Vector3(randf_range(-4.6, 1.2), randf_range(0.8, 4.6), randf_range(-3.6, 3.4)) if randf() < 0.45 else Vector3([-3.5, 0.5][randi() % 2] + randf_range(-0.9, 0.9), randf_range(1.2, 3.0), randf_range(3.6, 4.8))
+			var size := randf_range(0.35, 0.8)
+			spark.scale = Vector3.ONE * size / 0.3
+		elif randf() < 0.5:
+			spark.visible = false
+	# A new lightning arc every fraction of a second, then it fades.
+	if float(fx.bolt_clock) <= 0.0:
+		fx.bolt_clock = randf_range(0.1, 0.35)
+		var segments: Array = fx.segments
+		var arcs := 3
+		var per_arc := segments.size() / arcs
+		for arc in arcs:
+			var show_arc := randf() < 0.75
+			var point := Vector3([-3.5, 0.5, -1.2][randi() % 3] + randf_range(-0.6, 0.6), randf_range(2.6, 5.4), randf_range(3.8, 4.4) if randf() < 0.6 else randf_range(0.5, 3.0))
+			var target := Vector3(randf_range(-4.5, 4.5), randf_range(0.3, 2.0), randf_range(-4.5, 4.5))
+			for step in per_arc:
+				var seg: MeshInstance3D = segments[arc * per_arc + step]
+				seg.visible = show_arc
+				if not show_arc:
+					continue
+				var next := point.lerp(target, 1.0 / float(per_arc - step))
+				next += Vector3(randf_range(-0.8, 0.8), randf_range(-0.4, 0.4), randf_range(-0.8, 0.8)) * (1.0 if step < per_arc - 1 else 0.0)
+				var length := maxf(point.distance_to(next), 0.05)
+				var dir := next - point
+				var up := Vector3.RIGHT if absf(dir.normalized().y) > 0.95 else Vector3.UP
+				seg.position = (point + next) * 0.5
+				var look := Basis.looking_at(dir.normalized(), up)
+				seg.basis = Basis(look.x, look.y, look.z * length)
+				point = next
+
 func update_hall_coin_marker(_delta: float) -> void:
 	# A golden spinning dollar over the city hall tells a broke player where
 	# to tap for city support.
@@ -6020,7 +6141,7 @@ func build_grid_house_sheet() -> void:
 	if entry.is_empty():
 		return
 	if entry.type_id != "house":
-		action_height = 270
+		action_height = 270 + (170 if game.power_fault_active(str(entry.instance_id)) else 0)
 		header(t(entry.type_id) + (" · %d/3" % entry.level if Catalog.LEVELS.has(entry.type_id) else ""))
 		var premium_damage := game.house_damage(entry.instance_id)
 		if premium_damage > 0:
@@ -6036,6 +6157,21 @@ func build_grid_house_sheet() -> void:
 						audio.play_ui("deny")
 						refresh(), true)
 				restore_premium.disabled = game.budget < restoration_cost or game.construction_busy()
+		if game.power_fault_active(str(entry.instance_id)):
+			var fault_cost: int = game.power_fault_repair_cost(str(entry.instance_id))
+			var fault_label := label(18, sheet_column, tr_text("⚡ Авария: выработка снижена, убыток около %d монет в минуту. Если не чинить — станция встанет.", "⚡ Failure: output is down, losing about %d coins a minute. Left alone, the plant stops.") % game.power_fault_loss_per_minute())
+			fault_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			fault_label.add_theme_color_override("font_color", Color("c96b52"))
+			var fault_button := button(sheet_column, tr_text("Починить станцию · %d", "Repair plant · %d") % fault_cost, func():
+				if game.repair_power_fault(str(entry.instance_id)):
+					show_short_notice(tr_text("Ремонт · Электростанция работает.", "Repair · Power plant is running."), 3.0)
+					audio.play_ui("success")
+					close_sheet()
+				else:
+					audio.play_ui("deny")
+					refresh(), true)
+			fault_button.name = "RepairPowerPlant"
+			fault_button.disabled = game.budget < fault_cost
 		add_building_explanation(str(entry.type_id))
 		if Catalog.is_farm(str(entry.type_id)):
 			add_farm_status(entry)

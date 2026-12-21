@@ -1263,10 +1263,23 @@ func energy_leisure_building(kind: String) -> void:
 					Art.box(panel, Vector3.ZERO, Vector3(2.1, 0.12, 2.6), Color("27456b"))
 					Art.box(self, Vector3(x, 0.55, z), Vector3(0.18, 1.0, 0.18), Color("777d82"))
 		"power_plant":
-			Art.box(self, Vector3(-1.2, 2.2, 1.2), Vector3(5.6, 4.0, 4.4), Color("9b8f84"))
-			Art.cylinder(self, Vector3(2.6, 4.6, -1.8), 0.9, 9.0, Color("8a8d90"), 0.8)
-			Art.cylinder(self, Vector3(2.6, 9.4, -1.8), 0.95, 0.5, Color("b64b3b"))
-			Art.box(self, Vector3(-1.2, 4.3, 1.2), Vector3(5.9, 0.4, 4.7), Color("5c5651"))
+			Art.box(self, Vector3(-1.2, 2.2, 1.2), Vector3(5.6, 4.0, 4.4), Color("e2d9ca"))
+			Art.box(self, Vector3(-1.2, 4.3, 1.2), Vector3(5.9, 0.4, 4.7), Color("8fa6b3"))
+			Art.box(self, Vector3(-1.2, 2.7, 3.42), Vector3(4.8, 0.9, 0.1), Color("7fb6d6"))
+			Art.box(self, Vector3(-1.2, 1.0, 3.42), Vector3(1.6, 1.8, 0.1), Color("5d6f7c"))
+			# chimney with a red band
+			Art.cylinder(self, Vector3(2.6, 4.6, -1.8), 0.9, 9.0, Color("d4d8dc"), 0.8)
+			Art.cylinder(self, Vector3(2.6, 7.6, -1.8), 0.88, 0.7, Color("c9534a"), 0.95)
+			Art.cylinder(self, Vector3(2.6, 9.4, -1.8), 0.95, 0.5, Color("c9534a"))
+			# cooling block
+			Art.box(self, Vector3(2.9, 1.3, 2.4), Vector3(2.4, 2.6, 2.4), Color("b9c7cf"))
+			Art.box(self, Vector3(2.9, 2.7, 2.4), Vector3(2.6, 0.2, 2.6), Color("8fa6b3"))
+			# transformer blocks with insulators: the part that sparks when it fails
+			for x in [-3.5, 0.5]:
+				Art.box(self, Vector3(x, 0.9, 4.05), Vector3(1.6, 1.8, 1.3), Color("6f879a"))
+				Art.box(self, Vector3(x, 1.9, 4.05), Vector3(1.8, 0.2, 1.5), Color("94a9b8"))
+				for dx in [-0.45, 0.0, 0.45]:
+					Art.cylinder(self, Vector3(x + dx, 2.4, 4.05), 0.12, 0.9, Color("f2efe6"))
 		"heat_plant":
 			Art.box(self, Vector3(-1.0, 1.9, 1.0), Vector3(6.2, 3.4, 4.6), Color("b0795b"))
 			Art.box(self, Vector3(-1.0, 3.8, 1.0), Vector3(6.5, 0.4, 4.9), Color("5c4b44"))

@@ -60,6 +60,10 @@ const LOGISTICS_TARGET_TYPES := ["house", "cafe", "park", "elite_residence", "bu
 var fire_triggered: bool = false
 var fires: Dictionary = {}
 var fire_damage: Dictionary = {}
+# Power plant breakdowns: instance id -> seconds since the fault began.
+var power_faults: Dictionary = {}
+var power_fault_loss_carry: float = 0.0
+var power_fault_rate_scale: float = 1.0
 var fire_ruins: Dictionary = {}
 var fire_jobs: Dictionary = {}
 var jam_cleared: Dictionary = {}
@@ -177,6 +181,8 @@ func start_empty_city() -> void:
 	route_index = 0
 	fires.clear()
 	fire_damage.clear()
+	power_faults.clear()
+	power_fault_loss_carry = 0.0
 	fire_ruins.clear()
 	fire_jobs.clear()
 	police_job.clear()
@@ -854,6 +860,10 @@ const DAY_LENGTH_SECONDS := 480.0
 const NIGHT_DARKNESS_BELOW := 0.15
 const LAMP_RADIUS_CELLS := 5.0
 const BATTERY_CAPACITY := 6000.0
+const POWER_FAULT_TYPES := ["power_plant"]
+const POWER_FAULT_MEAN_SECONDS := 480.0
+const POWER_FAULT_DEGRADE_SECONDS := 90.0
+const POWER_FAULT_LOSS_PER_SECOND := 1.2
 const POWER_SUPPLY := {"wind_turbine": 60.0, "solar_panel": 45.0, "power_plant": 180.0}
 const POWER_DEMAND := {"house": 3.0, "elite_residence": 8.0, "business_tower": 14.0, "cafe": 5.0, "supermarket": 9.0, "fire_station": 6.0, "police_station": 6.0, "hospital": 12.0, "depot": 4.0, "logistics_center": 10.0, "warehouse": 4.0, "mill": 6.0, "bakery": 8.0, "livestock_yard": 4.0, "farm_warehouse": 3.0, "fitness_club": 8.0, "pizzeria": 8.0, "theatre": 18.0, "aquapark": 30.0, "amusement_park": 40.0, "street_lamp": 1.0, "heat_plant": 20.0}
 const LEISURE_ENVIRONMENT := {"fitness_club": 4, "pizzeria": 2, "theatre": 6, "aquapark": 7, "amusement_park": 8}
@@ -1099,6 +1109,9 @@ func power_supply() -> float:
 			factor = wind_strength()
 		elif type_id == "solar_panel":
 			factor = daylight()
+		elif power_faults.has(str(entry.get("instance_id", ""))):
+			# A broken plant gives 40% at first and nothing if it is left alone.
+			factor = 0.4 if float(power_faults[str(entry.get("instance_id", ""))]) < POWER_FAULT_DEGRADE_SECONDS else 0.0
 		total += float(POWER_SUPPLY[type_id]) * factor
 	# Regional solar and substation parts: solar only by day.
 	total += external_locations.total_of("power") * (0.4 + 0.6 * daylight())
@@ -1120,6 +1133,7 @@ func advance_power(delta: float) -> void:
 		power_ratio = 1.0
 		battery_charge = 0.0
 		return
+	advance_power_faults(delta)
 	var supply := power_supply()
 	var demand := power_demand()
 	if demand <= 0.0:
@@ -1132,6 +1146,60 @@ func advance_power(delta: float) -> void:
 		battery_charge -= take
 		power_ratio = clampf((supply + take / maxf(delta, 0.001)) / demand, 0.0, 1.0)
 	battery_charge = minf(battery_charge, battery_capacity())
+
+func power_fault_active(identifier: String) -> bool:
+	return power_faults.has(identifier)
+
+func power_fault_repair_cost(identifier: String) -> int:
+	return 120 + mini(180, int(float(power_faults.get(identifier, 0.0)) * 1.5))
+
+func power_fault_loss_per_minute() -> int:
+	return int(round(POWER_FAULT_LOSS_PER_SECOND * 60.0))
+
+func trigger_power_fault(identifier: String) -> bool:
+	var entry: Dictionary = territory.building_by_id(identifier)
+	if entry.is_empty() or str(entry.get("type_id", "")) not in POWER_FAULT_TYPES or power_faults.has(identifier):
+		return false
+	power_faults[identifier] = 0.0
+	return true
+
+func repair_power_fault(identifier: String) -> bool:
+	if not power_faults.has(identifier):
+		return false
+	var cost := power_fault_repair_cost(identifier)
+	if budget < cost:
+		return false
+	budget -= cost
+	power_faults.erase(identifier)
+	save_game()
+	return true
+
+# Plants wear out at random. A fault drains coins every second and, if it is
+# left alone, cuts the plant's output to zero.
+func advance_power_faults(delta: float) -> void:
+	var alive := {}
+	for entry: Dictionary in territory.buildings:
+		var identifier := str(entry.get("instance_id", ""))
+		if str(entry.get("type_id", "")) not in POWER_FAULT_TYPES:
+			continue
+		alive[identifier] = true
+		if power_faults.has(identifier):
+			continue
+		if power_fault_rate_scale > 0.0 and randf() < delta * power_fault_rate_scale / POWER_FAULT_MEAN_SECONDS:
+			power_faults[identifier] = 0.0
+	for identifier in power_faults.keys():
+		if not alive.has(identifier):
+			power_faults.erase(identifier)
+	if power_faults.is_empty():
+		power_fault_loss_carry = 0.0
+		return
+	power_fault_loss_carry += delta * POWER_FAULT_LOSS_PER_SECOND * power_faults.size()
+	var coins := int(power_fault_loss_carry)
+	if coins > 0:
+		power_fault_loss_carry -= float(coins)
+		budget = maxi(0, budget - coins)
+	for identifier in power_faults.keys():
+		power_faults[identifier] = float(power_faults[identifier]) + delta
 
 func lamp_lit() -> bool:
 	return power_ratio >= 0.3 or battery_charge > 0.0
@@ -3767,7 +3835,7 @@ func _save_game_inner() -> void:
 		"city_id": "fix_my_town", "districts": {"pine_district": territory.data()}, "vehicle_type_id": "fire_engine" if job == "fire" else "repair_van", "target_type_id": target_type_id(), "budget": budget, "language": language, "leak_fixed": leak_fixed,
 		"signal_fixed": signal_fixed, "buildings": buildings, "job": job, "job_phase": job_phase, "route": points, "target_instance_id": target_instance_id, "depot_instance_id": depot_instance_id,
 		"route_index": route_index, "vehicle": [vehicle.x, vehicle.y, vehicle.z],
-		"repair_left": repair_left, "job_problem_id": job_problem_id, "income_clock": income_clock, "service_neglect_clock": service_neglect_clock, "housing_neglect_clock": housing_neglect_clock, "housing_neglect": housing_neglect, "public_discontent_clock": public_discontent_clock, "transit": transit.data(), "fire_triggered": fire_triggered, "fires": active_fires, "fire_damage": fire_damage,
+		"repair_left": repair_left, "job_problem_id": job_problem_id, "income_clock": income_clock, "service_neglect_clock": service_neglect_clock, "housing_neglect_clock": housing_neglect_clock, "housing_neglect": housing_neglect, "public_discontent_clock": public_discontent_clock, "transit": transit.data(), "fire_triggered": fire_triggered, "fires": active_fires, "fire_damage": fire_damage, "power_faults": power_faults,
 		"fire_ruins": fire_ruins, "fire_jobs": encoded_fire_jobs, "job_vehicle_id": job_vehicle_id, "jam_cleared": jam_cleared, "police_job": encoded_police_job, "heli_job": encoded_heli_job, "construction_job": construction_job, "parallel_construction_jobs": parallel_construction_jobs, "boosts": boosts, "quest_ready": quest_ready, "quest_serial": quest_serial, "crystals": crystals, "quest_ambulance_only": true,
 		"incident_seed": incident_seed, "incident_rng_state": str(incident_rng.state), "incident_clock": incident_clock, "incidents": incidents,
 		"last_incident_type": last_incident_type, "incident_type_cooldowns": incident_type_cooldowns, "fire_cooldown_left": fire_cooldown_left, "farm_stock": farm_stock, "day_time": day_time, "battery_charge": battery_charge, "farm_grain": farm_grain, "farm_flour": farm_flour, "farm_blueprint": farm_blueprint, "season_days": season_days, "market_order_amount": market_order_amount, "market_order_reward": market_order_reward, "market_order_days_left": market_order_days_left, "market_order_fresh": market_order_fresh, "market_order_id": market_order_id, "market_order_serial": market_order_serial, "market_order_history": market_order_history, "notification_history": notification_history,
@@ -4181,6 +4249,12 @@ func load_game() -> bool:
 	fire_triggered = triggered
 	fires = loaded_fires
 	fire_damage = loaded_damage
+	power_faults.clear()
+	var raw_faults: Variant = data.get("power_faults", {})
+	if raw_faults is Dictionary:
+		for identifier in raw_faults:
+			if typeof(raw_faults[identifier]) in [TYPE_FLOAT, TYPE_INT]:
+				power_faults[str(identifier)] = clampf(float(raw_faults[identifier]), 0.0, 100000.0)
 	fire_ruins = loaded_ruins
 	housing_neglect = loaded_housing_neglect
 	housing_neglect_clock = clampf(float(data.get("housing_neglect_clock", 0.0)), 0.0, 60.0)

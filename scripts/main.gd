@@ -5,6 +5,7 @@ const Art = preload("res://scripts/art.gd")
 const Catalog = preload("res://scripts/asset_catalog.gd")
 const AudioManager = preload("res://scripts/audio_manager.gd")
 const Simulation = preload("res://scripts/simulation.gd")
+const Transit = preload("res://scripts/transit.gd")
 const DistrictWorld = preload("res://scripts/district_world.gd")
 const TerritoryGrid = preload("res://scripts/territory_grid.gd")
 const GroundRoadVisuals = preload("res://scripts/ground_road_visuals.gd")
@@ -189,6 +190,9 @@ var stop_preview_cell := Vector2i(-1, -1)
 var stop_marker_cells: Array[Vector2i] = []
 var transit_stats_clock: float = 0.0
 var placing_stop: bool = false
+var transit_line: int = 0
+var extra_bus_root: Node3D
+var extra_bus_nodes: Dictionary = {}
 var moving_stop_index: int = -1
 var selected_stop_index: int = -1
 var safe_left: float = 16.0
@@ -238,7 +242,7 @@ const CATALOG_CATEGORIES := ["residential", "commercial", "infrastructure", "ser
 const CATALOG_ITEMS := {
 	"residential": ["house", "elite_residence"],
 	"commercial": ["cafe", "supermarket", "park", "business_tower"],
-	"infrastructure": ["clear", "bridge", "logistics_center", "warehouse"],
+	"infrastructure": ["clear", "bridge", "logistics_center", "warehouse", "bus_depot"],
 	"services": ["fire_station", "police_station", "hospital", "depot"],
 	"agriculture": ["field", "barn", "mill", "bakery", "pasture", "livestock_yard", "farm_warehouse"],
 	"leisure": ["fitness_club", "pizzeria", "theatre", "aquapark", "amusement_park"],
@@ -258,7 +262,7 @@ const TEXT = {
 	"repair": ["Отправить бригаду", "Dispatch crew"], "fixed": ["Обслуживание восстановлено", "Service restored"],
 	"busy": ["Бригада: %s • %s", "Crew: %s • %s"], "travel": ["в пути", "on the way"], "repairing": ["ремонт %d сек.", "repair %d sec"], "return": ["возвращается", "returning"], "idle": ["Бригада свободна • выбор участка на карте", "Crew ready • select a plot on the map"],
 	"empty": ["Участок %d • доступ к дороге\nБонус зависит от соседних домов и объектов.", "Plot %d • road access\nBonus depends on nearby homes and amenities."],
-	"cafe": ["Кафе", "Café"], "supermarket": ["Магазин", "Grocery store"], "park": ["Парк", "Park"], "house": ["Жилой дом", "Residential home"], "depot": ["Дом рабочих", "Workers depot"],
+	"cafe": ["Кафе", "Café"], "supermarket": ["Магазин", "Grocery store"], "park": ["Парк", "Park"], "house": ["Жилой дом", "Residential home"], "depot": ["Дом рабочих", "Workers depot"], "bus_depot": ["Автобусное депо", "Bus depot"],
 	"city_hall": ["Городской центр", "City Hall"],
 	"logistics_center": ["Логистический центр", "Logistics center"],
 	"warehouse": ["Склад", "Warehouse"],
@@ -3519,7 +3523,7 @@ func begin_catalog_placement(type_id: String) -> void:
 		if territory_cell.x >= 0 and type_id != TerritoryGrid.CITY_HALL_TYPE and not Catalog.is_landscaping(type_id):
 			territory_cell = snap_placement_anchor(territory_cell, type_id)
 		selection_kind = "territory"
-		if territory_cell.x < 0 and type_id not in ["fire_station", "police_station", "hospital", "depot"]:
+		if territory_cell.x < 0 and type_id not in ["fire_station", "police_station", "hospital", "depot", "bus_depot"]:
 			set_camera_focus(game.territory.cell_world(12, 21) + Vector3(7, 0, 7))
 	refresh()
 
@@ -4480,8 +4484,8 @@ func update_preview() -> void:
 				edge.rotation.y = atan2(second.x - first.x, second.z - first.z)
 		return
 	if placing_stop:
-		if moving_stop_index >= 0 and moving_stop_index < game.transit.stops.size():
-			var source: Vector3 = game.transit.stop_position(game.transit.stops[moving_stop_index], game.territory)
+		if moving_stop_index >= 0 and moving_stop_index < tline().stops.size():
+			var source: Vector3 = tline().stop_position(tline().stops[moving_stop_index], game.territory)
 			outline_land_cell(source, Color("ffc164"))
 		stop_marker_cells = displayed_stop_cells()
 		for cell: Vector2i in stop_marker_cells:
@@ -5162,6 +5166,7 @@ func _process(delta: float) -> void:
 	pf("jam_notice", _pt)
 	_pt = Time.get_ticks_usec()
 	game.transit.tick(delta, scenery.traffic_controller, game.territory)
+	update_extra_buses(delta)
 	pf("transit", _pt)
 	_pt = Time.get_ticks_usec()
 	if citizen_pool != null and is_instance_valid(citizen_pool):
@@ -6425,6 +6430,9 @@ func house_details() -> void:
 	dialog.close_requested.connect(dialog.queue_free)
 	popup_safe_dialog(dialog, Vector2i(490, 390))
 
+func tline() -> RefCounted:
+	return game.line_at(transit_line)
+
 func open_transit() -> void:
 	selection_kind = "transit"
 	selected = -1
@@ -6434,7 +6442,7 @@ func open_transit() -> void:
 	refresh()
 
 func open_stop_card(index: int) -> void:
-	if index < 0 or index >= game.transit.stops.size():
+	if index < 0 or index >= tline().stops.size():
 		return
 	selection_kind = "stop"
 	selected_stop_index = index
@@ -6445,8 +6453,8 @@ func open_stop_card(index: int) -> void:
 	refresh()
 
 func tapped_existing_stop(point: Vector2) -> int:
-	for index in range(game.transit.stops.size()):
-		var marker := camera.unproject_position(game.transit.stop_position(game.transit.stops[index], game.territory) + Vector3(0, 1.2, 0))
+	for index in range(tline().stops.size()):
+		var marker := camera.unproject_position(tline().stop_position(tline().stops[index], game.territory) + Vector3(0, 1.2, 0))
 		if marker.distance_to(point) <= stop_tap_radius():
 			return index
 	return -1
@@ -6454,8 +6462,8 @@ func tapped_existing_stop(point: Vector2) -> int:
 func tapped_stop_candidate(point: Vector2) -> int:
 	var best := -1
 	var best_distance := stop_tap_radius()
-	for stop: Variant in game.transit.stops:
-		var existing: Vector3 = game.transit.stop_position(stop, game.territory)
+	for stop: Variant in tline().stops:
+		var existing: Vector3 = tline().stop_position(stop, game.territory)
 		best_distance = minf(best_distance, camera.unproject_position(existing + Vector3(0, 1.2, 0)).distance_to(point))
 	for index in range(stop_marker_cells.size()):
 		var cell := stop_marker_cells[index]
@@ -6480,18 +6488,19 @@ func displayed_stop_cells() -> Array[Vector2i]:
 			if point.distance_to(focus_point) > 14.4 or not visible_rect.has_point(camera.unproject_position(point + Vector3(0, 2.4, 0))):
 				continue
 			var cell := Vector2i(col, row)
-			if game.valid_stop_cell(cell):
+			if game.valid_stop_cell(cell, -1, transit_line):
 				result.append(cell)
 				if result.size() >= 12:
 					return result
 	return result
 
 func stop_label(stop: Variant) -> String:
-	var point: Vector3 = game.transit.stop_position(stop, game.territory)
+	var point: Vector3 = tline().stop_position(stop, game.territory)
 	return "%.0f, %.0f" % [point.x, point.z]
 
 func build_transit_sheet() -> void:
-	action_height = 420
+	transit_line = clampi(transit_line, 0, game.transit_lines().size() - 1)
+	action_height = 470
 	header(tr_text("Транспорт", "Transit"))
 	transit_stats = label(22, sheet_column)
 	transit_stats.visible = not placing_stop
@@ -6501,15 +6510,64 @@ func build_transit_sheet() -> void:
 		var locked := label(22, sheet_column, tr_text("Транспорт открывается на этапе 2.", "Transit unlocks at stage 2.") if game.empty_city_mode else tr_text("Сначала завершите ремонт и постройте кафе или парк.", "Complete the repairs and build a café or park first."))
 		locked.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		return
-	if game.transit.stops.size() < 2:
-		button(sheet_column, tr_text("Разместить остановку · 40", "Place a stop · 40"), begin_stop_placement, true)
-	for index in range(game.transit.stops.size()):
-		button(sheet_column, tr_text("Перенести остановку №%d", "Move stop %d") % (index + 1), begin_move_stop.bind(index))
-	if game.transit.stops.size() == 2:
-		var launch := button(sheet_column, tr_text("Маршрут работает", "Route running") if game.transit.active else tr_text("Запустить автобус · 60", "Start bus · 60"), launch_transit, true)
-		launch.disabled = game.transit.active or game.budget < 60
-	var note := label(20, sheet_column, tr_text("Остановки связаны по дорожной сети, включая повороты. Полезна связь жилья с рабочими местами или кафе.", "Stops are connected through the road network, including turns. Routes are useful when they link homes to jobs or cafés."))
+	# line tabs: one button per line, plus "new line" when a depot allows it
+	var tabs := hbox(sheet_column)
+	var lines: Array = game.transit_lines()
+	for number in range(lines.size()):
+		var tab := button(tabs, tr_text("Линия %d", "Line %d") % (number + 1), select_transit_line.bind(number), number == transit_line)
+		tab.name = "TransitLineTab%d" % (number + 1)
+		tab.add_theme_color_override("font_color", lines[number].line_color().darkened(0.25))
+	if game.can_add_line():
+		button(tabs, "+", add_transit_line).name = "AddTransitLine"
+	if lines.size() < Simulation.MAX_LINES and not game.can_add_line():
+		var depot_hint := label(17, sheet_column, tr_text("Новая линия: постройте автобусное депо (каждое открывает ещё две линии).", "New line: build a bus depot (each one opens two more lines)."))
+		depot_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if tline().stops.size() < Transit.MAX_STOPS:
+		button(sheet_column, tr_text("Добавить остановку · 40", "Add a stop · 40"), begin_stop_placement, true)
+	if tline().stops.size() > 0:
+		var move_row := hbox(sheet_column)
+		label(17, move_row, tr_text("Перенести:", "Move:"))
+		for index in range(tline().stops.size()):
+			button(move_row, "№%d" % (index + 1), begin_move_stop.bind(index)).name = "MoveStop%d" % (index + 1)
+	if tline().stops.size() > 2 or (tline().stops.size() > 0 and not tline().active):
+		button(sheet_column, tr_text("Убрать последнюю остановку", "Remove the last stop"), remove_last_stop).name = "RemoveLastStop"
+	if tline().stops.size() >= 2:
+		var launch := button(sheet_column, tr_text("Маршрут работает", "Route running") if tline().active else tr_text("Запустить автобус · 60", "Start bus · 60"), launch_transit, true)
+		launch.disabled = tline().active or game.budget < 60
+	if transit_line > 0:
+		button(sheet_column, tr_text("Закрыть линию", "Close this line"), close_transit_line).name = "CloseTransitLine"
+	var note := label(20, sheet_column, tr_text("Автобус ходит по остановкам туда и обратно. Линии с общей остановкой дают жителям выбор маршрутов. Каждый рейс приносит плату за проезд.", "Buses run back and forth. Lines sharing a stop give residents a choice. Every trip earns fares."))
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+func select_transit_line(number: int) -> void:
+	transit_line = clampi(number, 0, game.transit_lines().size() - 1)
+	transit_signature = ""
+	refresh()
+
+func add_transit_line() -> void:
+	var number: int = game.add_line()
+	if number >= 0:
+		transit_line = number
+		audio.play_ui("success")
+	else:
+		audio.play_ui("deny")
+	transit_signature = ""
+	refresh()
+
+func close_transit_line() -> void:
+	if game.remove_line(transit_line):
+		transit_line = 0
+		audio.play_ui("success")
+	transit_signature = ""
+	refresh()
+
+func remove_last_stop() -> void:
+	if game.remove_stop(tline().stops.size() - 1, transit_line):
+		audio.play_ui("success")
+	else:
+		audio.play_ui("deny")
+	transit_signature = ""
+	refresh()
 
 func build_bus_sheet() -> void:
 	action_height = 430
@@ -6570,7 +6628,7 @@ func request_selected_vehicle_backoff() -> void:
 
 func build_stop_sheet() -> void:
 	action_height = 290
-	if selected_stop_index < 0 or selected_stop_index >= game.transit.stops.size():
+	if selected_stop_index < 0 or selected_stop_index >= tline().stops.size():
 		selection_kind = "transit"
 		build_transit_sheet()
 		return
@@ -6600,19 +6658,19 @@ func begin_stop_placement() -> void:
 	refresh()
 
 func begin_move_stop(index: int) -> void:
-	if index < 0 or index >= game.transit.stops.size():
+	if index < 0 or index >= tline().stops.size():
 		return
 	placing_stop = true
 	moving_stop_index = index
 	selected_stop_index = index
 	selection_kind = "stop_place"
 	stop_preview_cell = Vector2i(-1, -1)
-	var target_point: Vector3 = game.transit.stop_position(game.transit.stops[index], game.territory)
+	var target_point: Vector3 = tline().stop_position(tline().stops[index], game.territory)
 	set_camera_focus(target_point + Vector3(7, 0, 7))
 	refresh()
 
 func confirm_stop() -> void:
-	var success: bool = game.move_stop(moving_stop_index, stop_preview_cell) if moving_stop_index >= 0 else game.place_stop(stop_preview_cell)
+	var success: bool = game.move_stop(moving_stop_index, stop_preview_cell, transit_line) if moving_stop_index >= 0 else game.place_stop(stop_preview_cell, transit_line)
 	if success:
 		placing_stop = false
 		moving_stop_index = -1
@@ -6633,37 +6691,103 @@ func cancel_stop_placement() -> void:
 	refresh()
 
 func launch_transit() -> void:
-	if game.start_transit():
+	if game.start_transit(transit_line):
 		audio.play_ui("success")
 	refresh()
 
 func update_transit_stats() -> void:
 	if transit_stats == null or not is_instance_valid(transit_stats):
 		return
-	var metrics: Dictionary = game.transit_metrics()
-	transit_stats.text = tr_text("Остановки: %d/2 · Охват: %d жителей\nПолезное сообщение: %d · Загрузка ≈ %d/%d\nЗадержка рейса: %.0f сек. · Расход: 3/12 сек.", "Stops: %d/2 · Coverage: %d residents\nUseful connections: %d · Load ≈ %d/%d\nTrip delay: %.0f sec · Cost: 3/12 sec") % [game.transit.stops.size(), metrics.covered, metrics.served, metrics.load, metrics.capacity, maxf(game.transit.delay, game.transit.last_delay)]
-	if game.transit.active and not game.transit.funded:
+	var metrics: Dictionary = game.transit_metrics(transit_line)
+	var line_total: int = game.transit_lines().size()
+	transit_stats.text = tr_text("Линия %d из %d · остановок: %d/%d\nОхват: %d жителей · полезных связей: %d\nЗагрузка ≈ %d/%d · задержка рейса: %.0f сек.\nПроезд: %d монет за рейс · расход 3 за 12 сек.", "Line %d of %d · stops: %d/%d\nCoverage: %d residents · useful links: %d\nLoad ≈ %d/%d · trip delay: %.0f sec\nFare: %d coins a trip · cost 3 per 12 sec") % [transit_line + 1, line_total, tline().stops.size(), Transit.MAX_STOPS, metrics.covered, metrics.served, metrics.load, metrics.capacity, maxf(tline().delay, tline().last_delay), int(round(float(metrics.load) * Transit.FARE_PER_RIDER))]
+	if tline().active and not tline().funded:
 		transit_stats.text += tr_text("\nНет средств на обслуживание", "\nMaintenance is not funded")
 
 func redraw_transit() -> void:
-	var show_route: bool = selection_kind in ["transit", "bus"] and game.transit.stops.size() == 2
-	var signature := str([game.transit.stops, show_route])
+	var show_routes: bool = selection_kind in ["transit", "bus", "stop", "stop_place"]
+	var signature := str([game.transit_lines().map(func(line): return line.stops), show_routes, transit_line])
 	if signature == transit_signature:
 		return
 	transit_signature = signature
 	clear_children(transit_visuals)
-	for index in range(game.transit.stops.size()):
-		var stop := create_object(transit_visuals, "bus_stop", "bus_stop_%d" % index, game.transit.stop_position(game.transit.stops[index], game.territory))
-		if game.stop_orientation(game.transit.stops[index]) == "horizontal":
-			stop.rotation.y = PI / 2.0
-		stop.interaction_area.collision_layer = 0
-	if show_route:
-		var path: Array[Vector3] = game.transit.route_for(game.territory, 0, 1)
-		for index in range(1, path.size()):
-			var first: Vector3 = path[index - 1] + Vector3(0, 0.36, 0)
-			var second: Vector3 = path[index] + Vector3(0, 0.36, 0)
-			var edge := Art.box(transit_visuals, (first + second) / 2, Vector3(0.34, 0.08, first.distance_to(second)), Color("3daee8"))
-			edge.rotation.y = atan2(second.x - first.x, second.z - first.z)
+	var lines: Array = game.transit_lines()
+	var drawn: Dictionary = {}
+	for number in range(lines.size()):
+		var line: RefCounted = lines[number]
+		var colour: Color = line.line_color()
+		for index in range(line.stops.size()):
+			var cell: Vector2i = line.stop_cell(line.stops[index], game.territory)
+			var key := "%d:%d" % [cell.x, cell.y]
+			if not drawn.has(key):
+				var stop := create_object(transit_visuals, "bus_stop", ("bus_stop_%d" % index) if number == 0 else ("bus_stop_%d_%d" % [number, index]), line.stop_position(line.stops[index], game.territory))
+				if game.stop_orientation(line.stops[index]) == "horizontal":
+					stop.rotation.y = PI / 2.0
+				stop.interaction_area.collision_layer = 0
+				drawn[key] = {"line_numbers": [], "position": line.stop_position(line.stops[index], game.territory)}
+			drawn[key].line_numbers.append(number + 1)
+		if show_routes and line.stops.size() >= 2:
+			var path: Array[Vector3] = []
+			for index in range(line.stops.size() - 1):
+				path.append_array(line.route_for(game.territory, index, index + 1))
+			for index in range(1, path.size()):
+				var first: Vector3 = path[index - 1] + Vector3(0, 0.36 + 0.03 * number, 0)
+				var second: Vector3 = path[index] + Vector3(0, 0.36 + 0.03 * number, 0)
+				if first.distance_to(second) < 0.01:
+					continue
+				var edge := Art.box(transit_visuals, (first + second) / 2, Vector3(0.3, 0.08, first.distance_to(second)), colour)
+				edge.rotation.y = atan2(second.x - first.x, second.z - first.z)
+	# Every stop shows the numbers of the lines that call there.
+	for key in drawn:
+		var badge := Label3D.new()
+		badge.text = " · ".join(drawn[key].line_numbers.map(func(n): return str(n)))
+		badge.font_size = 120
+		badge.pixel_size = 0.012
+		badge.outline_size = 24
+		badge.outline_modulate = Color("20303c")
+		badge.modulate = lines[int(drawn[key].line_numbers[0]) - 1].line_color().lightened(0.35)
+		badge.no_depth_test = true
+		badge.shaded = false
+		badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		badge.position = drawn[key].position + Vector3(0, 4.2, 0)
+		transit_visuals.add_child(badge)
+
+# Buses of lines 2-4 run on their own (no shared traffic); they live in a
+# separate node so redrawing stops never clears them.
+func update_extra_buses(delta: float) -> void:
+	if game == null or world == null:
+		return
+	if extra_bus_root == null or not is_instance_valid(extra_bus_root):
+		extra_bus_root = Node3D.new()
+		extra_bus_root.name = "ExtraBuses"
+		world.add_child(extra_bus_root)
+	var lines: Array = game.extra_lines
+	for number in range(lines.size()):
+		var line: RefCounted = lines[number]
+		line.tick_free(delta, game.territory)
+		var key := number + 1
+		var node: Node3D = extra_bus_nodes.get(key, null)
+		if not line.active or line.route_points.is_empty():
+			if node != null and is_instance_valid(node):
+				node.visible = false
+			continue
+		if node == null or not is_instance_valid(node):
+			node = create_object(extra_bus_root, "city_bus", "line_bus_%d" % key, line.bus_position)
+			node.interaction_area.collision_layer = 0
+			Art.box(node, Vector3(0, 2.55, 0), Vector3(1.5, 0.18, 3.2), line.line_color())
+			extra_bus_nodes[key] = node
+		node.visible = true
+		var heading: Vector3 = line.heading()
+		var lane: Vector3 = heading.cross(Vector3.UP).normalized() * 0.7 if heading.length() > 0.01 else Vector3.ZERO
+		node.position = line.bus_position + lane
+		if heading.length() > 0.01:
+			node.rotation.y = atan2(heading.x, heading.z)
+	for key in extra_bus_nodes.keys():
+		if int(key) > lines.size():
+			var stale: Node3D = extra_bus_nodes[key]
+			if is_instance_valid(stale):
+				stale.queue_free()
+			extra_bus_nodes.erase(key)
 
 func redraw_logistics_vehicles() -> void:
 	if logistics_visuals == null:
@@ -7442,6 +7566,7 @@ const BUILDING_EXPLAIN := {
 	"wind_turbine": {"does": ["Даёт электричество от ветра, 60 в пике.", "Makes electricity from wind, up to 60."], "needs": ["Ничего, но сила ветра меняется в течение суток.", "Nothing, but wind strength changes through the day."], "gives": ["Питание города. Дёшев, но нестабилен.", "City power. Cheap but unreliable."]},
 	"solar_panel": {"does": ["Даёт электричество днём, до 45.", "Makes electricity in daytime, up to 45."], "needs": ["Солнце: ночью не работает.", "Sunlight: idle at night."], "gives": ["Дневная энергия. Излишек заряжает накопитель.", "Daytime power. Surplus charges the battery."]},
 	"power_plant": {"does": ["Даёт стабильные 180 в любое время суток.", "Makes a steady 180 at any time."], "needs": ["Большой бюджет.", "A large budget."], "gives": ["Основа ночного питания большого города.", "The backbone of night power for a big city."]},
+	"bus_depot": {"does": ["Открывает ещё две автобусные линии (всего до четырёх).", "Opens two more bus lines (up to four in total)."], "needs": ["Место у дороги и бюджет на строительство.", "A spot by the road and a construction budget."], "gives": ["Больше линий — больше жителей рядом с остановкой и больше доходов от проезда.", "More lines mean more homes near a stop and more fare income."]},
 	"heat_plant": {"does": ["Греет жилые дома зимой: 80 тепла на станцию.", "Heats homes in winter: 80 heat per plant."], "needs": ["Электричество: при блэкауте станция остывает. Одной станции хватает примерно на 16 домов.", "Electricity: a blackout cools it down. One plant covers about 16 homes."], "gives": ["Без тепла зимой жители теряют счастье.", "Without heat residents lose happiness in winter."]},
 	"battery": {"does": ["Запасает излишки энергии на ночь.", "Stores surplus power for the night."], "needs": ["Станции, дающие больше, чем нужно днём.", "Stations producing more than needed by day."], "gives": ["Отдаёт запас, когда не хватает света и ветра.", "Releases stored power when sun and wind are short."]},
 	"fitness_club": {"does": ["Спортзал для жителей района.", "A gym for the district."], "needs": ["Дорога и электричество.", "A road and electricity."], "gives": ["Радость и меньше болезней рядом.", "Happiness and fewer illnesses nearby."]},

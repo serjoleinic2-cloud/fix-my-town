@@ -4,6 +4,9 @@ const WALK_RADIUS: float = 24.0
 const STOP_COST: int = 40
 const BUS_COST: int = 60
 const UPKEEP: int = 3
+const MAX_STOPS: int = 6
+const FARE_PER_RIDER: float = 0.5
+const LINE_COLORS := [Color("2f8fd8"), Color("e0663a"), Color("3aa86a"), Color("a45fc4")]
 const CAPACITY: int = 32
 const SPEED: float = 5.2
 const LEGACY_ROAD_X: float = -14.4
@@ -28,6 +31,28 @@ var current_target: int = 1
 var route_dirty: bool = false
 var legacy_route_pending: bool = false
 var initial_dwell: bool = false
+var stop_step: int = 1
+var trip_events: int = 0
+var color_index: int = 0
+
+func line_color() -> Color:
+	return LINE_COLORS[color_index % LINE_COLORS.size()]
+
+# Buses run back and forth along the stops in order: 1-2-3-...-n-...-3-2-1.
+func next_stop_index() -> int:
+	var count := stops.size()
+	if count < 2:
+		return 0
+	var step := stop_step
+	var next := current_target + step
+	if next < 0 or next >= count:
+		step = -step
+		next = current_target + step
+	stop_step = step
+	return clampi(next, 0, count - 1)
+
+func previous_stop_index() -> int:
+	return clampi(current_target - stop_step, 0, maxi(0, stops.size() - 1))
 
 func stop_cell(stop: Variant, grid: RefCounted) -> Vector2i:
 	if stop is Dictionary:
@@ -78,13 +103,14 @@ func data() -> Dictionary:
 		"coordinate": coordinate, "direction": direction, "visual_direction": visual_direction, "target_z": target_z,
 		"turning_out": turning_out, "dwell": dwell, "delay": delay, "last_delay": last_delay, "trips": trips,
 		"route_points": encoded_route, "route_index": route_index, "bus_position": [bus_position.x, bus_position.y, bus_position.z],
-		"current_target": current_target, "route_dirty": route_dirty, "initial_dwell": initial_dwell}
+		"current_target": current_target, "route_dirty": route_dirty, "initial_dwell": initial_dwell,
+		"stop_step": stop_step, "color_index": color_index}
 
 func restore(value: Variant) -> bool:
 	if not value is Dictionary or value.get("type_id", "city_bus") != "city_bus":
 		return false
 	var raw_stops: Variant = value.get("stops", [])
-	if not raw_stops is Array or raw_stops.size() > 2:
+	if not raw_stops is Array or raw_stops.size() > MAX_STOPS:
 		return false
 	var normalized: Array = []
 	for stop in raw_stops:
@@ -105,7 +131,7 @@ func restore(value: Variant) -> bool:
 			return false
 	if typeof(value.get("active", false)) != TYPE_BOOL or typeof(value.get("funded", true)) != TYPE_BOOL:
 		return false
-	if value.get("active", false) and normalized.size() != 2:
+	if value.get("active", false) and normalized.size() < 2:
 		return false
 	for key in ["coordinate", "direction", "dwell", "delay", "last_delay", "trips"]:
 		var number: Variant = value.get(key, 0)
@@ -143,7 +169,9 @@ func restore(value: Variant) -> bool:
 	route_points = restored_points
 	route_index = clampi(int(value.get("route_index", 0)), 0, maxi(0, route_points.size() - 1))
 	bus_position = Vector3(float(raw_position[0]), float(raw_position[1]), float(raw_position[2]))
-	current_target = clampi(int(value.get("current_target", 1)), 0, 1)
+	current_target = clampi(int(value.get("current_target", 1)), 0, maxi(0, normalized.size() - 1))
+	stop_step = -1 if int(value.get("stop_step", 1)) < 0 else 1
+	color_index = clampi(int(value.get("color_index", 0)), 0, 3)
 	route_dirty = bool(value.get("route_dirty", false))
 	initial_dwell = bool(value.get("initial_dwell", false))
 	legacy_route_pending = active and restored_points.is_empty()
@@ -164,7 +192,7 @@ func set_leg(next_points: Array[Vector3], to_index: int) -> bool:
 	return true
 
 func tick(delta: float, traffic: Node3D, grid: RefCounted = null) -> void:
-	if not active or stops.size() != 2 or traffic == null or traffic.vehicles.size() < 3:
+	if not active or stops.size() < 2 or traffic == null or traffic.vehicles.size() < 3:
 		return
 	var bus: Dictionary = traffic.vehicles[2]
 	bus.managed = true
@@ -181,7 +209,7 @@ func tick(delta: float, traffic: Node3D, grid: RefCounted = null) -> void:
 		place_bus(bus, traffic)
 		return
 	if route_points.is_empty() and grid != null:
-		if make_leg(grid, 0 if current_target == 1 else 1, current_target) and legacy_route_pending:
+		if make_leg(grid, previous_stop_index(), current_target) and legacy_route_pending:
 			var saved_position := Vector3(LEGACY_ROAD_X, 0.18, coordinate)
 			var closest_index := 0
 			var closest_distance := INF
@@ -202,7 +230,7 @@ func tick(delta: float, traffic: Node3D, grid: RefCounted = null) -> void:
 			if initial_dwell:
 				initial_dwell = false
 			else:
-				var to_index := 1 - current_target
+				var to_index := next_stop_index()
 				if grid != null:
 					var start_cell: Vector2i = grid.nearest_road(bus_position)
 					var target_cell: Vector2i = stop_cell(stops[to_index], grid)
@@ -235,6 +263,7 @@ func tick(delta: float, traffic: Node3D, grid: RefCounted = null) -> void:
 			bus.stalled_time = 0.0
 		if route_index >= route_points.size() - 1 and bus_position.distance_to(route_points.back()) < 0.1:
 			trips += 1
+			trip_events += 1
 			last_delay = delay
 			delay = 0
 			dwell = 3.0
@@ -256,3 +285,46 @@ func place_bus(bus: Dictionary, traffic: Node3D) -> void:
 	# its intersection lease lifecycle in sync here too, or the bus can reserve a
 	# crossing forever and gridlock every vehicle near the stop.
 	traffic.release_grid_reservations_for_vehicle(bus)
+
+# Extra lines are driven without the shared traffic system: a simple follower
+# along the road path with a pause at every stop.
+func tick_free(delta: float, grid: RefCounted) -> void:
+	if not active or stops.size() < 2 or grid == null:
+		return
+	if route_points.is_empty():
+		if not make_leg(grid, previous_stop_index(), current_target):
+			return
+	if not funded:
+		return
+	if dwell > 0.0:
+		dwell = maxf(0.0, dwell - delta)
+		if dwell <= 0.0:
+			if initial_dwell:
+				initial_dwell = false
+			else:
+				var to_index := next_stop_index()
+				var start_cell: Vector2i = grid.nearest_road(bus_position)
+				var target_cell: Vector2i = stop_cell(stops[to_index], grid)
+				if not set_leg(route_between(grid, start_cell, target_cell), to_index):
+					route_points.clear()
+		return
+	var remaining := SPEED * delta
+	while remaining > 0.001 and route_index < route_points.size() - 1:
+		var target := route_points[route_index + 1]
+		var step := minf(remaining, bus_position.distance_to(target))
+		bus_position = bus_position.move_toward(target, step)
+		remaining -= step
+		if bus_position.distance_to(target) < 0.08:
+			bus_position = target
+			route_index += 1
+	if route_index >= route_points.size() - 1:
+		trips += 1
+		trip_events += 1
+		dwell = 3.0
+
+func heading() -> Vector3:
+	if route_index + 1 < route_points.size():
+		return (route_points[route_index + 1] - bus_position).normalized()
+	if route_index > 0:
+		return (bus_position - route_points[route_index - 1]).normalized()
+	return Vector3(0, 0, 1)

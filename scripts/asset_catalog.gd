@@ -9,6 +9,7 @@ const TYPES = {
 	"house": {"icon": "res://assets/icons/house.svg", "scene": "res://scenes/visuals/house.tscn", "cost": 80, "footprint": Vector2(9, 9)},
 	"ruins": {"scene": "res://scenes/visuals/ruins.tscn", "cost": 0, "footprint": Vector2(9, 9)},
 	"empty": {"scene": "res://scenes/visuals/empty.tscn", "cost": 0, "footprint": Vector2(9, 9)},
+	"bus_depot": {"icon": "res://assets/icons/depot.svg", "scene": "res://scenes/visuals/bus_depot.tscn", "cost": 600, "income": 0, "footprint": Vector2(9.6, 9.6)},
 	"depot": {"icon": "res://assets/icons/depot.svg", "scene": "res://scenes/visuals/depot.tscn", "cost": 220, "footprint": Vector2(9, 9)},
 	"logistics_center": {"icon": "res://assets/icons/depot.svg", "scene": "res://scenes/visuals/logistics_center.tscn", "cost": 900, "footprint": Vector2(9.6, 9.6)},
 	"warehouse": {"icon": "res://assets/icons/house.svg", "scene": "res://scenes/visuals/warehouse.tscn", "cost": 380, "footprint": Vector2(9, 9)},
@@ -114,7 +115,7 @@ const ALTERNATIVES = {
 	"repair_van": "res://scenes/visuals/repair_van_alternate.tscn"
 }
 const UNLOCK_LEVELS = {
-	"city_hall": 1, "house": 1, "cafe": 1, "park": 1, "fire_station": 1, "depot": 1, "supermarket": 2,
+	"city_hall": 1, "house": 1, "cafe": 1, "park": 1, "fire_station": 1, "depot": 1, "supermarket": 2, "bus_depot": 6,
 	"logistics_center": 6, "warehouse": 6,
 	"elite_residence": 4, "business_tower": 5,
 	"bridge": 11, "field": 12, "barn": 12, "mill": 13, "pasture": 13, "livestock_yard": 14, "farm_warehouse": 15, "bakery": 15,
@@ -125,7 +126,7 @@ const UNLOCK_LEVELS = {
 const LANDSCAPING_TYPES = ["lawn", "flower_bed", "street_tree", "bush", "street_lamp"]
 const LEISURE_TYPES = ["fitness_club", "pizzeria", "theatre", "aquapark", "amusement_park"]
 const ENERGY_TYPES = ["street_lamp", "wind_turbine", "solar_panel", "power_plant", "battery", "heat_plant"]
-const SERVICE_TYPES = ["fire_station", "police_station", "hospital", "depot"]
+const SERVICE_TYPES = ["fire_station", "police_station", "hospital", "depot", "bus_depot"]
 const FARM_TYPES = ["field", "barn", "mill", "bakery", "pasture", "livestock_yard", "farm_warehouse"]
 
 static func unlock_level(type_id: String) -> int:

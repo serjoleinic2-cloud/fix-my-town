@@ -4,6 +4,11 @@ const Transit = preload("res://scripts/transit.gd")
 const TerritoryGrid = preload("res://scripts/territory_grid.gd")
 const ExternalLocations = preload("res://scripts/external_locations.gd")
 var transit = Transit.new()
+# Lines 2-4 (line 1 is `transit`). Each extra pair of lines needs a bus depot.
+var extra_lines: Array = []
+const MAX_LINES := 4
+const BUS_DEST_TYPES := ["cafe", "depot", "supermarket", "hospital", "theatre", "fitness_club"]
+var transit_dest_cache: Dictionary = {}
 var territory = TerritoryGrid.new()
 var link_clock := 0.0
 var link_events: Array[String] = []
@@ -220,6 +225,7 @@ func start_empty_city() -> void:
 	battery_charge = 0.0
 	fire_triggered = false
 	transit = Transit.new()
+	extra_lines.clear()
 	district_tasks = [
 		{"id": "first_home", "title": "Построить первый дом", "done": false},
 		{"id": "first_service", "title": "Построить первую службу", "done": false}
@@ -1483,17 +1489,93 @@ func has_water(index: int) -> bool:
 func building_world(index: int) -> Vector3:
 	return preload("res://scripts/district_world.gd").world_position(plot_position(index))
 
-func transit_metrics() -> Dictionary:
+func transit_lines() -> Array:
+	var lines: Array = [transit]
+	lines.append_array(extra_lines)
+	return lines
+
+func line_at(index: int) -> RefCounted:
+	return transit if index <= 0 or index > extra_lines.size() else extra_lines[index - 1]
+
+func depot_count() -> int:
+	var count := 0
+	for entry: Dictionary in territory.buildings:
+		if str(entry.get("type_id", "")) == "bus_depot":
+			count += 1
+	return count
+
+# One line comes free; every bus depot allows two more, up to four lines.
+func max_lines() -> int:
+	return mini(MAX_LINES, 1 + 2 * depot_count())
+
+func can_add_line() -> bool:
+	return transit_available() and transit_lines().size() < max_lines()
+
+func add_line() -> int:
+	if not can_add_line():
+		return -1
+	var line := Transit.new()
+	line.color_index = transit_lines().size()
+	extra_lines.append(line)
+	save_game()
+	return extra_lines.size()
+
+func remove_line(index: int) -> bool:
+	if index <= 0 or index > extra_lines.size():
+		return false
+	extra_lines.remove_at(index - 1)
+	for number in range(extra_lines.size()):
+		extra_lines[number].color_index = number + 1
+	transit_dest_cache.clear()
+	save_game()
+	return true
+
+func line_serves_stop(line: RefCounted, point: Vector3) -> int:
+	for index in range(line.stops.size()):
+		if line.in_range(point, line.stops[index], territory):
+			return index
+	return -1
+
+# Best destination level reachable from each stop of a line (cafe, shop,
+# hospital...). Cached: the result only changes with stops or buildings.
+func stop_destination_levels(line: RefCounted) -> Array:
+	var key := str(line.stops) + ":" + str(territory.buildings.size()) + ":" + str(buildings.hash())
+	var cached: Variant = transit_dest_cache.get(line.get_instance_id(), null)
+	if cached is Dictionary and cached.key == key:
+		return cached.levels
+	var levels: Array = []
+	var destinations: Array = []
+	for destination: Dictionary in all_buildings():
+		if str(destination.type_id) in BUS_DEST_TYPES:
+			destinations.append(destination)
+	for stop in line.stops:
+		var best := 0
+		for destination: Dictionary in destinations:
+			if line.in_range(destination.position, stop, territory):
+				best = maxi(best, int(destination.get("level", 1)))
+		levels.append(best)
+	transit_dest_cache[line.get_instance_id()] = {"key": key, "levels": levels}
+	return levels
+
+func line_running(line: RefCounted) -> bool:
+	return line.active and line.funded and line.stops.size() >= 2
+
+func transit_metrics(line_index: int = -1) -> Dictionary:
 	var covered := 0
 	var served := 0
 	var demand := 0.0
+	var lines: Array = transit_lines() if line_index < 0 else [line_at(line_index)]
 	for entry: Dictionary in all_buildings():
 		if entry.type_id != "house":
 			continue
 		var residents := record_residents(entry)
-		if transit.stops.any(func(stop): return transit.in_range(entry.position, stop, territory)):
+		var in_range := false
+		for line: RefCounted in lines:
+			if line_serves_stop(line, entry.position) >= 0:
+				in_range = true
+		if in_range:
 			covered += residents
-		var destination := record_destination_level(entry)
+		var destination := record_destination_level(entry, line_index)
 		if destination > 0:
 			served += residents
 			demand += residents * (0.25 + 0.05 * (destination - 1))
@@ -1505,20 +1587,66 @@ func house_transit(index: int) -> bool:
 func house_destination_level(index: int) -> int:
 	return record_destination_level(legacy_record(index))
 
-func record_destination_level(entry: Dictionary) -> int:
-	if not transit.active or not transit.funded or transit.stops.size() != 2:
-		return 0
+func record_destination_level(entry: Dictionary, line_index: int = -1) -> int:
 	var best := 0
 	var point: Vector3 = entry.position
-	for j in range(2):
-		if not transit.in_range(point, transit.stops[j], territory):
+	var lines: Array = transit_lines() if line_index < 0 else [line_at(line_index)]
+	for line: RefCounted in lines:
+		if not line_running(line):
 			continue
-		for destination: Dictionary in all_buildings():
-			if destination.type_id in ["cafe", "depot"] and transit.in_range(destination.position, transit.stops[1 - j], territory):
-				best = maxi(best, destination.level)
+		var levels := stop_destination_levels(line)
+		for j in range(line.stops.size()):
+			if not line.in_range(point, line.stops[j], territory):
+				continue
+			for k in range(levels.size()):
+				if k != j:
+					best = maxi(best, int(levels[k]))
 	return best
 
-func valid_stop_cell(cell: Vector2i, ignore_index: int = -1) -> bool:
+# 0-10 for the happiness "transit" part: any stop in reach, a useful
+# destination, a second line (a choice of routes) and reliable service.
+func transit_score(entry: Dictionary) -> int:
+	var point: Vector3 = entry.position
+	var lines_in_reach := 0
+	var late := false
+	for line: RefCounted in transit_lines():
+		if line_serves_stop(line, point) < 0:
+			continue
+		if line_running(line):
+			lines_in_reach += 1
+			if maxf(line.delay, line.last_delay) > 25.0:
+				late = true
+		elif line.stops.size() >= 2:
+			pass
+	if lines_in_reach == 0:
+		return 0
+	var score := 4
+	if record_destination_level(entry) > 0:
+		score += 3
+	if lines_in_reach >= 2:
+		score += 2
+	if not late:
+		score += 1
+	return score
+
+func transit_issue(entry: Dictionary) -> String:
+	var point: Vector3 = entry.position
+	var any_stop := false
+	var late := false
+	for line: RefCounted in transit_lines():
+		if line_serves_stop(line, point) >= 0:
+			any_stop = true
+			if line_running(line) and maxf(line.delay, line.last_delay) > 25.0:
+				late = true
+	if not any_stop:
+		return "no_stop"
+	if record_destination_level(entry) <= 0:
+		return "no_destination"
+	if late:
+		return "late"
+	return ""
+
+func valid_stop_cell(cell: Vector2i, ignore_index: int = -1, line_index: int = 0) -> bool:
 	if territory.state_at(cell.x, cell.y) != "road":
 		return false
 	var links := 0
@@ -1528,8 +1656,9 @@ func valid_stop_cell(cell: Vector2i, ignore_index: int = -1) -> bool:
 	# Т- и Х-перекрёстки не являются остановочными площадками.
 	if links == 0 or links >= 3 or territory.path_to_city(cell.x, cell.y).is_empty():
 		return false
-	for index in range(transit.stops.size()):
-		if index != ignore_index and transit.stop_cell(transit.stops[index], territory) == cell:
+	var line := line_at(line_index)
+	for index in range(line.stops.size()):
+		if index != ignore_index and line.stop_cell(line.stops[index], territory) == cell:
 			return false
 	return true
 
@@ -1542,66 +1671,98 @@ func stop_orientation(stop: Variant) -> String:
 func transit_available() -> bool:
 	return campaign_stage >= 2 and has_city_hall() if empty_city_mode else completed
 
-func place_stop(location: Variant) -> bool:
-	if not transit_available() or transit.stops.size() >= 2 or budget < Transit.STOP_COST:
+func place_stop(location: Variant, line_index: int = 0) -> bool:
+	var line := line_at(line_index)
+	if not transit_available() or line.stops.size() >= Transit.MAX_STOPS or budget < Transit.STOP_COST:
 		return false
 	var stop: Variant = int(location) if location is int else {"col": location.x, "row": location.y} if location is Vector2i else {}
 	if stop is Dictionary:
-		if not valid_stop_cell(Vector2i(stop.col, stop.row)):
+		if not valid_stop_cell(Vector2i(stop.col, stop.row), -1, line_index):
 			return false
-	elif not (stop is int and stop >= 0 and stop < 6) or transit.stops.has(stop):
+	elif not (stop is int and stop >= 0 and stop < 6) or line.stops.has(stop):
 		return false
 	budget -= Transit.STOP_COST
-	transit.stops.append(stop)
+	line.stops.append(stop)
+	if line.active:
+		line.route_dirty = true
+	transit_dest_cache.clear()
 	save_game()
 	return true
 
-func move_stop(index: int, location: Variant) -> bool:
-	if not transit_available() or index < 0 or index >= transit.stops.size():
+func remove_stop(index: int, line_index: int = 0) -> bool:
+	var line := line_at(line_index)
+	if index < 0 or index >= line.stops.size() or (line.active and line.stops.size() <= 2):
+		return false
+	line.stops.remove_at(index)
+	line.current_target = clampi(line.current_target, 0, maxi(0, line.stops.size() - 1))
+	line.route_points.clear()
+	line.route_index = 0
+	transit_dest_cache.clear()
+	save_game()
+	return true
+
+func move_stop(index: int, location: Variant, line_index: int = 0) -> bool:
+	var line := line_at(line_index)
+	if not transit_available() or index < 0 or index >= line.stops.size():
 		return false
 	var stop: Variant = int(location) if location is int else {"col": location.x, "row": location.y} if location is Vector2i else {}
 	if stop is Dictionary:
-		if not valid_stop_cell(Vector2i(stop.col, stop.row), index):
+		if not valid_stop_cell(Vector2i(stop.col, stop.row), index, line_index):
 			return false
 	elif not (stop is int and stop >= 0 and stop < 6):
 		return false
-	if typeof(transit.stops[index]) == typeof(stop) and transit.stops[index] == stop:
+	if typeof(line.stops[index]) == typeof(stop) and line.stops[index] == stop:
 		return false
-	for other_index in range(transit.stops.size()):
+	for other_index in range(line.stops.size()):
 		if other_index == index:
 			continue
-		if typeof(transit.stops[other_index]) == typeof(stop) and transit.stops[other_index] == stop:
+		if typeof(line.stops[other_index]) == typeof(stop) and line.stops[other_index] == stop:
 			return false
-		if stop is Dictionary and transit.stop_cell(transit.stops[other_index], territory) == Vector2i(stop.col, stop.row):
+		if stop is Dictionary and line.stop_cell(line.stops[other_index], territory) == Vector2i(stop.col, stop.row):
 			return false
-	transit.stops[index] = stop
-	if transit.active:
-		transit.route_dirty = true
+	line.stops[index] = stop
+	if line.active:
+		line.route_dirty = true
+	transit_dest_cache.clear()
 	save_game()
 	return true
 
-func start_transit() -> bool:
-	if not transit_available() or transit.active or transit.stops.size() != 2 or budget < Transit.BUS_COST:
+func start_transit(line_index: int = 0) -> bool:
+	var line := line_at(line_index)
+	if not transit_available() or line.active or line.stops.size() < 2 or budget < Transit.BUS_COST:
 		return false
 	budget -= Transit.BUS_COST
-	transit.active = true
-	transit.funded = true
-	transit.route_points.clear()
-	transit.route_index = 0
-	transit.current_target = 1
-	transit.route_dirty = false
-	if not transit.make_leg(territory, 0, 1):
+	line.active = true
+	line.funded = true
+	line.route_points.clear()
+	line.route_index = 0
+	line.current_target = 1
+	line.stop_step = 1
+	line.route_dirty = false
+	if not line.make_leg(territory, 0, 1):
 		budget += Transit.BUS_COST
-		transit.active = false
+		line.active = false
 		return false
-	transit.coordinate = transit.bus_position.z
-	transit.direction = 1
-	transit.visual_direction = 1
-	transit.initial_dwell = true
-	transit.target_z = transit.bus_position.z
-	transit.dwell = 3
+	line.coordinate = line.bus_position.z
+	line.direction = 1
+	line.visual_direction = 1
+	line.initial_dwell = true
+	line.target_z = line.bus_position.z
+	line.dwell = 3
+	transit_dest_cache.clear()
 	save_game()
 	return true
+
+# Fare income for finished trips and upkeep for running lines.
+func collect_transit_fares() -> void:
+	var lines := transit_lines()
+	for number in range(lines.size()):
+		var line: RefCounted = lines[number]
+		if line.trip_events <= 0:
+			continue
+		var riders: int = transit_metrics(number)["load"]
+		budget += int(round(float(riders) * line.trip_events * Transit.FARE_PER_RIDER))
+		line.trip_events = 0
 
 func house_quality(index: int) -> Dictionary:
 	return record_quality(legacy_record(index))
@@ -1695,7 +1856,7 @@ func house_happiness(entry: Dictionary) -> Dictionary:
 	parts.utilities = (10 if quality.water else 0) + (5 if quality.services else 0)
 	parts.safety = (4 if has_service_building("fire_station") else 0) + (3 if has_service_building("police_station") else 0) + (3 if has_service_building("hospital") else 0)
 	parts.leisure = roundi(clampf((float(quality.environment) - 12.0) / 18.0, 0.0, 1.0) * 15.0)
-	parts.transit = 10 if quality.transport else 0
+	parts.transit = transit_score(entry)
 	var has_work := false
 	for neighbor: Dictionary in all_buildings():
 		if str(neighbor.type_id) in HAPPINESS_JOB_TYPES and neighbor.position.distance_to(point) <= AMENITY_RADIUS * 2.0:
@@ -3174,6 +3335,7 @@ func tick(delta: float, movement_allowed: bool = true, movement_fraction: float 
 		var _t := Time.get_ticks_usec()
 		advance_power(delta)
 		_pf("sim_power", _t)
+		collect_transit_fares()
 	if movement_allowed:
 		fire_cooldown_left = maxf(0.0, fire_cooldown_left - delta)
 		for cooldown_type in incident_type_cooldowns.keys():
@@ -3319,10 +3481,11 @@ func tick(delta: float, movement_allowed: bool = true, movement_fraction: float 
 					if entry.type_id == "house":
 						city_homes.append(entry.instance_id)
 				apply_service_neglect_damage(2 * neglect_cycles, city_homes)
-		if transit.active:
-			transit.funded = budget >= Transit.UPKEEP
-			if transit.funded:
-				budget -= Transit.UPKEEP
+		for line: RefCounted in transit_lines():
+			if line.active:
+				line.funded = budget >= Transit.UPKEEP
+				if line.funded:
+					budget -= Transit.UPKEEP
 		changed = true
 	if job != "":
 		if route_index < route.size():
@@ -3835,7 +3998,7 @@ func _save_game_inner() -> void:
 		"city_id": "fix_my_town", "districts": {"pine_district": territory.data()}, "vehicle_type_id": "fire_engine" if job == "fire" else "repair_van", "target_type_id": target_type_id(), "budget": budget, "language": language, "leak_fixed": leak_fixed,
 		"signal_fixed": signal_fixed, "buildings": buildings, "job": job, "job_phase": job_phase, "route": points, "target_instance_id": target_instance_id, "depot_instance_id": depot_instance_id,
 		"route_index": route_index, "vehicle": [vehicle.x, vehicle.y, vehicle.z],
-		"repair_left": repair_left, "job_problem_id": job_problem_id, "income_clock": income_clock, "service_neglect_clock": service_neglect_clock, "housing_neglect_clock": housing_neglect_clock, "housing_neglect": housing_neglect, "public_discontent_clock": public_discontent_clock, "transit": transit.data(), "fire_triggered": fire_triggered, "fires": active_fires, "fire_damage": fire_damage, "power_faults": power_faults,
+		"repair_left": repair_left, "job_problem_id": job_problem_id, "income_clock": income_clock, "service_neglect_clock": service_neglect_clock, "housing_neglect_clock": housing_neglect_clock, "housing_neglect": housing_neglect, "public_discontent_clock": public_discontent_clock, "transit": transit.data(), "transit_extra": extra_lines.map(func(line): return line.data()), "fire_triggered": fire_triggered, "fires": active_fires, "fire_damage": fire_damage, "power_faults": power_faults,
 		"fire_ruins": fire_ruins, "fire_jobs": encoded_fire_jobs, "job_vehicle_id": job_vehicle_id, "jam_cleared": jam_cleared, "police_job": encoded_police_job, "heli_job": encoded_heli_job, "construction_job": construction_job, "parallel_construction_jobs": parallel_construction_jobs, "boosts": boosts, "quest_ready": quest_ready, "quest_serial": quest_serial, "crystals": crystals, "quest_ambulance_only": true,
 		"incident_seed": incident_seed, "incident_rng_state": str(incident_rng.state), "incident_clock": incident_clock, "incidents": incidents,
 		"last_incident_type": last_incident_type, "incident_type_cooldowns": incident_type_cooldowns, "fire_cooldown_left": fire_cooldown_left, "farm_stock": farm_stock, "day_time": day_time, "battery_charge": battery_charge, "farm_grain": farm_grain, "farm_flour": farm_flour, "farm_blueprint": farm_blueprint, "season_days": season_days, "market_order_amount": market_order_amount, "market_order_reward": market_order_reward, "market_order_days_left": market_order_days_left, "market_order_fresh": market_order_fresh, "market_order_id": market_order_id, "market_order_serial": market_order_serial, "market_order_history": market_order_history, "notification_history": notification_history,
@@ -3958,6 +4121,15 @@ func load_game() -> bool:
 	var loaded_transit := Transit.new()
 	if not loaded_transit.restore(data.get("transit", {})):
 		return false
+	var loaded_extra: Array = []
+	var raw_extra: Variant = data.get("transit_extra", [])
+	if raw_extra is Array:
+		for raw_line in raw_extra:
+			if loaded_extra.size() >= MAX_LINES - 1:
+				break
+			var restored_line := Transit.new()
+			if restored_line.restore(raw_line):
+				loaded_extra.append(restored_line)
 	var loaded_territory := TerritoryGrid.new()
 	var district_data: Variant = data.get("districts", {}).get("pine_district") if data.get("districts", {}) is Dictionary else null
 	if district_data != null:
@@ -4202,6 +4374,15 @@ func load_game() -> bool:
 	if typeof(triggered) != TYPE_BOOL or (not triggered and not loaded_fires.is_empty()):
 		return false
 	transit = loaded_transit
+	extra_lines = []
+	for restored_line: Variant in loaded_extra:
+		var valid := true
+		for stop in restored_line.stops:
+			if not stop is Dictionary or loaded_territory.state_at(int(stop.col), int(stop.row)) != "road":
+				valid = false
+		if valid:
+			extra_lines.append(restored_line)
+	transit_dest_cache.clear()
 	territory = loaded_territory
 	budget = int(saved_budget)
 	empty_city_mode = bool(data.get("empty_city_mode", false))

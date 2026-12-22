@@ -48,7 +48,7 @@ func _ready() -> void:
 	elif visual_type == "street_lamp":
 		Art.box(self, Vector3(0, 0.06, 0), Vector3(2.0, 0.12, 2.0), Color("879d66"))
 		Art.lamp(self, Vector3.ZERO, 5.4, 0.0, "night_lamps")
-	elif visual_type in ["wind_turbine", "solar_panel", "power_plant", "heat_plant", "battery", "fitness_club", "pizzeria", "theatre", "aquapark", "amusement_park"]:
+	elif visual_type in ["wind_turbine", "solar_panel", "power_plant", "heat_plant", "bus_depot", "battery", "fitness_club", "pizzeria", "theatre", "aquapark", "amusement_park"]:
 		energy_leisure_building(visual_type)
 	elif visual_type == "city_hall":
 		city_hall()
@@ -1280,6 +1280,22 @@ func energy_leisure_building(kind: String) -> void:
 				Art.box(self, Vector3(x, 1.9, 4.05), Vector3(1.8, 0.2, 1.5), Color("94a9b8"))
 				for dx in [-0.45, 0.0, 0.45]:
 					Art.cylinder(self, Vector3(x + dx, 2.4, 4.05), 0.12, 0.9, Color("f2efe6"))
+		"bus_depot":
+			# garage hall with three bays, a coloured stripe and a parked bus
+			Art.box(self, Vector3(0, 1.9, -1.2), Vector3(8.4, 3.6, 4.6), Color("e9e4d6"))
+			Art.box(self, Vector3(0, 3.85, -1.2), Vector3(8.8, 0.35, 5.0), Color("5f8fb3"))
+			Art.box(self, Vector3(0, 3.2, 1.12), Vector3(8.4, 0.5, 0.1), Color("2f8fd8"))
+			for x in [-2.7, 0.0, 2.7]:
+				Art.box(self, Vector3(x, 1.4, 1.14), Vector3(2.3, 2.6, 0.12), Color("4a5963"))
+				Art.box(self, Vector3(x, 2.3, 1.2), Vector3(2.0, 0.12, 0.05), Color("9fb3c0"))
+			Art.box(self, Vector3(0, 0.1, 3.1), Vector3(9.0, 0.12, 3.0), Color("575c60"))
+			# the bus waiting in front
+			Art.box(self, Vector3(0.0, 1.05, 3.2), Vector3(5.2, 1.5, 1.8), Color("f0b83a"))
+			Art.box(self, Vector3(0.0, 1.4, 3.2), Vector3(4.9, 0.55, 1.84), Color("3a4f63"))
+			Art.box(self, Vector3(0.0, 0.62, 3.2), Vector3(5.3, 0.12, 1.85), Color("c0392b"))
+			for x in [-1.6, 1.6]:
+				Art.cylinder(self, Vector3(x, 0.45, 2.2), 0.45, 0.3, Color("202428"))
+			Art.box(self, Vector3(-3.6, 4.6, 1.1), Vector3(1.8, 0.7, 0.15), Color("2f8fd8"))
 		"heat_plant":
 			Art.box(self, Vector3(-1.0, 1.9, 1.0), Vector3(6.2, 3.4, 4.6), Color("b0795b"))
 			Art.box(self, Vector3(-1.0, 3.8, 1.0), Vector3(6.5, 0.4, 4.9), Color("5c4b44"))

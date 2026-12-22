@@ -6150,8 +6150,25 @@ func update_hall_coin_marker(_delta: float) -> void:
 	hall_coin_marker.position = (hall_pos as Vector3) + Vector3(0, 9.0 + sin(seconds * 2.4) * 0.6, 0)
 	hall_coin_marker.rotation.y = seconds * 2.2
 
+var boosts_settle_frames: int = 0
+var hud_was_shown: bool = false
+
 func align_hud_toggle() -> void:
 	if hud_toggle_button == null or boosts_button == null:
+		return
+	# After the HUD reappears (a full-screen menu closed, collapse toggled) its
+	# containers need a couple of frames to lay out. Hold the boost button back
+	# until then, otherwise it flies in from a stale position.
+	var hud_shown: bool = hud.is_visible_in_tree()
+	if hud_shown and not hud_was_shown and not hud_collapsed:
+		boosts_settle_frames = 3
+	hud_was_shown = hud_shown
+	if boosts_settle_frames > 0:
+		boosts_settle_frames -= 1
+		boosts_button.modulate.a = 0.0
+		return
+	boosts_button.modulate.a = 1.0
+	if not hud_collapsed and not hud_shown:
 		return
 	var edge_x: float = screen.size.x - HUD_HANDLE_W
 	if hud_collapsed:
@@ -6163,7 +6180,8 @@ func align_hud_toggle() -> void:
 	hud_toggle_button.size = Vector2(HUD_HANDLE_W, hud.size.y)
 	if audio_button != null and is_instance_valid(audio_button):
 		var menu_rect := audio_button.get_global_rect()
-		boosts_button.position = Vector2(menu_rect.position.x, menu_rect.end.y + 4.0)
+		if menu_rect.size.x > 1.0:
+			boosts_button.position = Vector2(menu_rect.position.x, menu_rect.end.y + 4.0)
 
 func order_status_text(status: String) -> String:
 	match status:

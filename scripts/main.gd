@@ -228,6 +228,7 @@ var catalog_drag_last := Vector2.ZERO
 var catalog_drag_moved: bool = false
 var selected_vehicle_type: String = ""
 var selected_vehicle_id: String = ""
+var selected_citizen: int = -1
 var territory_cell := Vector2i(-1, -1)
 var territory_signature: String = ""
 var territory_building_state_signature: String = ""
@@ -2501,6 +2502,8 @@ func map_input(event: InputEvent) -> void:
 		if marker != null and game.legacy_problem_available(kind) and not fixed and camera.unproject_position(marker.position).distance_to(point) < 36.0 * render_scale / viewport_container.stretch_shrink:
 			select_problem(kind)
 			return
+	if selection_kind != "territory" and select_citizen_at(point):
+		return
 	if selection_kind != "territory" and select_vehicle_at(point):
 		return
 	if selection_kind not in ["territory", "stop_place"]:
@@ -2633,6 +2636,51 @@ func select_projected_building(point: Vector2) -> bool:
 		select_grid_house(grid_hit)
 		return true
 	return false
+
+func select_citizen_at(point: Vector2) -> bool:
+	if citizen_pool == null:
+		return false
+	var index: int = citizen_pool.pick(point, camera, 40.0 * render_scale / viewport_container.stretch_shrink)
+	if index < 0:
+		return false
+	selected_citizen = index
+	selection_kind = "citizen"
+	selected = -1
+	active_tab = "services"
+	refresh()
+	return true
+
+func build_citizen_sheet() -> void:
+	action_height = 360
+	if selected_citizen < 0 or selected_citizen >= citizen_pool.walkers.size():
+		header(tr_text("Горожанин", "Citizen"))
+		return
+	var walker: Dictionary = citizen_pool.walkers[selected_citizen]
+	header(str(walker.name), "pin")
+	var mood := int(round(float(walker.mood)))
+	var mood_text := tr_text("Доволен", "Happy") if mood >= 80 else (tr_text("Нормально", "Okay") if mood >= 70 else (tr_text("Недоволен", "Annoyed") if mood >= 45 else tr_text("Злится", "Angry")))
+	label(20, sheet_column, tr_text("Настроение: %s (%d%%)", "Mood: %s (%d%%)") % [mood_text, mood])
+	var bar := ProgressBar.new()
+	bar.name = "CitizenMoodBar"
+	bar.max_value = 100
+	bar.value = mood
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(0, 18)
+	sheet_column.add_child(bar)
+	var wishes: Array = walker.wishes
+	if wishes.is_empty():
+		label(18, sheet_column, tr_text("Всем доволен.", "Nothing to complain about."))
+	else:
+		label(18, sheet_column, tr_text("Чего хочет:", "Wants:"))
+		for key in wishes:
+			var line: String = game.happiness_label(str(key))
+			if str(key) == "transit":
+				match game.transit_issue(walker.residence):
+					"no_stop": line = tr_text("Остановка рядом с домом", "A bus stop near home")
+					"no_destination": line = tr_text("Автобус до кафе, магазина или работы", "A bus to cafes, shops or work")
+					"late": line = tr_text("Чтобы автобус не опаздывал", "Buses that run on time")
+			label(18, sheet_column, "• " + line)
+	button(sheet_column, tr_text("Закрыть", "Close"), close_sheet).name = "CitizenClose"
 
 func select_vehicle_at(point: Vector2) -> bool:
 	var candidates: Array[Node3D] = [car, fire_car]
@@ -4219,6 +4267,8 @@ func build_sheet() -> void:
 		build_stop_sheet()
 	elif selection_kind == "stop_place":
 		build_stop_placement_sheet()
+	elif selection_kind == "citizen":
+		build_citizen_sheet()
 	elif selection_kind == "vehicle":
 		action_height = 305
 		if selected_vehicle_type == "civilian_car":

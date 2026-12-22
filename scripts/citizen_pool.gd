@@ -1,6 +1,9 @@
 extends Node3D
 
 const DistrictWorld = preload("res://scripts/district_world.gd")
+const Bubbles = preload("res://scripts/citizen_bubbles.gd")
+const NAMES_RU := ["Анна","Игорь","Мария","Олег","Света","Павел","Лена","Денис","Ира","Костя","Надя","Влад"]
+const NAMES_EN := ["Anna","Igor","Maria","Oleg","Sveta","Pavel","Lena","Denis","Ira","Kostya","Nadia","Vlad"]
 const MAX_BY_QUALITY := {"low": 4, "medium": 8, "high": 12}
 const CLOTHING := [Color("e76850"), Color("3687b4"), Color("e2a83d"), Color("708c5d"), Color("9a6eb1"), Color("e1789d"), Color("4b9c8e"), Color("d7d5cc")]
 const HAIR := [Color("342b29"), Color("6b422c"), Color("ba824a"), Color("d6c18a"), Color("39383e"), Color("8c5146")]
@@ -16,6 +19,8 @@ var frame_cache: Array = []
 var refresh_clock: float = 0.0
 var clock: float = 0.0
 var assignments_signature: String = ""
+var mood_cursor: int = 0
+var mood_clock: float = 0.0
 
 func setup(simulation: RefCounted, graphics_quality: String, position_mapper: Callable, traffic: Node3D = null) -> void:
 	game = simulation
@@ -80,9 +85,13 @@ func refresh_routes(force: bool = false) -> void:
 		var spawn := _entrance(home) + _spawn_offset(index)
 		var destination_point := _entrance(destination) + _spawn_offset(index + 1)
 		var walker := {"visual": visual, "frames": frames, "variant": variant, "position": spawn,
-			"home": home, "destination": destination, "from_stop": index % 2, "to_stop": 1 - (index % 2),
+			"home": home, "residence": home, "destination": destination, "from_stop": index % 2, "to_stop": 1 - (index % 2),
 			"uses_bus": false, "route": [], "route_index": 0, "state": "walk_dest", "state_time": 0.0, "step_time": 0.0,
-			"phase": float(index) * 0.71, "fade": 0.0}
+			"phase": float(index) * 0.71, "fade": 0.0,
+			"name": (NAMES_RU if game.language == "ru" else NAMES_EN)[index % 12], "mood": 60.0, "wishes": [], "tone": "info",
+			"grumble_left": 0.0, "bubble_left": 0.0, "next_emote": 4.0 + float(index) * 1.3, "bubble": null}
+		_attach_bubble(walker)
+		_refresh_mood(walker)
 		walker.uses_bus = _assign_transit_stops(walker) if commuting else false
 		if bool(walker.uses_bus):
 			walker.state = "walk_stop"
@@ -99,6 +108,11 @@ func tick(delta: float) -> void:
 	if refresh_clock >= 2.0:
 		refresh_clock = 0.0
 		refresh_routes()
+	mood_clock += delta
+	if mood_clock >= 0.4 and not walkers.is_empty():
+		mood_clock = 0.0
+		mood_cursor = (mood_cursor + 1) % walkers.size()
+		_refresh_mood(walkers[mood_cursor])
 	for index in range(walkers.size()):
 		var walker: Dictionary = walkers[index]
 		_update_walker(walker, delta)
@@ -109,6 +123,11 @@ func _update_walker(walker: Dictionary, delta: float) -> void:
 	var state := str(walker.state)
 	walker.state_time = float(walker.state_time) + delta
 	var is_moving := state in ["walk_stop", "walk_dest", "walk_home"]
+	_update_emotion(walker, delta, is_moving)
+	if float(walker.grumble_left) > 0.0:
+		visual.position = walker.position + Vector3(0, 0.78, 0)
+		visual.texture = walker.frames[0]
+		return
 	if is_moving:
 		var points: Array = walker.route
 		var point_index := int(walker.route_index)
@@ -336,3 +355,85 @@ func _paint_disc(image: Image, center_x: int, center_y: int, radius: int, color:
 		for x in range(maxi(0, center_x - radius), mini(image.get_width(), center_x + radius + 1)):
 			if Vector2(x - center_x, y - center_y).length_squared() <= radius * radius:
 				image.set_pixel(x, y, color)
+
+
+# --- Emotions -------------------------------------------------------------
+
+func _attach_bubble(walker: Dictionary) -> void:
+	var bubble := Sprite3D.new()
+	bubble.name = "Bubble"
+	bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	bubble.pixel_size = 0.016
+	bubble.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	bubble.position = Vector3(0, 0.95, 0)
+	bubble.render_priority = 3
+	bubble.no_depth_test = true
+	bubble.visible = false
+	walker.visual.add_child(bubble)
+	walker.bubble = bubble
+
+func _refresh_mood(walker: Dictionary) -> void:
+	var mood: Dictionary = game.house_happiness(walker.residence)
+	if mood.is_empty() or not mood.has("score"):
+		return
+	walker.mood = float(mood.score)
+	var issues: Array[String] = game.happiness_issues(mood, 2)
+	walker.wishes = issues
+	walker.tone = "angry" if float(walker.mood) < 45.0 else ("annoyed" if float(walker.mood) < 70.0 else ("happy" if float(walker.mood) >= 80.0 else "info"))
+
+func wish_key(walker: Dictionary) -> String:
+	var wishes: Array = walker.wishes
+	return str(wishes[0]) if not wishes.is_empty() else ("happy" if str(walker.tone) == "happy" else "")
+
+func _update_emotion(walker: Dictionary, delta: float, is_moving: bool) -> void:
+	var bubble: Sprite3D = walker.bubble
+	if bubble == null:
+		return
+	var tone := str(walker.tone)
+	if float(walker.grumble_left) > 0.0:
+		walker.grumble_left = float(walker.grumble_left) - delta
+		bubble.rotation.z = sin(clock * 22.0) * 0.12 if tone == "angry" else 0.0
+		if float(walker.grumble_left) <= 0.0:
+			bubble.visible = false
+			walker.next_emote = (10.0 + fmod(float(walker.phase) * 3.0, 5.0)) if tone == "angry" else 28.0
+		return
+	if float(walker.bubble_left) > 0.0:
+		walker.bubble_left = float(walker.bubble_left) - delta
+		if float(walker.bubble_left) <= 0.0:
+			bubble.visible = false
+		return
+	if not is_moving or tone == "info":
+		return
+	walker.next_emote = float(walker.next_emote) - delta
+	if float(walker.next_emote) > 0.0:
+		return
+	var key := wish_key(walker)
+	if key == "":
+		walker.next_emote = 20.0
+		return
+	bubble.texture = Bubbles.texture(key, tone)
+	bubble.visible = true
+	bubble.rotation.z = 0.0
+	if tone == "happy":
+		walker.bubble_left = 2.0
+		walker.next_emote = 20.0
+	else:
+		walker.grumble_left = 3.5 if tone == "angry" else 2.5
+		walker.next_emote = 12.0
+
+# Nearest visible walker to a screen point, or -1.
+func pick(point: Vector2, camera: Camera3D, threshold: float) -> int:
+	var best := -1
+	var best_distance := threshold
+	for index in range(walkers.size()):
+		var visual: Sprite3D = walkers[index].visual
+		if not visual.visible or visual.modulate.a < 0.2:
+			continue
+		var world := visual.global_position + Vector3(0, 0.3, 0)
+		if camera.is_position_behind(world):
+			continue
+		var distance := camera.unproject_position(world).distance_to(point)
+		if distance < best_distance:
+			best_distance = distance
+			best = index
+	return best

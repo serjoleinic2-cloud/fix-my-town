@@ -4820,8 +4820,9 @@ func build_city_problem_sheet() -> void:
 		"strike": explanation = tr_text("Продолжительное недовольство вызвало беспорядки. Полиция снижает опасность и восстанавливает порядок, но качество жизни и причину недовольства нужно исправлять отдельно.", "Prolonged dissatisfaction has caused disorder. Police reduce the danger and restore order, but the underlying quality-of-life issue still needs attention.")
 	var detail := label(19, sheet_column, explanation)
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var target_name := tr_text("Дом", "Home")
-	label(18, sheet_column, target_name + " · " + target_id)
+	var target_entry: Dictionary = game.territory.building_by_id(target_id)
+	var target_name := t(str(target_entry.type_id)) if not target_entry.is_empty() and TEXT.has(str(target_entry.type_id)) else tr_text("Жилой дом", "Residential home")
+	label(18, sheet_column, tr_text("Где: ", "Where: ") + target_name)
 	var action_text := ""
 	if kind == "supply":
 		action_text = tr_text("Открыть коммерческие здания", "Open commercial buildings")

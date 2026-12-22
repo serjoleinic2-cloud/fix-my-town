@@ -2698,6 +2698,9 @@ func select_vehicle_at(point: Vector2) -> bool:
 		var delivery_node := delivery.get("object") as Node3D
 		if delivery_node != null and is_instance_valid(delivery_node) and delivery_node.visible:
 			candidates.append(delivery_node)
+	for extra_node in extra_bus_nodes.values():
+		if is_instance_valid(extra_node) and extra_node.visible:
+			candidates.append(extra_node)
 	var best: Node3D
 	var best_distance := 44.0 * render_scale / viewport_container.stretch_shrink
 	for node in candidates:
@@ -2709,6 +2712,13 @@ func select_vehicle_at(point: Vector2) -> bool:
 			best_distance = distance
 	if best == null:
 		return false
+	for extra_key in extra_bus_nodes.keys():
+		if extra_bus_nodes[extra_key] == best:
+			audio.play_vehicle_select("city_bus")
+			transit_line = int(extra_key)
+			transit_signature = ""
+			open_transit()
+			return true
 	selected_vehicle_type = best.type_id
 	selected_vehicle_id = str(best.instance_id)
 	# Manual traffic control uses stable traffic IDs, not the scene node's

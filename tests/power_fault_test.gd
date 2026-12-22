@@ -21,5 +21,13 @@ func _initialize() -> void:
 	if game.repair_power_fault("pp1"): failures += 1; print("FAIL repaired without money")
 	game.budget = 1000
 	if not game.repair_power_fault("pp1") or game.power_supply() != 180.0: failures += 1; print("FAIL repair")
+	game.territory.buildings.append({"type_id": "wind_turbine", "instance_id": "w1", "col": 20, "row": 24, "width": 2, "height": 2, "level": 1})
+	game.territory.buildings.append({"type_id": "heat_plant", "instance_id": "h1", "col": 24, "row": 24, "width": 2, "height": 2, "level": 1})
+	game.territory.buildings.append({"type_id": "solar_panel", "instance_id": "s1", "col": 28, "row": 24, "width": 2, "height": 2, "level": 1})
+	for id in ["w1", "h1", "s1"]:
+		if not game.trigger_power_fault(id): failures += 1; print("FAIL trigger ", id)
+	var wind_before: float = game.power_supply()
+	game.repair_power_fault("w1")
+	if game.power_supply() < wind_before: failures += 1; print("FAIL wind repair")
 	print("POWER FAULT CHECKS: ", "PASS" if failures == 0 else "FAIL")
 	quit(1 if failures > 0 else 0)

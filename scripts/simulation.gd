@@ -883,7 +883,7 @@ const DAY_LENGTH_SECONDS := 480.0
 const NIGHT_DARKNESS_BELOW := 0.15
 const LAMP_RADIUS_CELLS := 5.0
 const BATTERY_CAPACITY := 6000.0
-const POWER_FAULT_TYPES := ["power_plant"]
+const POWER_FAULT_TYPES := ["power_plant", "wind_turbine", "solar_panel", "heat_plant"]
 const POWER_FAULT_MEAN_SECONDS := 480.0
 const POWER_FAULT_DEGRADE_SECONDS := 90.0
 const POWER_FAULT_LOSS_PER_SECOND := 1.2
@@ -1132,9 +1132,9 @@ func power_supply() -> float:
 			factor = wind_strength()
 		elif type_id == "solar_panel":
 			factor = daylight()
-		elif power_faults.has(str(entry.get("instance_id", ""))):
+		if power_faults.has(str(entry.get("instance_id", ""))):
 			# A broken plant gives 40% at first and nothing if it is left alone.
-			factor = 0.4 if float(power_faults[str(entry.get("instance_id", ""))]) < POWER_FAULT_DEGRADE_SECONDS else 0.0
+			factor *= 0.4 if float(power_faults[str(entry.get("instance_id", ""))]) < POWER_FAULT_DEGRADE_SECONDS else 0.0
 		total += float(POWER_SUPPLY[type_id]) * factor
 	# Regional solar and substation parts: solar only by day.
 	total += external_locations.total_of("power") * (0.4 + 0.6 * daylight())

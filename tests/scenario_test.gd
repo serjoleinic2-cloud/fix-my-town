@@ -134,6 +134,8 @@ func run() -> void:
 	check(scene.game.district_house_count() == 0 and scene.game.has_city_hall() and scene.game.territory.buildings.size() == 1 and foundation_is_compact and roads_in_clean_map == 12 and occupied_hall_cells == 4 and scene.game.city_layout_version == 4, "A clean start contains only the permanent City Hall foundation and its local road ring")
 	check(scene.scenery.traffic_controller.vehicles.is_empty() and scene.scenery.traffic_controller.intersections.is_empty() and scene.scenery.get_child_count() == 1, "No traffic vehicles, road signals, or legacy scenery are instantiated on clean start")
 	scene.maybe_offer_subsidy()
+	await process_frame
+	await process_frame
 	var subsidy_card := scene.subsidy_dialog.find_child("SubsidyOfferCard", true, false) as Control
 	var subsidy_buttons: Array = scene.subsidy_dialog.find_children("*", "Button", true, false).filter(func(item): return item.text.begins_with("Получить"))
 	check(subsidy_card != null and subsidy_buttons.size() == 2 and subsidy_card.get_global_rect().end.y <= scene.screen.size.y, "The startup subsidy options fit inside the phone screen (buttons=%d card=%s screen=%s)" % [subsidy_buttons.size(), str(subsidy_card.get_global_rect() if subsidy_card != null else Rect2()), str(scene.screen.size)])
@@ -204,6 +206,7 @@ func run() -> void:
 	check(scene.selection_kind == "signal", "Signal on map opens action panel")
 	# Tap projected roof positions (not ground centers) across the full row set.
 	scene.game.budget = 10000
+	scene.game.crystals = 1000
 	for index in range(24):
 		if scene.game.buildings[index] != "house":
 			continue

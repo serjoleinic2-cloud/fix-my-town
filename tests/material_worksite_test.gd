@@ -94,6 +94,7 @@ func run() -> void:
 	scene.set_process(false)
 	scene.game.start_empty_city()
 	scene.game.budget = 5000
+	scene.game.crystals = 1000
 	scene.game.campaign_finished = true # Keep screenshot fixtures on the map after their build objectives.
 	scene.close_subsidy_offer()
 	scene.refresh()
@@ -148,6 +149,7 @@ func run() -> void:
 	scene.game = Simulation.new(true)
 	scene.game.save_path = "user://material_worksite_test.json"
 	scene.game.budget = 5000
+	scene.game.crystals = 1000
 	check(scene.game.start_legacy_upgrade(16), "Old saved district supports upgrade works")
 	scene.refresh()
 	check(not scene.plots.get_node("plot_16").visual_root.visible and scene.construction_objects.site.position.is_equal_approx(scene.game.building_world(16)), "Legacy upgrade worksite replaces the model at the actual plot position")

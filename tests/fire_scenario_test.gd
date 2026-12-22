@@ -59,6 +59,7 @@ func run() -> void:
 	var game = Simulation.new(true)
 	game.save_path = save_path
 	game.budget = 5000
+	game.crystals = 1000
 	game.leak_fixed = true
 	game.signal_fixed = true
 	var station_id := build_service(game, 12, "fire_station")
@@ -170,6 +171,7 @@ func run() -> void:
 	damaged_save.save_path = save_path
 	check(damaged_save.load_game() and damaged_save.fires.is_empty(), "Extinguished state persists without replaying the incident")
 	damaged_save.budget = 5000 # Keep the restoration/upgrade assertions independent of incident accounting.
+	damaged_save.crystals = 1000
 	var residents_damaged := damaged_save.population()
 	check(damaged_save.repair_fire_damage(Simulation.FIRST_FIRE_TARGET), "A player can restore an extinguished home")
 	check(damaged_save.population() > residents_damaged, "Restoration returns residents")
@@ -186,6 +188,7 @@ func run() -> void:
 	damaged_save.save_game()
 	check(ruined_load.load_game() and ruined_load.is_ruined(Simulation.FIRST_FIRE_TARGET), "Ruins survive save and reload")
 	ruined_load.budget = 5000
+	ruined_load.crystals = 1000
 	check(ruined_load.repair_fire_damage(Simulation.FIRST_FIRE_TARGET), "A ruin starts a visible restoration worksite")
 	check(ruined_load.construction_job.get("kind", "") == "restore_legacy", "Ruins use a dedicated restoration construction kind")
 	check(ruined_load.is_ruined(Simulation.FIRST_FIRE_TARGET) and ruined_load.building_level(0) == 3, "A ruin stays damaged and keeps its old level until work finishes")
@@ -205,6 +208,7 @@ func run() -> void:
 	var grid_save := Simulation.new(true)
 	grid_save.save_path = "user://grid_ruin_restore_test.json"
 	grid_save.budget = 5000
+	grid_save.crystals = 1000
 	for cell in [Vector2i(12, 19), Vector2i(13, 19), Vector2i(14, 19), Vector2i(15, 19), Vector2i(14, 20), Vector2i(15, 20)]:
 		grid_save.clear_grid_cell(cell.x, cell.y)
 	grid_save.build_grid_road(12, 19)

@@ -36,6 +36,7 @@ func run() -> void:
 		scene.game = Simulation.new(true)
 		scene.game.save_path = "user://expansion_ui_test.json"
 		scene.game.budget = 5000
+		scene.game.crystals = 1000
 		var straight_links: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT]
 		var corner_links: Array[Vector2i] = [Vector2i.LEFT, Vector2i.UP]
 		var tee_links: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP]

@@ -1824,6 +1824,51 @@ func draw_road_cell(tile_visuals: Node3D, col: int, row: int, center: Vector3) -
 		road_light.set_meta("signal_offset", float((col + row) % 3) * 2.0)
 		road_light.interaction_area.collision_layer = 0
 
+# Wooden fence around the whole buildable map, like in the mini-games.
+func make_boundary_fence() -> Node3D:
+	var root_node := Node3D.new()
+	root_node.name = "BoundaryFence"
+	var cell := TerritoryGrid.CELL_SIZE
+	var low := TerritoryGrid.ORIGIN - Vector3(cell * 0.5, 0, cell * 0.5)
+	var width := TerritoryGrid.WIDTH * cell
+	var depth := TerritoryGrid.HEIGHT * cell
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color("7a5636")
+	wood.roughness = 1.0
+	var post_mesh := BoxMesh.new()
+	post_mesh.size = Vector3(0.3, 1.5, 0.3)
+	post_mesh.material = wood
+	var spacing := cell
+	var post_positions: Array[Vector3] = []
+	var sides := [
+		[low, Vector3(1, 0, 0), width], [low + Vector3(0, 0, depth), Vector3(1, 0, 0), width],
+		[low, Vector3(0, 0, 1), depth], [low + Vector3(width, 0, 0), Vector3(0, 0, 1), depth]]
+	for side in sides:
+		var origin: Vector3 = side[0]
+		var direction: Vector3 = side[1]
+		var length: float = side[2]
+		var count := int(length / spacing)
+		for i in range(count + 1):
+			post_positions.append(origin + direction * minf(length, i * spacing) + Vector3(0, 0.75, 0))
+		for rail_y in [0.55, 1.1]:
+			var rail := MeshInstance3D.new()
+			var rail_mesh := BoxMesh.new()
+			rail_mesh.size = Vector3(length, 0.12, 0.12) if direction.x > 0.5 else Vector3(0.12, 0.12, length)
+			rail.mesh = rail_mesh
+			rail.material_override = wood
+			rail.position = origin + direction * length * 0.5 + Vector3(0, rail_y, 0)
+			root_node.add_child(rail)
+	var posts := MultiMeshInstance3D.new()
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = post_mesh
+	multi.instance_count = post_positions.size()
+	for i in range(post_positions.size()):
+		multi.set_instance_transform(i, Transform3D(Basis.IDENTITY, post_positions[i]))
+	posts.multimesh = multi
+	root_node.add_child(posts)
+	return root_node
+
 func redraw_territory() -> void:
 	var signature_started_usec := Time.get_ticks_usec()
 	var signature := territory_structure_signature_value()
@@ -1860,6 +1905,7 @@ func redraw_territory() -> void:
 		ground.material_override = ground_material
 		ground.position = TerritoryGrid.ORIGIN + Vector3((TerritoryGrid.WIDTH - 1) * TerritoryGrid.CELL_SIZE * 0.5, -0.015, (TerritoryGrid.HEIGHT - 1) * TerritoryGrid.CELL_SIZE * 0.5)
 		tile_visuals.add_child(ground)
+		tile_visuals.add_child(make_boundary_fence())
 	# Старый квартал нарисован DistrictWorld исторически. Закрываем газоном удалённые сегменты, чтобы карта совпадала с сеткой.
 	var row_range := range(TerritoryGrid.HEIGHT) if game.empty_city_mode else range(TerritoryGrid.EXPANSION_ROWS.x, TerritoryGrid.EXPANSION_ROWS.y + 1)
 	var col_range := range(TerritoryGrid.WIDTH) if game.empty_city_mode else range(TerritoryGrid.EXPANSION_COLS.x, TerritoryGrid.EXPANSION_COLS.y + 1)

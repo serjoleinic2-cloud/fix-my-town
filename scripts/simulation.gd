@@ -580,6 +580,23 @@ func campaign_total_progress() -> float:
 		return campaign_stage_progress()
 	return (campaign_stage_progress() + minf(1.0, float(crystals) / float(need))) * 0.5
 
+# Tester menu helpers (hidden in Settings behind 7 taps on the quality caption).
+func debug_set_stage(stage: int) -> void:
+	campaign_stage = clampi(stage, 1, MAX_CAMPAIGN_STAGE)
+	campaign_completed_stage = campaign_stage - 1
+	campaign_complete_pending = false
+	campaign_finished = false
+	campaign_elapsed_seconds = 0.0
+	territory.set_expansion_level(campaign_stage)
+	save_game()
+
+func debug_break_power() -> int:
+	var count := 0
+	for entry: Dictionary in territory.buildings:
+		if trigger_power_fault(str(entry.get("instance_id", ""))):
+			count += 1
+	return count
+
 func add_crystals(amount: int) -> void:
 	crystals = maxi(0, crystals + amount)
 

@@ -5458,6 +5458,15 @@ func open_settings() -> void:
 	dialog.add_child(column)
 	var quality_label := label(24, column, "Качество 3D" if game.language == "ru" else "3D quality", true)
 	quality_label.custom_minimum_size.x = 400
+	quality_label.mouse_filter = Control.MOUSE_FILTER_STOP
+	var secret_taps := [0]
+	quality_label.gui_input.connect(func(event: InputEvent) -> void:
+		if (event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.pressed):
+			secret_taps[0] += 1
+			if secret_taps[0] >= 7:
+				secret_taps[0] = 0
+				dialog.queue_free()
+				open_tester_menu())
 	var quality_buttons := VBoxContainer.new()
 	quality_buttons.add_theme_constant_override("separation", 8)
 	column.add_child(quality_buttons)
@@ -5494,6 +5503,41 @@ func open_settings() -> void:
 	add_child(dialog)
 	decorate_dialog(dialog)
 	popup_safe_dialog(dialog, Vector2i(450, 980 if OS.is_debug_build() else 770))
+func open_tester_menu() -> void:
+	var dialog := AcceptDialog.new()
+	dialog.name = "TesterMenu"
+	dialog.theme = ui_theme
+	dialog.title = tr_text("Тестовый режим", "Tester mode")
+	dialog.ok_button_text = tr_text("Закрыть", "Close")
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 10)
+	dialog.add_child(column)
+	label(18, column, tr_text("Для проверки. Влияет на ваше сохранение.", "For testing. Affects your save."))
+	button(column, "+50 000 " + tr_text("монет", "coins"), func() -> void:
+		game.budget += 50000
+		refresh())
+	button(column, "+100 " + tr_text("кристаллов", "crystals"), func() -> void:
+		game.add_crystals(100)
+		refresh())
+	var stage_row := hbox(column)
+	button(stage_row, tr_text("Этап −1", "Stage −1"), func() -> void:
+		game.debug_set_stage(game.campaign_stage - 1)
+		refresh())
+	button(stage_row, tr_text("Этап +1", "Stage +1"), func() -> void:
+		game.debug_set_stage(game.campaign_stage + 1)
+		refresh())
+	button(column, tr_text("Сломать электростанции", "Break power plants"), func() -> void:
+		show_short_notice(tr_text("Сломано: %d", "Broken: %d") % game.debug_break_power(), 3.0)
+		refresh())
+	button(column, tr_text("Сбросить паузу заданий", "Reset quest cooldowns"), func() -> void:
+		game.quest_ready.clear()
+		refresh())
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.close_requested.connect(dialog.queue_free)
+	add_child(dialog)
+	decorate_dialog(dialog)
+	popup_safe_dialog(dialog, Vector2i(450, 620))
+
 # ------------------------------------------------------ save copies
 var perf_hidden := {}
 

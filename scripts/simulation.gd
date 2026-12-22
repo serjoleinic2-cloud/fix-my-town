@@ -2533,10 +2533,44 @@ func can_demolish_grid_building(identifier: String) -> bool:
 		return false
 	return true
 
+const KEY_BUILDING_TYPES := ["hospital", "police_station", "fire_station", "pizzeria", "cafe", "park", "fitness_club", "theatre", "aquapark", "amusement_park", "heat_plant", "wind_turbine", "battery", "street_lamp"]
+var key_building_lost: String = ""
+
+# True when `entry` is the only building of a type that quests or the campaign rely on.
+func is_last_key_building(entry: Dictionary) -> bool:
+	var type_id := str(entry.get("type_id", ""))
+	if type_id not in KEY_BUILDING_TYPES:
+		return false
+	var same := 0
+	for other: Dictionary in territory.buildings:
+		if str(other.get("type_id", "")) == type_id:
+			same += 1
+	if same != 1:
+		return false
+	return type_id in QUEST_BUILDINGS.values() or campaign_stage_needs(type_id)
+
+func campaign_stage_needs(type_id: String) -> bool:
+	var before := campaign_population_count(type_id)
+	return before == 1 and not _stage_goal_without(type_id)
+
+# Would the current stage goal still hold if this single building vanished?
+func _stage_goal_without(type_id: String) -> bool:
+	if not campaign_stage_goal_met():
+		return true
+	for entry: Dictionary in territory.buildings.duplicate():
+		if str(entry.get("type_id", "")) == type_id:
+			territory.buildings.erase(entry)
+			var still := campaign_stage_goal_met()
+			territory.buildings.append(entry)
+			return still
+	return true
+
 func demolish_grid_building(identifier: String) -> bool:
 	if not can_demolish_grid_building(identifier):
 		return false
 	var entry := territory.building_by_id(identifier)
+	if is_last_key_building(entry):
+		key_building_lost = str(entry.type_id)
 	if entry.type_id == "house":
 		renewal_credits += 1
 	budget += Catalog.cost(entry.type_id) / 4

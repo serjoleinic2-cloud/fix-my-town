@@ -5858,6 +5858,10 @@ func check_tips() -> void:
 			if parsed is Dictionary:
 				tips_seen = parsed
 	tip_cooldown -= 1.0
+	if game != null and game.key_building_lost != "":
+		var lost_name: String = t(game.key_building_lost)
+		game.key_building_lost = ""
+		show_short_notice(tr_text("Снесено: %s. Он нужен для заданий — постройте заново в другом месте.", "Demolished: %s. Quests need it — rebuild it elsewhere.") % lost_name, 6.0)
 	if tip_cooldown > 0.0 or game == null or quest_game != null or fire_notice.visible:
 		return
 	if world == null or region_overview_active:
@@ -6372,6 +6376,8 @@ func open_grid_more() -> void:
 	var residents := game.record_residents(entry)
 	var income_value := game.record_income(entry)
 	dialog.dialog_text = tr_text("%s будет разобран примерно за 6 секунд. Участок освободится.\nЖители: −%d · доход: −%d/12 сек.\nТранспортный спрос и качество пересчитаются.\nВозврат: %d", "%s will be dismantled in about 6 seconds, freeing the lot.\nResidents: −%d · income: −%d/12 sec.\nTransit demand and quality will be recalculated.\nRefund: %d") % [t(entry.type_id), residents, income_value, game.grid_demolition_refund(grid_selected_id)]
+	if game.is_last_key_building(entry):
+		dialog.dialog_text += tr_text("\n\nВнимание: это единственное такое здание: оно нужно для заданий или этапа. После сноса его придётся построить заново.", "\n\nWarning: this is your only one. Quests or the stage need it, so you will have to rebuild it.")
 	if Catalog.is_landscaping(entry.type_id):
 		dialog.dialog_text = tr_text("Объект благоустройства будет удалён за 6 секунд; клетка освободится для нового оформления.", "The landscaping item will be removed in 6 seconds; the cell will be freed for another item.")
 	var identifier := grid_selected_id

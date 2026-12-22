@@ -3900,7 +3900,6 @@ func refresh() -> void:
 			update_preview()
 			_profile_service_refresh_stage("preview_and_highlights", preview_started)
 			var layout_started := Time.get_ticks_usec()
-			maybe_offer_subsidy()
 			update_layout()
 			update_campaign_completion()
 			update_campaign_intro()
@@ -3918,7 +3917,6 @@ func refresh() -> void:
 	redraw_logistics_vehicles()
 	_profile_service_refresh_stage("logistics_visuals", logistics_started)
 	var world_state_started := Time.get_ticks_usec()
-	maybe_offer_subsidy()
 	update_fire_visuals()
 	scenery.traffic_controller.signal_fixed = game.signal_fixed
 	scenery.traffic_controller.update_lights()
@@ -3976,7 +3974,21 @@ func _emit_service_refresh_after_frame(payload: Dictionary, started_usec: int) -
 
 func campaign_goal_text(stage: int) -> String:
 	match stage:
-		1: return tr_text("постройте мэрию, дом и пожарную службу", "build City Hall, a home and a fire service")
+		1:
+			var missing_ru: Array[String] = []
+			var missing_en: Array[String] = []
+			if not game.has_city_hall():
+				missing_ru.append("мэрию")
+				missing_en.append("City Hall")
+			if game.district_house_count() < 1:
+				missing_ru.append("дом")
+				missing_en.append("a home")
+			if game.campaign_population_count("fire_station") + game.campaign_population_count("depot") < 1:
+				missing_ru.append("пожарную службу или дом рабочих")
+				missing_en.append("a fire service or workers depot")
+			if missing_ru.is_empty():
+				return tr_text("всё построено — завершите этап", "everything is built — finish the stage")
+			return tr_text("постройте " + ", ".join(missing_ru), "build " + ", ".join(missing_en))
 		2: return tr_text("3 дома, кафе или парк и улучшите один дом", "3 homes, a café or park, and upgrade one home")
 		3: return tr_text("5 домов, 2 службы и дом 3-го уровня", "5 homes, 2 services and a level-3 home")
 		4: return tr_text("постройте элитный дом на участке 2×2", "build an elite residence on a 2×2 lot")

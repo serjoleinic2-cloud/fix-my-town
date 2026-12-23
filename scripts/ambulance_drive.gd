@@ -384,13 +384,7 @@ func add_park_belt(cube: Mesh, cylinder: Mesh, sphere: Mesh, half: float, gaps: 
 	var fence_colour := Color("6b4a2f")
 	var rail_colour := Color("4a3220")
 	var park := Color("6fa84e")
-	for side in [-1.0, 1.0]:
-		# park lawns beyond the fence on all four sides
-		put("box", cube, Vector3(side * (half + 9.0), 0.0, 0), Vector3(14.0, 0.1, half * 2.0 + 28.0), park)
-		put("box", cube, Vector3(0, 0.0, side * (half + 9.0)), Vector3(half * 2.0 + 28.0, 0.1, 14.0), park)
-		# a footpath winds along the fence
-		put("box", cube, Vector3(side * (half + 3.4), 0.03, 0), Vector3(2.2, 0.04, half * 2.0), Color("d9ccaa"))
-		put("box", cube, Vector3(0, 0.03, side * (half + 3.4)), Vector3(half * 2.0, 0.04, 2.2), Color("d9ccaa"))
+	add_park_ground(cube, cylinder, sphere, half)
 	var step := 3.0
 	for axis in range(2):
 		for side in [-1.0, 1.0]:
@@ -416,31 +410,118 @@ func add_park_belt(cube: Mesh, cylinder: Mesh, sphere: Mesh, half: float, gaps: 
 						put("box", cube, mid_pos + Vector3(0, 0.55, 0), size, fence_colour)
 						put("box", cube, mid_pos + Vector3(0, 1.1, 0), size, fence_colour)
 				t += step
-	# trees, benches, flower patches in the park zone
-	var seed := 0
-	for i in range(34):
-		var a := float(i) / 34.0 * TAU
-		var radius := half + 8.0 + float((i * 5) % 4) * 2.2
-		var spot := Vector3(clampf(sin(a) * radius * 1.2, -half - 14.0, half + 14.0), 0.0, clampf(cos(a) * radius * 1.2, -half - 14.0, half + 14.0))
-		if maxf(absf(spot.x), absf(spot.z)) < half + 6.0:
+
+# Lush park belt: patchy lawn, winding footpaths, dense shrubs and trees, and
+# benches that face the path. Every flat piece has its own height so nothing
+# z-fights (that was the white shimmer along the edge).
+func add_park_ground(cube: Mesh, cylinder: Mesh, sphere: Mesh, half: float) -> void:
+	var gen := RandomNumberGenerator.new()
+	gen.seed = 4242
+	var base_lawn := Color("5f9a45")
+	var lawn_tints: Array[Color] = [Color("66a64a"), Color("5c9a43"), Color("6aaa4e"), Color("589440")]
+	var bush_tints: Array[Color] = [Color("3f8a4a"), Color("4f9a45"), Color("357a42"), Color("5fa84e")]
+	var flower_tints: Array[Color] = [Color("e85d75"), Color("ffd24a"), Color("f4f1e6"), Color("b36ad9")]
+	var inner := half + 2.0
+	var outer := half + 16.0
+	for side in [-1.0, 1.0]:
+		put("box", cube, Vector3(side * (inner + outer) * 0.5, 0.0, 0), Vector3(outer - inner, 0.1, (outer + 1.0) * 2.0), base_lawn)
+		put("box", cube, Vector3(0, 0.0, side * (inner + outer) * 0.5), Vector3((outer + 1.0) * 2.0, 0.1, outer - inner), base_lawn)
+	# patchy lawn: a grid of non-overlapping tinted tiles
+	var tile := 3.2
+	var gx := -outer
+	var index := 0
+	while gx < outer:
+		var gz := -outer
+		while gz < outer:
+			var centre := Vector3(gx + tile * 0.5, 0.0, gz + tile * 0.5)
+			if maxf(absf(centre.x), absf(centre.z)) > inner + 1.0:
+				index += 1
+				if (index * 7) % 5 != 0:
+					put("box", cube, centre + Vector3(0, 0.056, 0), Vector3(tile - 0.15, 0.02, tile - 0.15), lawn_tints[index % lawn_tints.size()])
+			gz += tile
+		gx += tile
+	# winding footpaths along all four sides
+	var path_mid := half + 8.0
+	var path_samples: Array[Dictionary] = []
+	for axis in range(2):
+		for side in [-1.0, 1.0]:
+			var s_pos := -outer
+			var step := 1.7
+			while s_pos < outer:
+				var lateral := path_mid + sin(s_pos * 0.2 + float(axis) * 1.3 + side) * 2.2
+				var next_s := s_pos + step
+				var next_lateral := path_mid + sin(next_s * 0.2 + float(axis) * 1.3 + side) * 2.2
+				var a := Vector3(side * lateral, 0.0, s_pos) if axis == 0 else Vector3(s_pos, 0.0, side * lateral)
+				var b := Vector3(side * next_lateral, 0.0, next_s) if axis == 0 else Vector3(next_s, 0.0, side * next_lateral)
+				var mid := (a + b) * 0.5
+				var dir := (b - a)
+				var yaw := atan2(dir.x, dir.z)
+				put("box", cube, mid + Vector3(0, 0.075, 0), Vector3(2.3, 0.03, dir.length() + 0.25), Color("d9ccaa"), yaw)
+				path_samples.append({"pos": mid, "axis": axis, "side": side})
+				s_pos = next_s
+	# benches every few metres, always turned to face the path
+	var bench_count := 0
+	for sample in path_samples:
+		bench_count += 1
+		if bench_count % 11 != 0:
 			continue
-		seed += 1
-		var tints: Array[Color] = [Color("4f9a45"), Color("5fa84e"), Color("3f8a4a")]
-		var tint: Color = tints[seed % 3]
-		var tall := 3.0 + float(seed % 3) * 0.7
-		put("pole", cylinder, spot + Vector3(0, 1.1, 0), Vector3(0.5, 2.2, 0.5), Color("6b4a2f"))
-		put("crown", sphere, spot + Vector3(0, 2.2 + tall * 0.5, 0), Vector3(tall, tall, tall), tint)
-	for i in range(8):
-		var a := float(i) / 8.0 * TAU + 0.4
-		var bench := Vector3(sin(a) * (half + 5.4), 0.0, cos(a) * (half + 5.4))
-		bench.x = clampf(bench.x, -half - 6.0, half + 6.0)
-		bench.z = clampf(bench.z, -half - 6.0, half + 6.0)
-		if maxf(absf(bench.x), absf(bench.z)) < half + 4.5:
+		var along_x: bool = int(sample.axis) == 1
+		var facing_sign: float = float(sample.side)
+		var outward := Vector3(0, 0, facing_sign) if along_x else Vector3(facing_sign, 0, 0)
+		var inward := -outward
+		var spot: Vector3 = sample.pos + outward * 2.1 * (1.0 if (bench_count / 11) % 2 == 0 else -1.0)
+		var faces := inward if (bench_count / 11) % 2 == 0 else outward
+		add_bench(cube, spot, faces)
+	# dense shrubs, trees and flower beds off the path
+	var attempts := 0
+	var placed := 0
+	while placed < 280 and attempts < 1600:
+		attempts += 1
+		var px := gen.randf_range(-outer, outer)
+		var pz := gen.randf_range(-outer, outer)
+		var spot := Vector3(px, 0.0, pz)
+		if maxf(absf(px), absf(pz)) < inner + 1.2 or maxf(absf(px), absf(pz)) > outer - 0.5:
 			continue
-		put("box", cube, bench + Vector3(0, 0.5, 0), Vector3(1.8, 0.14, 0.6), Color("8a5a36"))
-		put("box", cube, bench + Vector3(0, 0.25, 0), Vector3(1.5, 0.3, 0.4), Color("5d3d26"))
-		put("glow", sphere, bench + Vector3(1.8, 0.4, 0.6), Vector3(0.5, 0.5, 0.5), Color("e85d75"), 0.0, true)
-		put("glow", sphere, bench + Vector3(-1.8, 0.4, -0.6), Vector3(0.5, 0.5, 0.5), Color("ffd24a"), 0.0, true)
+		var near_path := false
+		for sample in path_samples:
+			if (sample.pos as Vector3).distance_to(spot) < 2.8:
+				near_path = true
+				break
+		if near_path:
+			continue
+		placed += 1
+		var roll := gen.randf()
+		if roll < 0.18:
+			var tall := 3.4 + gen.randf() * 1.6
+			put("pole", cylinder, spot + Vector3(0, 1.2, 0), Vector3(0.5, 2.4, 0.5), Color("6b4a2f"))
+			put("crown", sphere, spot + Vector3(0, 2.4 + tall * 0.5, 0), Vector3(tall, tall * 1.05, tall), bush_tints[placed % 4])
+		elif roll < 0.8:
+			var width := 1.3 + gen.randf() * 1.2
+			put("crown", sphere, spot + Vector3(0, width * 0.38, 0), Vector3(width, width * 0.8, width), bush_tints[placed % 4])
+			if gen.randf() < 0.5:
+				put("crown", sphere, spot + Vector3(width * 0.5, width * 0.28, 0.3), Vector3(width * 0.7, width * 0.6, width * 0.7), bush_tints[(placed + 1) % 4])
+		else:
+			add_flower_bed(cube, sphere, spot, flower_tints[placed % 4], gen)
+
+# A bench whose seat looks along `faces` (an axis-aligned unit vector).
+func add_bench(cube: Mesh, spot: Vector3, faces: Vector3) -> void:
+	var across_x: bool = absf(faces.z) > 0.5
+	var seat := Vector3(1.9, 0.14, 0.62) if across_x else Vector3(0.62, 0.14, 1.9)
+	var back := Vector3(1.9, 0.5, 0.1) if across_x else Vector3(0.1, 0.5, 1.9)
+	put("box", cube, spot + Vector3(0, 0.5, 0), seat, Color("8a5a36"))
+	put("box", cube, spot - faces * 0.3 + Vector3(0, 0.82, 0), back, Color("8a5a36"))
+	for end in [-0.8, 0.8]:
+		var leg := Vector3(end, 0.25, 0) if across_x else Vector3(0, 0.25, end)
+		put("box", cube, spot + leg, Vector3(0.12, 0.5, 0.12) if across_x else Vector3(0.12, 0.5, 0.12), Color("3a3a40"))
+
+# 3D flower bed: low stone curb, soil and a cluster of blooms.
+func add_flower_bed(cube: Mesh, sphere: Mesh, spot: Vector3, tint: Color, gen: RandomNumberGenerator) -> void:
+	put("box", cube, spot + Vector3(0, 0.16, 0), Vector3(2.2, 0.32, 2.2), Color("b8b2a2"))
+	put("box", cube, spot + Vector3(0, 0.2, 0), Vector3(1.8, 0.3, 1.8), Color("5b3d27"))
+	for i in range(7):
+		var off := Vector3(gen.randf_range(-0.7, 0.7), 0.0, gen.randf_range(-0.7, 0.7))
+		put("crown", sphere, spot + off + Vector3(0, 0.55, 0), Vector3(0.45, 0.45, 0.45), Color("3f8a4a"))
+		put("glow", sphere, spot + off + Vector3(0, 0.82, 0), Vector3(0.3, 0.3, 0.3), tint, 0.0, true)
 
 func build_city_extras(cube: Mesh, cylinder: Mesh, sphere: Mesh, half: float, gaps: Array) -> void:
 	add_park_belt(cube, cylinder, sphere, half, gaps)

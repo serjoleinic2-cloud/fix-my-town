@@ -69,6 +69,10 @@ func set_ruined(value: bool) -> void:
 	var desired := "ruins" if value else ""
 	if visual_override == desired:
 		return
+	# Clearing "ruins" must not wipe a shanty (the shanty is its own override);
+	# otherwise a level-3 house reappears on the shanty's single cell.
+	if not value and visual_override == "shanty":
+		return
 	visual_override = desired
 	replace_visual()
 
@@ -77,6 +81,8 @@ func set_shanty(value: bool) -> void:
 		return
 	var desired := "shanty" if value else ""
 	if visual_override == desired:
+		return
+	if not value and visual_override == "ruins":
 		return
 	visual_override = desired
 	var collision := interaction_area.get_child(0) as CollisionShape3D

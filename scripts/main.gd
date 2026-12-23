@@ -4169,7 +4169,7 @@ func close_campaign_intro() -> void:
 
 func update_campaign_intro() -> void:
 	var stage_land_ready: bool = true
-	var should_show: bool = game.empty_city_mode and stage_land_ready and not game.campaign_complete_pending and not game.campaign_finished and game.campaign_intro_acknowledged_stage < game.campaign_stage
+	var should_show: bool = quest_game == null and game.empty_city_mode and stage_land_ready and not game.campaign_complete_pending and not game.campaign_finished and game.campaign_intro_acknowledged_stage < game.campaign_stage
 	if not should_show:
 		if campaign_intro_dialog != null and is_instance_valid(campaign_intro_dialog):
 			campaign_intro_dialog.queue_free()
@@ -5979,6 +5979,10 @@ func on_quest_finished(kind: String, success: bool) -> void:
 	refresh()
 
 func update_quest_button(delta: float) -> void:
+	# A dialog or overlay created while a mini game runs (construction finished,
+	# stage intro, subsidy offer) would sit above it and swallow every tap.
+	if quest_game != null and is_instance_valid(quest_game) and quest_game.get_parent() == screen and quest_game.get_index() != screen.get_child_count() - 1:
+		screen.move_child(quest_game, screen.get_child_count() - 1)
 	if quest_button == null:
 		return
 	quest_check_clock -= delta

@@ -115,6 +115,7 @@ var language_button: Button
 var audio_button: Button
 var orders_button: Button
 var boosts_button: Button
+var heli_button: Button
 var hall_coin_marker: Label3D
 var power_fault_fx: Dictionary = {}
 var power_fault_known: Dictionary = {}
@@ -777,6 +778,15 @@ func build_ui() -> void:
 	quest_button.size = Vector2(84, 84)
 	quest_button.add_theme_font_size_override("font_size", 40)
 	quest_button.visible = false
+	heli_button = button(screen, "", call_candidate_helicopter, true)
+	heli_button.name = "HelicopterButton"
+	heli_button.icon = load("res://assets/icons/helicopter.svg")
+	heli_button.expand_icon = true
+	heli_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heli_button.add_theme_constant_override("icon_max_width", 56)
+	heli_button.custom_minimum_size = Vector2(84, 84)
+	heli_button.size = Vector2(84, 84)
+	heli_button.visible = false
 	hud_toggle_button = button(screen, "›", toggle_hud, true)
 	hud_toggle_button.name = "HudToggleButton"
 	hud_toggle_button.custom_minimum_size = Vector2(HUD_HANDLE_W, 0)
@@ -4915,6 +4925,19 @@ func build_city_problem_sheet() -> void:
 		"strike": explanation = tr_text("Продолжительное недовольство вызвало беспорядки. Полиция снижает опасность и восстанавливает порядок, но качество жизни и причину недовольства нужно исправлять отдельно.", "Prolonged dissatisfaction has caused disorder. Police reduce the danger and restore order, but the underlying quality-of-life issue still needs attention.")
 	var detail := label(19, sheet_column, explanation)
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var consequence := ""
+	match kind:
+		"disease": consequence = tr_text("Если игнорировать: жильцы болеют, настроение падает, дом ветшает на 4% в минуту и со временем превращается в лачугу.", "If ignored: residents stay ill, mood falls, the home decays 4% a minute and eventually turns into a shanty.")
+		"leak": consequence = tr_text("Если игнорировать: вода портит дом, он теряет состояние и может загореться.", "If ignored: water damages the home, it loses condition and may catch fire.")
+		"electricity": consequence = tr_text("Если игнорировать: дом без света, настроение падает, здание ветшает.", "If ignored: the home stays dark, mood falls and the building decays.")
+		"supply": consequence = tr_text("Если игнорировать: жители голодают, настроение падает, дом ветшает.", "If ignored: residents go hungry, mood falls and the home decays.")
+		"neglect": consequence = tr_text("Если игнорировать: дом ветшает на 4% в минуту и превращается в лачугу.", "If ignored: the home decays 4% a minute and turns into a shanty.")
+		"traffic_jam": consequence = tr_text("Если игнорировать: пробка растёт, доход падает, жители опаздывают.", "If ignored: the jam grows, income drops and residents are late.")
+		"strike": consequence = tr_text("Если игнорировать: беспорядки растут, настроение в районе падает.", "If ignored: disorder grows and district mood falls.")
+	if consequence != "":
+		var warn := label(17, sheet_column, consequence)
+		warn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		warn.add_theme_color_override("font_color", Color("b35b49"))
 	var target_entry: Dictionary = game.territory.building_by_id(target_id)
 	var target_name := t(str(target_entry.type_id)) if not target_entry.is_empty() and TEXT.has(str(target_entry.type_id)) else tr_text("Жилой дом", "Residential home")
 	label(18, sheet_column, tr_text("Где: ", "Where: ") + target_name)
@@ -5974,6 +5997,22 @@ func on_quest_finished(kind: String, success: bool) -> void:
 		show_short_notice(title + " · " + tr_text("не успели, в следующий раз получится!", "too slow, next time!") + (" · ◆ +%d" % int(reward.get("crystals", 0)) if int(reward.get("crystals", 0)) > 0 else ""), 4.0, true)
 	refresh()
 
+func call_candidate_helicopter() -> void:
+	var incident_id: String = game.helicopter_candidate()
+	if incident_id != "":
+		call_helicopter(incident_id)
+
+func update_heli_button() -> void:
+	if heli_button == null:
+		return
+	var incident_id: String = game.helicopter_candidate() if game.has_police_base() else ""
+	heli_button.visible = incident_id != "" and quest_game == null
+	if not heli_button.visible:
+		return
+	heli_button.disabled = not game.can_call_helicopter(incident_id)
+	heli_button.tooltip_text = tr_text("Вызвать полицейский вертолёт · $%d", "Call police helicopter · $%d") % game.HELI_COST
+	heli_button.position = Vector2(screen.size.x - safe_right - 92.0, maxf(screen.size.y * 0.28, safe_top + 90.0) + 96.0)
+
 func update_quest_button(delta: float) -> void:
 	# A dialog or overlay created while a mini game runs (construction finished,
 	# stage intro, subsidy offer) would sit above it and swallow every tap.
@@ -5986,6 +6025,7 @@ func update_quest_button(delta: float) -> void:
 		quest_check_clock = 1.0
 		update_mission_visibility()
 		quest_button.visible = quest_game == null and game.quest_available()
+		update_heli_button()
 		check_tips()
 		quest_button.tooltip_text = tr_text("Мини-квест: ", "Mini quest: ") + quest_title(game.quest_kind())
 	if quest_button.visible:

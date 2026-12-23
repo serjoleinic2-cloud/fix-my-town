@@ -3303,6 +3303,16 @@ func heli_target_valid(incident_id: String) -> bool:
 		return kind in ["strike", "traffic_jam"] and str(incidents[incident_id].get("state", "new")) != "resolved"
 	return false
 
+# The first jam or riot the police helicopter could handle right now, or "".
+func helicopter_candidate() -> String:
+	for key in jam_cleared.keys():
+		if not bool(jam_cleared[key]):
+			return str(key)
+	for key in incidents.keys():
+		if heli_target_valid(str(key)):
+			return str(key)
+	return ""
+
 func can_call_helicopter(incident_id: String) -> bool:
 	return heli_job.is_empty() and heli_cooldown <= 0.0 and budget >= HELI_COST and has_police_base() and heli_target_valid(incident_id)
 

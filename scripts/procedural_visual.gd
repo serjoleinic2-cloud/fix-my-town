@@ -208,14 +208,13 @@ func shanty(seed_value: int) -> void:
 	var wall_colors := [Color("82715c"), Color("746c5e"), Color("87745e"), Color("6c7164")]
 	var wall: Color = wall_colors[seed_value % wall_colors.size()]
 	Art.box(self, Vector3(0, 0.1, 0), Vector3(4.05, 0.2, 4.05), Color("b9a77e"))
-	Art.box(self, Vector3(0, 0.95, -0.25), Vector3(3.2, 1.65, 2.8), wall)
-	Art.box(self, Vector3(0.15, 1.82, -0.25), Vector3(3.55, 0.16, 3.05), Color("514e48"))
-	for index in range(5):
-		var panel := Art.box(self, Vector3(-1.25 + index * 0.62, 1.98, -0.25), Vector3(0.67, 0.08, 3.18), Color("79766b") if index % 2 == 0 else Color("8a7357"))
+	Art.box(self, Vector3(-0.75, 0.95, -1.05), Vector3(2.2, 1.65, 2.0), wall)
+	Art.box(self, Vector3(-0.7, 1.82, -1.05), Vector3(2.55, 0.16, 2.3), Color("514e48"))
+	for index in range(4):
+		var panel := Art.box(self, Vector3(-1.62 + index * 0.62, 1.98, -1.05), Vector3(0.67, 0.08, 2.4), Color("79766b") if index % 2 == 0 else Color("8a7357"))
 		panel.rotation.z = 0.03 if index % 2 == 0 else -0.04
-	Art.box(self, Vector3(0, 0.68, 1.18), Vector3(0.68, 1.16, 0.12), Color("493b30"))
-	Art.box(self, Vector3(-0.95, 1.15, 1.2), Vector3(0.62, 0.42, 0.12), Color("59686a"))
-	Art.box(self, Vector3(-0.95, 1.15, 1.27), Vector3(0.07, 0.52, 0.08), Color("d0b98a"))
+	Art.box(self, Vector3(-0.3, 0.68, -0.02), Vector3(0.6, 1.16, 0.12), Color("493b30"))
+	Art.box(self, Vector3(-1.35, 1.15, -0.04), Vector3(0.55, 0.42, 0.12), Color("59686a"))
 	# Small, low-detail protesters read clearly at district scale without adding
 	# animated characters or expensive skeletal rigs.
 	for index in range(3):
@@ -227,6 +226,36 @@ func shanty(seed_value: int) -> void:
 		Art.cylinder(self, Vector3(x + 0.1, 0.28, 2.15), 0.055, 0.5, Color("3c4140"), 0.8, 6)
 		Art.box(self, Vector3(x, 1.34, 2.15), Vector3(0.76, 0.5, 0.08), Color("e4ddc8"))
 		Art.box(self, Vector3(x, 1.34, 2.21), Vector3(0.025, 0.4, 0.025), Color("847d6c"))
+		# Raised fist: protesters shout instead of standing quietly.
+		var arm := Art.cylinder(self, Vector3(x + 0.2, 0.92, 2.15), 0.045, 0.42, Color("c99f78"), 0.8, 6)
+		arm.rotation.z = -0.5
+		Art.sphere(self, Vector3(x + 0.34, 1.14, 2.15), 0.06, Color("c99f78"))
+		Art.box(self, Vector3(x, 1.34, 2.23), Vector3(0.5, 0.18, 0.02), Color("c0392b"))
+	# Tents beside the shed.
+	var tent_colors := [Color("d9872b"), Color("4f7fb5"), Color("7aa35a")]
+	for index in range(2):
+		var tx := 1.45
+		var tc: Color = tent_colors[(seed_value + index) % 3]
+		var tz := -1.3 + float(index) * 1.5
+		Art.triangles(self, PackedVector3Array([
+			Vector3(tx - 0.65, 0.2, tz - 0.55), Vector3(tx + 0.65, 0.2, tz - 0.55), Vector3(tx, 1.0, tz - 0.55),
+			Vector3(tx - 0.65, 0.2, tz + 0.55), Vector3(tx, 1.0, tz + 0.55), Vector3(tx + 0.65, 0.2, tz + 0.55),
+			Vector3(tx - 0.65, 0.2, tz - 0.55), Vector3(tx - 0.65, 0.2, tz + 0.55), Vector3(tx, 1.0, tz + 0.55),
+			Vector3(tx - 0.65, 0.2, tz - 0.55), Vector3(tx, 1.0, tz + 0.55), Vector3(tx, 1.0, tz - 0.55),
+			Vector3(tx + 0.65, 0.2, tz - 0.55), Vector3(tx, 1.0, tz - 0.55), Vector3(tx, 1.0, tz + 0.55),
+			Vector3(tx + 0.65, 0.2, tz - 0.55), Vector3(tx, 1.0, tz + 0.55), Vector3(tx + 0.65, 0.2, tz + 0.55)]), tc)
+		Art.box(self, Vector3(tx, 0.45, tz + 0.58), Vector3(0.3, 0.5, 0.04), Color("2b2a28"))
+	# Garbage heaps and a burning barrel.
+	var trash := [Color("5d6b55"), Color("b05646"), Color("d0c8b0"), Color("3b3f45")]
+	for index in range(7):
+		var gx := -1.8 + fmod(float(index) * 0.5 + float(seed_value % 5) * 0.1, 3.3)
+		var gz := 0.55 + fmod(float(index) * 0.53, 1.0)
+		var bag := Art.box(self, Vector3(gx, 0.3, gz), Vector3(0.38, 0.32, 0.34), trash[index % 4])
+		bag.rotation.y = float(index) * 0.8
+		bag.rotation.z = 0.2 * (1 if index % 2 == 0 else -1)
+	Art.cylinder(self, Vector3(1.9, 0.45, 1.35), 0.22, 0.5, Color("6b3f2a"), 0.9, 8)
+	Art.sphere(self, Vector3(1.9, 0.82, 1.35), 0.17, Color("ff8a2a"))
+	Art.sphere(self, Vector3(1.9, 0.98, 1.35), 0.11, Color("ffd23a"))
 
 func window(pos: Vector3, side: bool) -> void:
 	var trim := Vector3(0.12, 1.42, 0.98) if side else Vector3(1.02, 1.42, 0.12)

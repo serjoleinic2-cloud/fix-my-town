@@ -7186,7 +7186,7 @@ func create_logistics_vehicle(source_id: String, index: int, routes: Array) -> v
 	if first_route_length <= 0.01:
 		return
 	var spawn_blockers := logistics_spawn_blockers()
-	var initial_progress := logistics_spawn_progress(first_route, 8.0 + float(index) * 4.2, spawn_blockers)
+	var initial_progress := logistics_spawn_progress(first_route, 0.8 + float(index) * 4.2, spawn_blockers)
 	if initial_progress < 0.0:
 		return
 	var initial_pose := logistics_route_pose(first_route, initial_progress)

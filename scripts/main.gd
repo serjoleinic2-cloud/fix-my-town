@@ -962,7 +962,7 @@ func update_layout() -> void:
 	# A fire card must not lock the player out of normal navigation. The player
 	# may inspect or build elsewhere while firefighters handle the call.
 	var service_mode: bool = selection_kind in ["signal", "leak"]
-	var fullscreen_menu: bool = selection_kind in ["catalog", "catalog_detail", "catalog_legacy_placement", "land_cell", "grid_house", "grid_upgrade", "grid_road", "district_status"]
+	var fullscreen_menu: bool = selection_kind in ["catalog", "catalog_detail", "catalog_legacy_placement", "land_cell", "grid_house", "grid_upgrade", "grid_road", "district_status", "boosts"]
 	region_overview_button.visible = not fullscreen_menu
 	boosts_button.visible = not fullscreen_menu and selection_kind != "boosts"
 	navbar.visible = not service_mode
@@ -2980,14 +2980,14 @@ func buy_boost(id: String, seconds: int) -> void:
 
 func build_boosts_sheet() -> void:
 	action_height = 640
-	header(tr_text("⚡ Бусты", "⚡ Boosts"))
+	header(tr_text("Бусты", "Boosts"))
 	var intro := label(17, sheet_column, tr_text("Ускорители для вашего города. Действуют, даже когда игра закрыта.", "Accelerators for your city. They keep ticking while the game is closed."))
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for entry: Dictionary in BOOST_CATALOG:
 		var id := str(entry.id)
 		var active: bool = game.boost_active(id)
 		var forever: bool = int(entry.seconds) == 0
-		var text := "%s %s" % [entry.icon, tr_text(str(entry.ru), str(entry.en))]
+		var text := tr_text(str(entry.ru), str(entry.en))
 		var detail := tr_text(str(entry.ru_d), str(entry.en_d))
 		if active:
 			detail += " · " + boost_left_text(id)
@@ -3000,6 +3000,7 @@ func build_boosts_sheet() -> void:
 		var action_text := tr_text("Активен", "Active") if (active and forever) else (tr_text("Продлить · ", "Extend · ") if active else tr_text("Купить · ", "Buy · ")) + str(entry.price)
 		var buy := button(column, action_text, buy_boost.bind(id, int(entry.seconds)), not active)
 		buy.disabled = active and forever
+	button(sheet_column, tr_text("Закрыть", "Close"), close_sheet).name = "CloseBoosts"
 
 func open_orders_sheet() -> void:
 	active_tab = "district"
@@ -5582,6 +5583,11 @@ func open_tester_menu() -> void:
 	button(stage_row, tr_text("Этап +1", "Stage +1"), func() -> void:
 		game.debug_set_stage(game.campaign_stage + 1)
 		refresh())
+	button(column, tr_text("Построить демо-город", "Build demo city"), func() -> void:
+		var placed: int = game.debug_build_demo()
+		show_short_notice(tr_text("Построено зданий: %d", "Buildings placed: %d") % placed, 4.0)
+		territory_signature = ""
+		refresh())
 	button(column, tr_text("Сломать электростанции", "Break power plants"), func() -> void:
 		show_short_notice(tr_text("Сломано: %d", "Broken: %d") % game.debug_break_power(), 3.0)
 		refresh())
@@ -5592,7 +5598,7 @@ func open_tester_menu() -> void:
 	dialog.close_requested.connect(dialog.queue_free)
 	add_child(dialog)
 	decorate_dialog(dialog)
-	popup_safe_dialog(dialog, Vector2i(450, 620))
+	popup_safe_dialog(dialog, Vector2i(450, 700))
 
 # ------------------------------------------------------ save copies
 var perf_hidden := {}

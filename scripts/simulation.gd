@@ -590,6 +590,65 @@ func debug_set_stage(stage: int) -> void:
 	territory.set_expansion_level(campaign_stage)
 	save_game()
 
+# Tester helper: a long road with one row of every useful building on each side.
+func _debug_clear(col: int, row: int, fp: Vector2i) -> void:
+	for dy in range(fp.y):
+		for dx in range(fp.x):
+			if territory.in_bounds(col + dx, row + dy):
+				territory.revealed[row + dy][col + dx] = true
+				if territory.cells[row + dy][col + dx] in ["forest", "free"]:
+					territory.cells[row + dy][col + dx] = "free"
+
+func _debug_place(type_id: String, cursor: int, road_row: int, north: bool) -> int:
+	# Returns the column after the placed building, or -1 when nothing fit.
+	var fp: Vector2i = Catalog.footprint_cells(type_id)
+	var pitch_x := fp.x + 1
+	var pitch_y := fp.y + 1
+	var col := cursor
+	while posmod(col - territory.CITY_HALL_SITE.x, pitch_x) != 0:
+		col += 1
+	for gap in range(0, 4):
+		var row := (road_row - fp.y - gap) if north else (road_row + 1 + gap)
+		if posmod(row - territory.CITY_HALL_SITE.y, pitch_y) != 0:
+			continue
+		_debug_clear(col, row, fp)
+		if territory.place_building(col, row, type_id):
+			return col + fp.x + 1
+	return -1
+
+func debug_build_demo() -> int:
+	debug_set_stage(MAX_CAMPAIGN_STAGE)
+	budget += 100000
+	add_crystals(200)
+	var road_row := 36
+	# Spur south from the City Hall road ring, then a long street east.
+	var road_cells: Array[Vector2i] = []
+	for row in range(21, road_row + 1):
+		road_cells.append(Vector2i(11, row))
+	for col in range(12, 84):
+		road_cells.append(Vector2i(col, road_row))
+	for road_cell: Vector2i in road_cells:
+		_debug_clear(road_cell.x, road_cell.y, Vector2i(1, 1))
+		if territory.cells[road_cell.y][road_cell.x] == "free":
+			territory.place_road(road_cell.x, road_cell.y)
+	var north := ["house", "house", "house", "house", "cafe", "supermarket", "park", "pizzeria", "hospital", "fitness_club", "theatre", "house"]
+	var south := ["house", "house", "house", "fire_station", "police_station", "depot", "power_plant", "wind_turbine", "solar_panel", "heat_plant", "bus_depot", "house"]
+	var placed := 0
+	var cursor := 12
+	for type_id: String in north:
+		var next := _debug_place(type_id, cursor, road_row, true)
+		if next >= 0:
+			placed += 1
+			cursor = next
+	cursor = 12
+	for type_id: String in south:
+		var next2 := _debug_place(type_id, cursor, road_row, false)
+		if next2 >= 0:
+			placed += 1
+			cursor = next2
+	save_game()
+	return placed
+
 func debug_break_power() -> int:
 	var count := 0
 	for entry: Dictionary in territory.buildings:

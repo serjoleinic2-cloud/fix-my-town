@@ -3518,6 +3518,13 @@ func build_catalog_detail_sheet() -> void:
 	build_button.disabled = not catalog_item_unlocked(type_id) or game.budget < catalog_cost(type_id)
 	button(sheet_column, t("cancel"), return_to_catalog_items)
 
+func logistics_block_text() -> String:
+	if game.logistics_center_entry().is_empty():
+		return tr_text("Сначала постройте логистический центр.", "Build the logistics center first.")
+	if game.logistics_warehouse_count() >= game.logistics_warehouse_limit():
+		return tr_text("Лимит складов: %d. Улучшите логистический центр, чтобы построить ещё.", "Warehouse limit: %d. Upgrade the logistics center to build more.") % game.logistics_warehouse_limit()
+	return tr_text("Склад слишком далеко от логистического центра. Стройте его у дороги, которая ведёт к центру, не дальше %d клеток по дороге.", "The warehouse is too far from the logistics center. Build it beside a road leading to the center, within %d road cells.") % game.logistics_center_range()
+
 func catalog_target_reason(type_id: String) -> String:
 	var cell := catalog_grid_target if type_id in ["clear", "road"] or Catalog.is_landscaping(type_id) else snap_placement_anchor(catalog_grid_target, type_id)
 	if game.empty_city_mode and not game.has_city_hall() and type_id not in ["city_hall", "clear"]:
@@ -3866,7 +3873,7 @@ func placement_hint(reason: String) -> String:
 		"no_road": return tr_text("Нужна соседняя дорога, соединённая с городом.", "An adjacent road connected to the city is required.")
 		"budget": return tr_text("Недостаточно средств.", "Not enough funds.")
 		"locked": return tr_text("Это здание ещё не открыто.", "This building is still locked.")
-		"logistics_requirement": return tr_text("Склад открывается после логистического центра; проверьте его уровень и лимит складов.", "A warehouse requires a logistics center and an available warehouse slot.")
+		"logistics_requirement": return logistics_block_text()
 	if territory_tool == "clear":
 		return tr_text("Расчистка стоит 5. Для дома очистите все клетки его контура 2×2.", "Clear for 5. Clear all four cells in the 2×2 home footprint.")
 	if territory_tool == "road":

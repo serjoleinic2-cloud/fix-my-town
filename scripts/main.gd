@@ -13,6 +13,7 @@ const CitizenPool = preload("res://scripts/citizen_pool.gd")
 const WorldStatusIndicators = preload("res://scripts/world_status_indicators.gd")
 const ExternalLocations = preload("res://scripts/external_locations.gd")
 const SaveTransfer = preload("res://scripts/save_transfer.gd")
+const CitizenBubbles = preload("res://scripts/citizen_bubbles.gd")
 const QuestGame = preload("res://scripts/quest_game.gd")
 const AmbulanceDrive = preload("res://scripts/ambulance_drive.gd")
 const HelicopterModel = preload("res://scripts/helicopter_model.gd")
@@ -608,7 +609,11 @@ func build_ui() -> void:
 	orders_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	orders_button.add_theme_constant_override("icon_max_width", 40)
 	orders_button.tooltip_text = tr_text("Кристаллы", "Crystals")
-	boosts_button = button(controls_row, "⚡", open_boosts_sheet)
+	boosts_button = button(controls_row, "", open_boosts_sheet)
+	boosts_button.icon = load("res://assets/icons/crown.svg")
+	boosts_button.expand_icon = true
+	boosts_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boosts_button.add_theme_constant_override("icon_max_width", 40)
 	boosts_button.name = "BoostsButton"
 	boosts_button.tooltip_text = tr_text("Бусты", "Boosts")
 	state_button.add_theme_font_size_override("font_size", 18)
@@ -2696,6 +2701,13 @@ func select_citizen_at(point: Vector2) -> bool:
 	refresh()
 	return true
 
+func mood_colour(value: float) -> Color:
+	# Red at 0, yellow in the middle, green at 100.
+	var t := clampf(value / 100.0, 0.0, 1.0)
+	if t < 0.5:
+		return Color("d9372b").lerp(Color("f2c230"), t * 2.0)
+	return Color("f2c230").lerp(Color("3ea35b"), (t - 0.5) * 2.0)
+
 func build_citizen_sheet() -> void:
 	action_height = 360
 	if selected_citizen < 0 or selected_citizen >= citizen_pool.walkers.size():
@@ -2705,13 +2717,26 @@ func build_citizen_sheet() -> void:
 	header(str(walker.name), "pin")
 	var mood := int(round(float(walker.mood)))
 	var mood_text := tr_text("Доволен", "Happy") if mood >= 80 else (tr_text("Нормально", "Okay") if mood >= 70 else (tr_text("Недоволен", "Annoyed") if mood >= 45 else tr_text("Злится", "Angry")))
-	label(20, sheet_column, tr_text("Настроение: %s (%d%%)", "Mood: %s (%d%%)") % [mood_text, mood])
+	var mood_row := hbox(sheet_column, 12)
+	var face := TextureRect.new()
+	face.texture = CitizenBubbles.texture(citizen_pool.wish_key(walker), str(walker.tone))
+	face.custom_minimum_size = Vector2(72, 72)
+	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	mood_row.add_child(face)
+	var mood_title := label(20, mood_row, tr_text("Настроение: %s (%d%%)", "Mood: %s (%d%%)") % [mood_text, mood])
+	mood_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	mood_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var bar := ProgressBar.new()
 	bar.name = "CitizenMoodBar"
 	bar.max_value = 100
 	bar.value = mood
 	bar.show_percentage = false
 	bar.custom_minimum_size = Vector2(0, 18)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = mood_colour(float(mood))
+	fill.set_corner_radius_all(9)
+	bar.add_theme_stylebox_override("fill", fill)
 	sheet_column.add_child(bar)
 	var wishes: Array = walker.wishes
 	if wishes.is_empty():
@@ -3247,12 +3272,12 @@ func catalog_entry_button(parent: Control, type_id: String) -> Button:
 	row.add_child(info)
 	var name_label := label(18, info, t(type_id), true)
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var size_label := label(14, info, t("catalog_size") % catalog_size(type_id))
-	size_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	size_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var requirement := label(13, info, t("catalog_requires") % catalog_requirement(type_id))
 	requirement.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	requirement.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	requirement.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	requirement.custom_minimum_size.x = 10
 	requirement.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var cost_label := label(17, row, t("catalog_price") % catalog_cost(type_id), true)
 	cost_label.custom_minimum_size.x = 88
@@ -3928,7 +3953,7 @@ func refresh() -> void:
 	if game.empty_city_mode:
 		objective.text = tr_text("Этап %d · %s\n%s", "Stage %d · %s\n%s") % [game.campaign_stage, game.campaign_stage_title(), campaign_goal_text(game.campaign_stage)]
 		if game.campaign_crystal_need() > 0:
-			objective.text += "  ◆ %d/%d" % [game.crystals, game.campaign_crystal_need()]
+			objective.text += tr_text("\nКристаллы ◆: нужно %d, у вас %d", "\nCrystals ◆: need %d, you have %d") % [game.campaign_crystal_need(), game.crystals]
 			if game.campaign_stage_goal_met() and not game.campaign_crystals_ok():
 				objective.text += tr_text("\nЦель готова! Не хватает ◆ %d: победите в мини-игре (больница, полиция, пожарная или пиццерия).", "\nGoal done! Need ◆ %d more: win a mini game (hospital, police, fire station or pizzeria).") % (game.campaign_crystal_need() - game.crystals)
 		objective.add_theme_font_size_override("font_size", 16)
@@ -4029,6 +4054,11 @@ func _emit_service_refresh_after_frame(payload: Dictionary, started_usec: int) -
 	payload["first_frame_ms"] = float(Time.get_ticks_usec() - started_usec) / 1000.0
 	print("FMT_SERVICE_REFRESH_BREAKDOWN " + JSON.stringify(payload))
 
+func goal_with_progress(towers: int, mood: int) -> String:
+	var have_towers: int = game.campaign_population_count("business_tower")
+	var have_mood: int = game.happiness()
+	return tr_text("Башни: %d из %d · настроение: %d (нужно не ниже %d)", "Towers: %d of %d · happiness: %d (need at least %d)") % [have_towers, towers, have_mood, mood]
+
 func campaign_goal_text(stage: int) -> String:
 	match stage:
 		1:
@@ -4051,10 +4081,10 @@ func campaign_goal_text(stage: int) -> String:
 		4: return tr_text("постройте элитный дом на участке 2×2", "build an elite residence on a 2×2 lot")
 		5: return tr_text("постройте первую деловую башню", "build the first business tower")
 		6: return tr_text("постройте 2 башни, 2 резиденции, логистический центр и склад", "build 2 towers, 2 residences, a logistics center and a warehouse")
-		7: return tr_text("3 башни и настроение не ниже 65", "3 towers and happiness of at least 65")
-		8: return tr_text("4 башни и настроение не ниже 72", "4 towers and happiness of at least 72")
-		9: return tr_text("6 башен и настроение не ниже 78", "6 towers and happiness of at least 78")
-		10: return tr_text("8 башен и настроение не ниже 85", "8 towers and happiness of at least 85")
+		7: return goal_with_progress(3, 65)
+		8: return goal_with_progress(4, 72)
+		9: return goal_with_progress(6, 78)
+		10: return goal_with_progress(8, 85)
 		11:
 			if not game.territory.river_frontier_ready():
 				return ""
@@ -6187,6 +6217,7 @@ func align_hud_toggle() -> void:
 	if audio_button != null and is_instance_valid(audio_button):
 		var menu_rect := audio_button.get_global_rect()
 		if menu_rect.size.x > 1.0:
+			boosts_button.size = menu_rect.size
 			boosts_button.position = Vector2(menu_rect.position.x, menu_rect.end.y + 4.0)
 
 func order_status_text(status: String) -> String:

@@ -2,8 +2,8 @@ extends Node3D
 
 const DistrictWorld = preload("res://scripts/district_world.gd")
 const Bubbles = preload("res://scripts/citizen_bubbles.gd")
-const NAMES_RU := ["Анна","Игорь","Мария","Олег","Света","Павел","Лена","Денис","Ира","Костя","Надя","Влад"]
-const NAMES_EN := ["Anna","Igor","Maria","Oleg","Sveta","Pavel","Lena","Denis","Ira","Kostya","Nadia","Vlad"]
+const NAMES_RU := ["Майя Джонсон","Лео Ривера","Лили Чен","Ноа Брукс","Прия Шах","Майлз Кинг","Руби Келли","Джин Пак","София Круз","Джек Белл","Лейла Нур","Рави Патель","Эмма Рид","Андре Коул","Мэй Лин","Лука Росси","Зои Грин","Минь Нгуен","Грейс Вуд","Алекс Диас"]
+const NAMES_EN := ["Maya Johnson","Leo Rivera","Lily Chen","Noah Brooks","Priya Shah","Miles King","Ruby Kelly","Jin Park","Sofia Cruz","Jack Bell","Layla Noor","Ravi Patel","Emma Reed","Andre Cole","Mei Lin","Luca Rossi","Zoe Green","Minh Nguyen","Grace Wood","Alex Diaz"]
 const MAX_BY_QUALITY := {"low": 4, "medium": 8, "high": 12}
 const CLOTHING := [Color("e76850"), Color("3687b4"), Color("e2a83d"), Color("708c5d"), Color("9a6eb1"), Color("e1789d"), Color("4b9c8e"), Color("d7d5cc")]
 const HAIR := [Color("342b29"), Color("6b422c"), Color("ba824a"), Color("d6c18a"), Color("39383e"), Color("8c5146")]
@@ -82,13 +82,14 @@ func refresh_routes(force: bool = false) -> void:
 		visual.texture = frames[0]
 		var home: Dictionary = homes[index % homes.size()]
 		var destination: Dictionary = destinations[(index * 3 + 1) % destinations.size()]
+		var person := (absi(str(home.instance_id).hash()) + int(index / homes.size())) % NAMES_EN.size()
 		var spawn := _entrance(home) + _spawn_offset(index)
 		var destination_point := _entrance(destination) + _spawn_offset(index + 1)
 		var walker := {"visual": visual, "frames": frames, "variant": variant, "position": spawn,
 			"home": home, "residence": home, "destination": destination, "from_stop": index % 2, "to_stop": 1 - (index % 2),
 			"uses_bus": false, "route": [], "route_index": 0, "state": "walk_dest", "state_time": 0.0, "step_time": 0.0,
 			"phase": float(index) * 0.71, "fade": 0.0,
-			"name": (NAMES_RU if game.language == "ru" else NAMES_EN)[index % 12], "mood": 60.0, "wishes": [], "tone": "info",
+			"person": person, "name": (NAMES_RU if game.language == "ru" else NAMES_EN)[person], "mood": 60.0, "wishes": [], "tone": "info",
 			"grumble_left": 0.0, "bubble_left": 0.0, "next_emote": 4.0 + float(index) * 1.3, "bubble": null}
 		_attach_bubble(walker)
 		_refresh_mood(walker)

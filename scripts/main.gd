@@ -22,9 +22,10 @@ const FireRescue = preload("res://scripts/fire_rescue.gd")
 const PizzaCourier = preload("res://scripts/pizza_courier.gd")
 const RegionalFog = preload("res://scripts/regional_fog.gd")
 const RegionalCampus = preload("res://scripts/regional_campus.gd")
-const INK = Color("252c38")
-const BLUE = Color("258ed2")
-const PAPER = Color("fbf9f4")
+const TownArt = preload("res://scripts/town_art.gd")
+const INK = Color("102b51")
+const BLUE = Color("087fc9")
+const PAPER = Color("f6fbff")
 const SETTINGS_PATH = "user://graphics_settings.json"
 const TIPS_PATH = "user://tips_seen.json"
 var game = Simulation.new(false)
@@ -57,6 +58,7 @@ var selected_problem_id: String = ""
 var city_problem_timer_label: Label
 var notified_fire_ids: Dictionary = {}
 var fire_notice: PanelContainer
+var notice_portrait: TextureRect
 var fire_notice_label: Label
 var fire_notice_left: float = 0.0
 var harvest_all_button: Button
@@ -466,6 +468,14 @@ func label(size_value: int, parent: Node, text_value: String = "", bold: bool = 
 	parent.add_child(item)
 	return item
 
+func relief(selected_state: bool) -> StyleBoxFlat:
+	var skin := style(BLUE if selected_state else Color("f8fcff"), 18, Color("095faf") if selected_state else Color("9bc8e9"))
+	skin.border_width_bottom = 4
+	skin.shadow_color = Color(0.03, 0.18, 0.4, 0.14)
+	skin.shadow_size = 3
+	skin.shadow_offset = Vector2(0, 2)
+	return skin
+
 func button(parent: Node, text_value: String, callback: Callable, primary: bool = false) -> Button:
 	var item := Button.new()
 	item.text = text_value
@@ -476,7 +486,7 @@ func button(parent: Node, text_value: String, callback: Callable, primary: bool 
 	font.base_font = ThemeDB.fallback_font
 	font.variation_embolden = 0.35
 	item.add_theme_font_override("font", font)
-	item.add_theme_stylebox_override("normal", style(BLUE if primary else Color("f2f2ee"), 12, Color.TRANSPARENT if primary else Color("dddcd6")))
+	item.add_theme_stylebox_override("normal", relief(primary))
 	item.add_theme_stylebox_override("hover", style(Color("3c9cda") if primary else Color("e3eff7")))
 	item.add_theme_stylebox_override("pressed", style(Color("187bb9") if primary else Color("d5e8f5")))
 	item.add_theme_stylebox_override("disabled", style(Color("dbddd9")))
@@ -494,7 +504,9 @@ func button(parent: Node, text_value: String, callback: Callable, primary: bool 
 
 func icon(parent: Node, key: String, size_value: int = 32) -> TextureRect:
 	var item := TextureRect.new()
-	item.texture = load("res://assets/icons/ui_" + key + ".svg")
+	item.texture = TownArt.art(key)
+	if item.texture == null:
+		item.texture = load("res://assets/icons/ui_" + key + ".svg")
 	item.custom_minimum_size = Vector2(size_value, size_value)
 	item.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	item.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -601,17 +613,21 @@ func build_ui() -> void:
 	tools.add_child(controls_row)
 	language_button = button(screen, "EN", switch_language)
 	language_button.hide()
-	audio_button = button(controls_row, "☷", open_settings)
+	audio_button = button(controls_row, "", open_settings)
+	audio_button.icon = TownArt.art("settings")
+	audio_button.expand_icon = true
+	audio_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	audio_button.add_theme_constant_override("icon_max_width", 40)
 	state_button = button(controls_row, "", toggle_quality)
 	orders_button = button(controls_row, "", open_orders_sheet)
 	orders_button.name = "OrdersButton"
-	orders_button.icon = load("res://assets/icons/crystal.svg")
+	orders_button.icon = TownArt.art("crystal")
 	orders_button.expand_icon = true
 	orders_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	orders_button.add_theme_constant_override("icon_max_width", 40)
 	orders_button.tooltip_text = tr_text("Кристаллы", "Crystals")
 	boosts_button = button(controls_row, "", open_boosts_sheet)
-	boosts_button.icon = load("res://assets/icons/crown.svg")
+	boosts_button.icon = TownArt.art("crown")
 	boosts_button.expand_icon = true
 	boosts_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	boosts_button.add_theme_constant_override("icon_max_width", 40)
@@ -678,7 +694,10 @@ func build_ui() -> void:
 	fire_notice = card(screen, Color("fff5ec"))
 	fire_notice.name = "FireDispatchNotice"
 	fire_notice.add_theme_stylebox_override("panel", style(Color("fff5ec"), 14, Color("db7651")))
-	fire_notice_label = label(17, fire_notice, "", true)
+	var notice_row := hbox(fire_notice, 10)
+	notice_portrait = TownArt.picture(notice_row, TownArt.art("fire"), 62)
+	fire_notice_label = label(17, notice_row, "", true)
+	fire_notice_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fire_notice_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	fire_notice.hide()
 	harvest_all_button = button(screen, "", collect_all_farm, true)
@@ -726,7 +745,7 @@ func build_ui() -> void:
 	energy_panel.gui_input.connect(_on_energy_card_input)
 	energy_icon = TextureRect.new()
 	energy_icon.name = "EnergyIcon"
-	energy_icon.texture = load("res://assets/icons/ui_energy.svg")
+	energy_icon.texture = TownArt.art("energy")
 	energy_icon.custom_minimum_size = Vector2(24, 24)
 	energy_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	energy_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -772,7 +791,13 @@ func build_ui() -> void:
 	status_column.hide()
 	controls_row.hide()
 	top_status_embedded = true
-	quest_button = button(screen, "★", start_quest, true)
+	quest_button = button(screen, "", start_quest, true)
+	quest_button.expand_icon = true
+	quest_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	quest_button.add_theme_constant_override("icon_max_width", 68)
+	var quest_skin := relief(true)
+	quest_skin.set_content_margin_all(7)
+	quest_button.add_theme_stylebox_override("normal", quest_skin)
 	quest_button.name = "QuestButton"
 	quest_button.custom_minimum_size = Vector2(84, 84)
 	quest_button.size = Vector2(84, 84)
@@ -780,7 +805,7 @@ func build_ui() -> void:
 	quest_button.visible = false
 	heli_button = button(screen, "", call_candidate_helicopter, true)
 	heli_button.name = "HelicopterButton"
-	heli_button.icon = load("res://assets/icons/helicopter.svg")
+	heli_button.icon = TownArt.art("helicopter")
 	heli_button.expand_icon = true
 	heli_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	heli_button.add_theme_constant_override("icon_max_width", 56)
@@ -848,8 +873,8 @@ func build_ui() -> void:
 		content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		item.add_child(content)
 		var nav_icon: String = str({"district": "district", "build_tab": "build", "services": "services"}[key])
-		icon(content, nav_icon, 32)
-		var caption := label(24, content, "", true)
+		icon(content, nav_icon, 46)
+		var caption := label(21, content, "", true)
 		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		caption.name = "Caption"
 		nav_buttons[key] = item
@@ -1499,6 +1524,7 @@ func update_fire_visuals() -> void:
 		if not notified_fire_ids.has(identifier):
 			notified_fire_ids[identifier] = true
 			fire_notice_left = 4.0
+			notice_portrait.texture = TownArt.art("fire")
 			fire_notice_label.text = tr_text("911 · Пожар. Нажмите на дом, чтобы вызвать пожарных.", "911 · Fire. Tap the house to call firefighters.")
 			fire_notice.show()
 			if audio != null:
@@ -2282,7 +2308,7 @@ func build_region_sheet() -> void:
 		close_sheet()
 		return
 	var definition: Dictionary = ExternalLocations.DEFINITIONS[location_id]
-	header(tr_text(str(definition.title_ru), str(definition.title_en)))
+	header(tr_text(str(definition.title_ru), str(definition.title_en)), location_id)
 	var locations: ExternalLocations = game.external_locations
 	var intro := label(17, sheet_column, tr_text("Строится по частям: сначала дорога, затем четыре очереди. Каждая приносит городу пользу.", "Built in parts: first a road, then four phases. Each one benefits the city."))
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -2720,35 +2746,31 @@ func build_citizen_sheet() -> void:
 		header(tr_text("Горожанин", "Citizen"))
 		return
 	var walker: Dictionary = citizen_pool.walkers[selected_citizen]
-	header(str(walker.name), "pin")
-	var mood := int(round(float(walker.mood)))
-	var mood_text := tr_text("Доволен", "Happy") if mood >= 80 else (tr_text("Нормально", "Okay") if mood >= 70 else (tr_text("Недоволен", "Annoyed") if mood >= 45 else tr_text("Злится", "Angry")))
-	# A resident is presented as a character, not as a generic status icon.
+	var person := int(walker.get("person", selected_citizen % 20))
+	header((CitizenPool.NAMES_RU if game.language == "ru" else CitizenPool.NAMES_EN)[person])
+	var mood := clampi(roundi(float(walker.mood)), 0, 100)
+	var emotion := 0 if mood >= 80 else (1 if mood >= 70 else (2 if mood >= 45 else 3))
+	var home_id := str(walker.residence.get("instance_id", ""))
+	if not game.active_problem_for(home_id, "disease").is_empty():
+		emotion = 4
+	elif not game.active_problem_for(home_id, "strike").is_empty():
+		emotion = 3
+	var feelings := [tr_text("В восторге", "Delighted"), tr_text("Всё хорошо", "Doing fine"), tr_text("Есть повод для тревоги", "Worried"), tr_text("Возмущение", "Angry"), tr_text("Нужен врач", "Feeling sick")]
 	var portrait_row := hbox(sheet_column, 14)
-	var portrait := TextureRect.new()
+	var portrait := TownArt.picture(portrait_row, TownArt.resident(person, emotion), clampf(screen.size.x * 0.39, 110, 195))
 	portrait.name = "ResidentPortrait"
-	portrait.texture = load("res://assets/portraits/resident_portrait.svg")
-	portrait.custom_minimum_size = Vector2(150, 178)
-	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	portrait_row.add_child(portrait)
 	var identity := VBoxContainer.new()
+	identity.alignment = BoxContainer.ALIGNMENT_CENTER
 	identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	identity.add_theme_constant_override("separation", 9)
 	portrait_row.add_child(identity)
-	var role := label(18, identity, tr_text("Житель района", "District resident"), true)
-	role.add_theme_color_override("font_color", Color("4d87b8"))
-	var identity_hint := label(16, identity, tr_text("Откройте карточку, чтобы увидеть настроение и желания", "Open the card to see mood and wishes"))
-	identity_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var mood_row := hbox(sheet_column, 12)
-	var face := TextureRect.new()
-	face.texture = CitizenBubbles.texture(citizen_pool.wish_key(walker), str(walker.tone))
-	face.custom_minimum_size = Vector2(54, 54)
-	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	mood_row.add_child(face)
-	var mood_title := label(20, mood_row, tr_text("Настроение: %s (%d%%)", "Mood: %s (%d%%)") % [mood_text, mood])
+	var role := label(17, identity, tr_text("Житель района", "District resident"), true)
+	role.add_theme_color_override("font_color", Color("2168a1"))
+	role.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var mood_title := label(22, identity, feelings[emotion], true)
 	mood_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	mood_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var score := label(19, identity, tr_text("Настроение: %d%%", "Mood: %d%%") % mood, true)
+	score.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var bar := ProgressBar.new()
 	bar.name = "CitizenMoodBar"
 	bar.max_value = 100
@@ -2759,10 +2781,15 @@ func build_citizen_sheet() -> void:
 	fill.bg_color = mood_colour(float(mood))
 	fill.set_corner_radius_all(9)
 	bar.add_theme_stylebox_override("fill", fill)
-	sheet_column.add_child(bar)
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color("c5e1f7")
+	track.set_corner_radius_all(9)
+	bar.add_theme_stylebox_override("background", track)
+	identity.add_child(bar)
 	var wishes: Array = walker.wishes
 	if wishes.is_empty():
-		label(18, sheet_column, tr_text("Всем доволен.", "Nothing to complain about."))
+		if emotion < 2:
+			label(18, sheet_column, tr_text("Мне здесь нравится!", "I love living here!"))
 	else:
 		label(18, sheet_column, tr_text("Чего хочет:", "Wants:"))
 		for key in wishes:
@@ -2942,6 +2969,7 @@ func update_city_problem_visuals() -> void:
 		if not notified_problem_ids.has(str(problem_id)):
 			notified_problem_ids[str(problem_id)] = true
 			fire_notice_left = 5.0
+			notice_portrait.texture = TownArt.art(TownArt.ROLES.get(kind, kind))
 			fire_notice_label.text = city_problem_notice(kind)
 			fire_notice.show()
 			if audio != null:
@@ -3027,7 +3055,7 @@ func buy_boost(id: String, seconds: int) -> void:
 
 func build_boosts_sheet() -> void:
 	action_height = 640
-	header(tr_text("Бусты", "Boosts"))
+	header(tr_text("Бусты", "Boosts"), "crown")
 	var intro := label(17, sheet_column, tr_text("Ускорители для вашего города. Действуют, даже когда игра закрыта.", "Accelerators for your city. They keep ticking while the game is closed."))
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for entry: Dictionary in BOOST_CATALOG:
@@ -3041,7 +3069,11 @@ func build_boosts_sheet() -> void:
 		var card_box := card(sheet_column)
 		var column := VBoxContainer.new()
 		card_box.add_child(column)
-		label(20, column, text, true)
+		var heading := hbox(column, 8)
+		TownArt.picture(heading, TownArt.art({"queue_day":"build", "queue_forever":"architect", "speed_day":"energy", "fire_shield":"fire", "income_day":"coin"}[id]), 44)
+		var boost_title := label(20, heading, text, true)
+		boost_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		boost_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var description := label(16, column, detail)
 		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var action_text := tr_text("Активен", "Active") if (active and forever) else (tr_text("Продлить · ", "Extend · ") if active else tr_text("Купить · ", "Buy · ")) + str(entry.price)
@@ -3248,7 +3280,7 @@ func catalog_entry_button(parent: Control, type_id: String) -> Button:
 	item.custom_minimum_size.y = 144 if type_id == "warehouse" else (128 if type_id == "logistics_center" else 96)
 	item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	item.disabled = not catalog_item_unlocked(type_id)
-	item.add_theme_stylebox_override("normal", style(Color("eaf4f0"), 5, Color("b4c9bf")))
+	item.add_theme_stylebox_override("normal", style(Color("ffffff"), 18, Color("99cff5")))
 	item.add_theme_stylebox_override("hover", style(Color("d8ece3"), 5, Color("8eb7a1")))
 	item.add_theme_stylebox_override("pressed", style(Color("c3e0d1"), 5, Color("6e9d83")))
 	item.add_theme_stylebox_override("disabled", style(Color("e9e8e3"), 5, Color("d4d3cd")))
@@ -3277,13 +3309,13 @@ func catalog_entry_button(parent: Control, type_id: String) -> Button:
 		image = catalog_model_preview(type_id)
 	else:
 		var icon_image := TextureRect.new()
-		icon_image.texture = load(catalog_icon(type_id))
+		icon_image.texture = TownArt.art("build") if type_id == "clear" else load(catalog_icon(type_id))
 		icon_image.custom_minimum_size = Vector2(64, 64)
 		icon_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon_image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon_image.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		image = icon_image
-	image.custom_minimum_size = Vector2(68, 68)
+	image.custom_minimum_size = Vector2(84, 84)
 	image.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(image)
@@ -3322,6 +3354,15 @@ func catalog_entry_button(parent: Control, type_id: String) -> Button:
 	return item
 
 func catalog_model_preview(type_id: String) -> Control:
+	var artwork := TownArt.art(type_id)
+	if artwork != null:
+		var picture := TextureRect.new()
+		picture.name = "ModelPreview_" + type_id
+		picture.texture = artwork
+		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		return picture
 	if catalog_category == "services" and selection_kind == "catalog" and DisplayServer.get_name().to_lower() == "headless":
 		return catalog_service_icon_preview(type_id)
 	if catalog_category == "services" and selection_kind == "catalog" and str(service_refresh_profile.get("mode", "")) != "baseline_full":
@@ -3444,7 +3485,7 @@ func _create_catalog_model_preview(type_id: String) -> Control:
 
 func build_catalog_sheet() -> void:
 	action_height = 0
-	header(t("catalog_title"))
+	header(t("catalog_title"), "architect")
 	label(18, sheet_column, tr_text("Этап %d · %s", "Stage %d · %s") % [game.campaign_stage, game.campaign_stage_title()])
 	if catalog_screen_mode == "categories":
 		label(17, sheet_column, tr_text("Выберите направление строительства", "Choose a construction category"))
@@ -3454,7 +3495,12 @@ func build_catalog_sheet() -> void:
 				continue
 			var category_button := flat_button(sheet_column, t("category_" + category) + "   ·   %d" % count, set_catalog_category.bind(category), true)
 			category_button.name = "CatalogCategory_" + category
-			category_button.custom_minimum_size.y = 64
+			category_button.custom_minimum_size.y = 70
+			category_button.icon = TownArt.art({"residential":"house","commercial":"cafe","infrastructure":"bridge","services":"police","leisure":"amusement_park","energy":"wind_turbine","landscaping":"park"}[category])
+			category_button.expand_icon = true
+			category_button.add_theme_constant_override("icon_max_width", 54)
+			category_button.add_theme_font_size_override("font_size", 21)
+			category_button.add_theme_stylebox_override("normal", style(Color("087fc9"), 18, Color("54c4ff")))
 		button(sheet_column, t("cancel"), close_sheet)
 		return
 	var category_row := hbox(sheet_column)
@@ -3489,6 +3535,8 @@ func build_catalog_detail_sheet() -> void:
 		return
 	var title_row := hbox(sheet_column)
 	button(title_row, tr_text("← Назад", "← Back"), return_to_catalog_items)
+	if TownArt.ROLES.has(type_id):
+		TownArt.picture(title_row, TownArt.art(TownArt.ROLES[type_id]), 68)
 	var title := label(24, title_row, t(type_id), true)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -3499,7 +3547,7 @@ func build_catalog_detail_sheet() -> void:
 		model = catalog_model_preview(type_id)
 	else:
 		var icon_preview := TextureRect.new()
-		icon_preview.texture = load(catalog_icon(type_id))
+		icon_preview.texture = TownArt.art("build") if type_id == "clear" else load(catalog_icon(type_id))
 		icon_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		model = icon_preview
@@ -3707,7 +3755,9 @@ func build_legacy_catalog_placement_sheet() -> void:
 	header(t("place_catalog_item") % t(preview_kind))
 	var info_row := hbox(card(sheet_column, Color("eeefec")))
 	var image := TextureRect.new()
-	image.texture = load(catalog_icon(preview_kind))
+	image.texture = TownArt.art(preview_kind)
+	if image.texture == null:
+		image.texture = load(catalog_icon(preview_kind))
 	image.custom_minimum_size = Vector2(64, 64)
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -3728,7 +3778,9 @@ func build_territory_sheet() -> void:
 	header(t("place_catalog_item") % t(selected_type))
 	var info_row := hbox(card(sheet_column, Color("eeefec")))
 	var image := TextureRect.new()
-	image.texture = load(catalog_icon(selected_type))
+	image.texture = TownArt.art(selected_type)
+	if image.texture == null:
+		image.texture = load(catalog_icon(selected_type))
 	image.custom_minimum_size = Vector2(54, 54)
 	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -3969,7 +4021,11 @@ func refresh() -> void:
 	for key in nav_buttons:
 		var item: Button = nav_buttons[key]
 		item.find_child("Caption", true, false).text = t(key)
-		item.add_theme_stylebox_override("normal", style(Color("d6eafa") if active_tab == key else PAPER, 12, Color("aad2ee") if active_tab == key else Color("e6e1d7")))
+		var active: bool = active_tab == key
+		item.find_child("Caption", true, false).add_theme_color_override("font_color", Color.WHITE if active else INK)
+		item.add_theme_stylebox_override("normal", relief(active))
+		item.add_theme_stylebox_override("hover", relief(active))
+		item.add_theme_stylebox_override("pressed", style(Color("0865b5") if active else Color("dcefff"), 18))
 	if game.completed and not completion_observed:
 		completion_left = 3.5
 	completion_observed = game.completed
@@ -3991,7 +4047,7 @@ func refresh() -> void:
 		objective.get_parent().get_node("MissionCounter").text = format_duration(game.campaign_elapsed_seconds)
 		progress_bar.max_value = 1.0
 		progress_bar.value = game.campaign_total_progress()
-		mission_icon.texture = load("res://assets/icons/ui_star.svg")
+		mission_icon.texture = TownArt.art("star")
 	else:
 		var completed_steps := int(not leak_active) + int(not signal_active) + int(game.buildings.has("cafe") or game.buildings.has("park"))
 		objective.text = t("mission_done") if game.completed else (t("mission_water") if leak_active else (t("mission_signal") if signal_active else t("mission_build")))
@@ -4174,7 +4230,9 @@ func add_new_building_cards(content: VBoxContainer, types: Array) -> void:
 		tile.add_theme_stylebox_override("panel", style(Color("eef6ee"), 12, Color("9cc7a5")))
 		var row := hbox(tile)
 		var picture := TextureRect.new()
-		picture.texture = load(catalog_icon(str(type_id)))
+		picture.texture = TownArt.art(str(type_id))
+		if picture.texture == null:
+			picture.texture = load(catalog_icon(str(type_id)))
 		picture.custom_minimum_size = Vector2(64, 64)
 		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -4330,20 +4388,25 @@ func update_campaign_completion() -> void:
 
 func header(title_value: String, icon_key: String = "") -> void:
 	var row := hbox(sheet_column)
-	if icon_key != "":
+	var artwork := TownArt.art(str(TownArt.ROLES.get(icon_key, icon_key)))
+	if artwork != null:
+		TownArt.picture(row, artwork, 80)
+	elif icon_key != "":
 		var tile := card(row, Color("e68a3c"))
 		icon(tile, icon_key, 42)
-	var title := label(26 if screen.size.x < 420 else 30, row, title_value, true)
+	var title := label(22 if screen.size.x < 420 else 27, row, title_value, true)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.custom_minimum_size = Vector2(0, 40)
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	title.autowrap_mode = TextServer.AUTOWRAP_OFF
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.max_lines_visible = 2
 	title.clip_text = true
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	var close := button(row, "×", close_sheet)
+	var close := button(row, "×", close_sheet, true)
 	close.size_flags_horizontal = Control.SIZE_SHRINK_END
 	close.custom_minimum_size = Vector2(72, 72)
-	close.add_theme_stylebox_override("normal", style(PAPER))
+	close.add_theme_stylebox_override("normal", style(BLUE, 32, Color("69ceff")))
+	close.add_theme_color_override("font_color", Color.WHITE)
 
 func build_sheet() -> void:
 	clear_children(sheet_column)
@@ -4412,7 +4475,7 @@ func build_sheet() -> void:
 		add_manual_traffic_control_action()
 	elif selection_kind == "traffic_jam":
 		action_height = 400
-		header(tr_text("Затор у пожарной машины", "Fire engine roadblock"))
+		header(tr_text("Затор у пожарной машины", "Fire engine roadblock"), "police")
 		label(20, sheet_column, tr_text("Дорога перекрыта. Полиция поможет освободить проезд.", "The lane is blocked. Police can clear traffic."))
 		var police_available: bool = game.has_service_building("police_station")
 		var call_police := button(sheet_column, tr_text("Вызвать полицию", "Call police") if police_available else tr_text("Построить участок", "Build police station"), call_police_for_jam if police_available else open_police_station_build, true)
@@ -4422,7 +4485,7 @@ func build_sheet() -> void:
 			add_helicopter_button(selected_fire_id)
 	elif selection_kind == "police_vehicle":
 		action_height = 360
-		header(tr_text("Патруль", "Police patrol"))
+		header(tr_text("Патруль", "Police patrol"), "police")
 		label(20, sheet_column, tr_text("Едет освобождать дорогу", "Clearing the road"))
 		add_helicopter_button(str(game.police_job.get("incident_id", "")))
 	elif selection_kind == "city_problem":
@@ -4475,7 +4538,7 @@ func build_sheet() -> void:
 			selection_kind = ""
 			sheet.visible = false
 			return
-		header(t("fire_title"))
+		header(t("fire_title"), "fire")
 		var danger := label(22, sheet_column, t("fire_warning") % ceili(float(fire.warning_left)) if fire.phase == "warning" else t("fire_burning") % game.fire_severity(identifier), true)
 		danger.add_theme_color_override("font_color", Color("dc633c"))
 		label(17, sheet_column, tr_text("Причина: повреждение электропроводки", "Cause: faulty electrical wiring") if str(fire.get("cause", "electrical_fault")) == "electrical_fault" else tr_text("Причина: огонь перекинулся с соседнего здания", "Cause: fire spread from a neighboring building"))
@@ -4934,22 +4997,7 @@ func build_city_problem_sheet() -> void:
 		"strike": tr_text("Беспорядки", "Public disorder")
 	}
 	action_height = 330
-	header(str(names.get(kind, tr_text("Проблема района", "District problem"))), "pin")
-	var service_portrait_path := "res://assets/portraits/worker.svg"
-	match kind:
-		"fire_ruins", "fire": service_portrait_path = "res://assets/portraits/firefighter.svg"
-		"disease": service_portrait_path = "res://assets/portraits/medic.svg"
-		"traffic_jam", "strike": service_portrait_path = "res://assets/portraits/police_officer.svg"
-	var response_row := hbox(sheet_column, 10)
-	var responder := TextureRect.new()
-	responder.name = "ProblemResponderPortrait"
-	responder.texture = load(service_portrait_path)
-	responder.custom_minimum_size = Vector2(86, 102)
-	responder.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	responder.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	response_row.add_child(responder)
-	var response_caption := label(17, response_row, tr_text("Служба реагирования", "Response team"), true)
-	response_caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header(str(names.get(kind, tr_text("Проблема района", "District problem"))), kind)
 	var remaining := float(incident.get("reaction_left", 0.0))
 	city_problem_timer_label = label(20, sheet_column, city_problem_time_text(incident), true)
 	var explanation := ""
@@ -5502,6 +5550,7 @@ func check_traffic_jam_notice() -> void:
 		if vehicle.node.position.distance_to(blocker_position) < 14.0 and scenery.traffic_controller.travel_distance(vehicle, 0.12) < 0.01:
 			selected_fire_id = jam_id
 			fire_notice_left = 4.0
+			notice_portrait.texture = TownArt.art("police")
 			fire_notice_label.text = tr_text("Затор у пожарной машины · Нажмите на технику и вызовите полицию.", "Fire engine traffic jam · Tap the vehicle and call police.")
 			fire_notice.show()
 			jam_notice_cooldown = 4.0
@@ -6065,7 +6114,9 @@ func update_quest_button(delta: float) -> void:
 		quest_button.visible = quest_game == null and game.quest_available()
 		update_heli_button()
 		check_tips()
-		quest_button.tooltip_text = tr_text("Мини-квест: ", "Mini quest: ") + quest_title(game.quest_kind())
+		var quest_id: String = game.quest_kind()
+		quest_button.icon = TownArt.art({"ambulance":"disease", "fire":"fire", "pizza":"pizza", "police":"police"}.get(quest_id, "star"))
+		quest_button.tooltip_text = tr_text("Мини-квест: ", "Mini quest: ") + quest_title(quest_id)
 	if quest_button.visible:
 		var quest_y: float = maxf(screen.size.y * 0.28, safe_top + 90.0)
 		if region_overview_active and region_overview_button != null:
@@ -6310,7 +6361,7 @@ func build_orders_sheet() -> void:
 	header(tr_text("Кристаллы", "Crystals"))
 	var count_row := hbox(sheet_column, 12)
 	var gem := TextureRect.new()
-	gem.texture = load("res://assets/icons/crystal.svg")
+	gem.texture = TownArt.art("crystal")
 	gem.custom_minimum_size = Vector2(64, 64)
 	gem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	gem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -6341,7 +6392,7 @@ func build_orders_sheet() -> void:
 
 func build_district_sheet() -> void:
 	action_height = 420
-	header(t("district_name"))
+	header(t("district_name"), "mayor")
 	var score: float = game.district_quality()
 	var condition := label(24, sheet_column, "● " + quality_name(score) + "  " + quality_trend, true)
 	condition.add_theme_color_override("font_color", quality_color(score) if score >= 0 else INK)
@@ -6447,7 +6498,7 @@ func build_grid_house_sheet() -> void:
 		return
 	if entry.type_id != "house":
 		action_height = 270 + (170 if game.power_fault_active(str(entry.instance_id)) else 0)
-		header(t(entry.type_id) + (" · %d/3" % entry.level if Catalog.LEVELS.has(entry.type_id) else ""))
+		header(t(entry.type_id) + (" · %d/3" % entry.level if Catalog.LEVELS.has(entry.type_id) else ""), entry.type_id)
 		var premium_damage := game.house_damage(entry.instance_id)
 		if premium_damage > 0:
 			label(18, sheet_column, t("fire_damaged") % premium_damage).add_theme_color_override("font_color", Color("c96b52"))
@@ -6515,7 +6566,7 @@ func build_grid_house_sheet() -> void:
 				button(sheet_column, tr_text("Тест рекламы · +%d монет", "Test ad · +%d coins") % reward_amount, show_rewarded_placeholder)
 		return
 	action_height = 430
-	header(t("house") + " · %d/3" % entry.level)
+	header(t("house") + " · %d/3" % entry.level, "house")
 	var data: Dictionary = game.record_quality(entry)
 	var condition := label(25, sheet_column, "● " + quality_name(data.score), true)
 	condition.add_theme_color_override("font_color", quality_color(data.score))
@@ -6647,7 +6698,7 @@ func build_building_sheet() -> void:
 	var kind: String = game.buildings[selected]
 	var level_value: int = game.building_level(selected)
 	var legacy_ruined := game.is_ruined("pine_district_legacy_%d" % selected)
-	header(t(kind) + " · %d/3" % level_value)
+	header(t(kind) + " · %d/3" % level_value, kind)
 	var issues: Array = []
 	if kind == "house":
 		var data: Dictionary = game.house_quality(selected)
@@ -6803,7 +6854,7 @@ func stop_label(stop: Variant) -> String:
 func build_transit_sheet() -> void:
 	transit_line = clampi(transit_line, 0, game.transit_lines().size() - 1)
 	action_height = 470
-	header(tr_text("Транспорт", "Transit"))
+	header(tr_text("Транспорт", "Transit"), "driver")
 	transit_stats = label(22, sheet_column)
 	transit_stats.visible = not placing_stop
 	transit_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -8127,6 +8178,7 @@ var fire_notice_centered := false
 func show_short_notice(text_value: String, seconds: float = 3.0, centered: bool = false) -> void:
 	fire_notice_centered = centered
 	fire_notice_left = seconds
+	notice_portrait.texture = TownArt.art("mayor")
 	fire_notice_label.text = text_value
 	fire_notice.show()
 	layout_side_notices()
@@ -8437,8 +8489,8 @@ func layout_side_notices() -> void:
 		handle_node.text = "›" if bool(state.open) else "‹"
 		y -= 6.0
 	var notice_w: float = minf(screen.size.x - safe_left - safe_right, 440.0)
-	var notice_lines: int = maxi(1, int(ceil(float(fire_notice_label.text.length()) * 9.6 / maxf(80.0, notice_w - 28.0))))
-	var notice_h: float = maxf(58.0, float(notice_lines) * 24.0 + 22.0)
+	var notice_lines: int = maxi(1, int(ceil(float(fire_notice_label.text.length()) * 9.6 / maxf(80.0, notice_w - 108.0))))
+	var notice_h: float = maxf(88.0, float(notice_lines) * 24.0 + 22.0)
 	fire_notice.size = Vector2(notice_w, notice_h)
 	fire_notice.position = Vector2(safe_left, y - notice_h)
 	if fire_notice_centered:
@@ -8452,6 +8504,9 @@ func update_side_notices() -> void:
 	if show_event:
 		var info := region_event_summary(location_id)
 		event_text = "⚠ %s\n%s" % [tr_text(str(info.title_ru), str(info.title_en)), tr_text("%s Нажмите — решить (%d)", "%s Tap to fix (%d)") % [tr_text(str(info.effect_ru), str(info.effect_en)), ExternalLocations.EVENT_FIX_COST]]
+		event_notice.icon = TownArt.art(TownArt.ROLES.get(location_id, "mayor"))
+		event_notice.expand_icon = true
+		event_notice.add_theme_constant_override("icon_max_width", 48)
 		event_notice.text = event_text
 	var show_goal: bool = region_overview_active and not sheet.visible and not show_event and region_goal_label.text != "" and not region_goal_label.disabled
 	region_goal_label.visible = show_goal

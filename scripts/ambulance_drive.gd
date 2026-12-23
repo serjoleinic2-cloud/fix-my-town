@@ -371,13 +371,13 @@ func add_crosswalk(cube: Mesh, centre: Vector3, along_x: bool, road_width: float
 			put("box", cube, centre + Vector3(offset, 0.1, 0), Vector3(0.6, 0.02, 2.0), Color("f4f1e6"))
 
 func add_utility_pole(cube: Mesh, cylinder: Mesh, pos: Vector3) -> void:
-	put("pole", cylinder, pos + Vector3(0, 3.6, 0), Vector3(0.3, 7.2, 0.3), Color("6e5640"))
-	put("box", cube, pos + Vector3(0, 6.9, 0), Vector3(1.8, 0.2, 0.2), Color("5a4634"))
+	put("pole", cylinder, pos + Vector3(0, 5.0, 0), Vector3(0.3, 10.0, 0.3), Color("6e5640"))
+	put("box", cube, pos + Vector3(0, 9.7, 0), Vector3(1.8, 0.2, 0.2), Color("5a4634"))
 	for dx in [-0.8, 0.8]:
-		put("box", cube, pos + Vector3(dx, 7.05, 0), Vector3(0.16, 0.22, 0.16), Color("d9d4c8"))
+		put("box", cube, pos + Vector3(dx, 9.85, 0), Vector3(0.16, 0.22, 0.16), Color("d9d4c8"))
 
 func wire_anchor(pos: Vector3, side: float) -> Vector3:
-	return pos + Vector3(side * 0.8, 7.15, 0)
+	return pos + Vector3(side * 0.8, 9.95, 0)
 
 # Parks outside the street grid, separated from the city by a decorative fence.
 func add_park_belt(cube: Mesh, cylinder: Mesh, sphere: Mesh, half: float, gaps: Array) -> void:
@@ -453,50 +453,85 @@ func spawn_bird() -> void:
 	var world := viewport_3d.get_node_or_null("World")
 	if world == null or camera == null:
 		return
-	var node := Node3D.new()
-	var body := MeshInstance3D.new()
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.35
-	sphere.height = 0.7
-	sphere.radial_segments = 6
-	sphere.rings = 3
-	body.mesh = sphere
-	body.scale = Vector3(1.0, 0.8, 1.6)
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_color = Color("2f3238")
-	body.material_override = material
-	node.add_child(body)
-	var wings: Array[Node3D] = []
-	for sign_value in [-1.0, 1.0]:
-		var pivot := Node3D.new()
-		var wing := MeshInstance3D.new()
-		var wing_mesh := BoxMesh.new()
-		wing_mesh.size = Vector3(1.4, 0.06, 0.5)
-		wing.mesh = wing_mesh
-		wing.position = Vector3(sign_value * 0.7, 0, 0)
-		wing.material_override = material
-		pivot.add_child(wing)
-		pivot.position = Vector3(sign_value * 0.2, 0.05, 0)
-		node.add_child(pivot)
-		wings.append(pivot)
-	world.add_child(node)
+	# A small flock of pigeons, white or grey, all heading the same way.
 	var transform := camera.global_transform
 	var direction := 1.0 if rng.randf() < 0.5 else -1.0
-	var start: Vector3 = transform.origin - transform.basis.z * (14.0 + rng.randf() * 6.0) + transform.basis.y * (rng.randf_range(-6.0, 5.0)) - transform.basis.x * direction * 17.0
-	node.global_position = start
-	var velocity: Vector3 = transform.basis.x * direction * rng.randf_range(7.0, 11.0) + transform.basis.y * rng.randf_range(-0.4, 0.8)
-	node.look_at(start + velocity, Vector3.UP)
-	node.scale = Vector3.ONE * rng.randf_range(0.5, 0.8)
-	birds.append({"node": node, "wings": wings, "velocity": velocity, "age": 0.0, "phase": rng.randf() * TAU})
+	var flock_origin: Vector3 = transform.origin - transform.basis.z * (14.0 + rng.randf() * 6.0) + transform.basis.y * (rng.randf_range(-5.0, 5.0)) - transform.basis.x * direction * 17.0
+	var velocity: Vector3 = transform.basis.x * direction * rng.randf_range(6.0, 9.0) + transform.basis.y * rng.randf_range(-0.2, 0.6)
+	var count := rng.randi_range(2, 4)
+	for member in range(count):
+		var white := rng.randf() < 0.4
+		var body_colour := Color("f4f4ef") if white else Color("9aa0a8")
+		var wing_colour := Color("dcdcd4") if white else Color("6f757d")
+		var node := Node3D.new()
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.albedo_color = body_colour
+		var wing_material := StandardMaterial3D.new()
+		wing_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		wing_material.albedo_color = wing_colour
+		var dark_material := StandardMaterial3D.new()
+		dark_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		dark_material.albedo_color = Color("3b3f45")
+		var body := MeshInstance3D.new()
+		var body_mesh := SphereMesh.new()
+		body_mesh.radius = 0.32
+		body_mesh.height = 0.64
+		body_mesh.radial_segments = 8
+		body_mesh.rings = 4
+		body.mesh = body_mesh
+		body.scale = Vector3(0.9, 0.85, 1.5)
+		body.material_override = material
+		node.add_child(body)
+		var head := MeshInstance3D.new()
+		var head_mesh := SphereMesh.new()
+		head_mesh.radius = 0.17
+		head_mesh.height = 0.34
+		head_mesh.radial_segments = 8
+		head_mesh.rings = 4
+		head.mesh = head_mesh
+		head.position = Vector3(0, 0.14, 0.52)
+		head.material_override = material
+		node.add_child(head)
+		var beak := MeshInstance3D.new()
+		var beak_mesh := BoxMesh.new()
+		beak_mesh.size = Vector3(0.07, 0.06, 0.16)
+		beak.mesh = beak_mesh
+		beak.position = Vector3(0, 0.13, 0.7)
+		beak.material_override = dark_material
+		node.add_child(beak)
+		var tail := MeshInstance3D.new()
+		var tail_mesh := BoxMesh.new()
+		tail_mesh.size = Vector3(0.34, 0.05, 0.42)
+		tail.mesh = tail_mesh
+		tail.position = Vector3(0, 0.0, -0.58)
+		tail.material_override = wing_material
+		node.add_child(tail)
+		var wings: Array[Node3D] = []
+		for sign_value in [-1.0, 1.0]:
+			var pivot := Node3D.new()
+			var wing := MeshInstance3D.new()
+			var wing_mesh := BoxMesh.new()
+			wing_mesh.size = Vector3(0.95, 0.05, 0.5)
+			wing.mesh = wing_mesh
+			wing.position = Vector3(sign_value * 0.48, 0, -0.05)
+			wing.material_override = wing_material
+			pivot.add_child(wing)
+			pivot.position = Vector3(sign_value * 0.14, 0.1, 0.0)
+			node.add_child(pivot)
+			wings.append(pivot)
+		world.add_child(node)
+		var start: Vector3 = flock_origin + transform.basis.x * (-direction) * float(member) * 1.6 + transform.basis.y * (float(member % 2) * 0.9 - 0.4)
+		node.global_position = start
+		node.look_at(start + velocity, Vector3.UP)
+		node.scale = Vector3.ONE * rng.randf_range(0.9, 1.2)
+		birds.append({"node": node, "wings": wings, "velocity": velocity, "age": 0.0, "phase": rng.randf() * TAU})
 
 func update_birds(dt: float) -> void:
 	bird_clock -= dt
-	if bird_clock <= 0.0 and birds.size() < 2:
+	if bird_clock <= 0.0 and birds.size() < 3:
 		spawn_bird()
-		if rng.randf() < 0.35:
-			spawn_bird()
-		bird_clock = rng.randf_range(12.0, 26.0)
+		bird_clock = rng.randf_range(10.0, 20.0)
 	for entry in birds.duplicate():
 		var node: Node3D = entry.node
 		if not is_instance_valid(node):

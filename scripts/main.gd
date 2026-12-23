@@ -2715,7 +2715,7 @@ func mood_colour(value: float) -> Color:
 	return Color("f2c230").lerp(Color("3ea35b"), (t - 0.5) * 2.0)
 
 func build_citizen_sheet() -> void:
-	action_height = 360
+	action_height = 520
 	if selected_citizen < 0 or selected_citizen >= citizen_pool.walkers.size():
 		header(tr_text("Горожанин", "Citizen"))
 		return
@@ -2723,10 +2723,26 @@ func build_citizen_sheet() -> void:
 	header(str(walker.name), "pin")
 	var mood := int(round(float(walker.mood)))
 	var mood_text := tr_text("Доволен", "Happy") if mood >= 80 else (tr_text("Нормально", "Okay") if mood >= 70 else (tr_text("Недоволен", "Annoyed") if mood >= 45 else tr_text("Злится", "Angry")))
+	# A resident is presented as a character, not as a generic status icon.
+	var portrait_row := hbox(sheet_column, 14)
+	var portrait := TextureRect.new()
+	portrait.name = "ResidentPortrait"
+	portrait.texture = load("res://assets/portraits/resident_portrait.svg")
+	portrait.custom_minimum_size = Vector2(150, 178)
+	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	portrait_row.add_child(portrait)
+	var identity := VBoxContainer.new()
+	identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	portrait_row.add_child(identity)
+	var role := label(18, identity, tr_text("Житель района", "District resident"), true)
+	role.add_theme_color_override("font_color", Color("4d87b8"))
+	var identity_hint := label(16, identity, tr_text("Откройте карточку, чтобы увидеть настроение и желания", "Open the card to see mood and wishes"))
+	identity_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var mood_row := hbox(sheet_column, 12)
 	var face := TextureRect.new()
 	face.texture = CitizenBubbles.texture(citizen_pool.wish_key(walker), str(walker.tone))
-	face.custom_minimum_size = Vector2(72, 72)
+	face.custom_minimum_size = Vector2(54, 54)
 	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	mood_row.add_child(face)
@@ -4919,6 +4935,21 @@ func build_city_problem_sheet() -> void:
 	}
 	action_height = 330
 	header(str(names.get(kind, tr_text("Проблема района", "District problem"))), "pin")
+	var service_portrait_path := "res://assets/portraits/worker.svg"
+	match kind:
+		"fire_ruins", "fire": service_portrait_path = "res://assets/portraits/firefighter.svg"
+		"disease": service_portrait_path = "res://assets/portraits/medic.svg"
+		"traffic_jam", "strike": service_portrait_path = "res://assets/portraits/police_officer.svg"
+	var response_row := hbox(sheet_column, 10)
+	var responder := TextureRect.new()
+	responder.name = "ProblemResponderPortrait"
+	responder.texture = load(service_portrait_path)
+	responder.custom_minimum_size = Vector2(86, 102)
+	responder.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	responder.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	response_row.add_child(responder)
+	var response_caption := label(17, response_row, tr_text("Служба реагирования", "Response team"), true)
+	response_caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var remaining := float(incident.get("reaction_left", 0.0))
 	city_problem_timer_label = label(20, sheet_column, city_problem_time_text(incident), true)
 	var explanation := ""

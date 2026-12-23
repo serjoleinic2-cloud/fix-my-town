@@ -1760,12 +1760,11 @@ func draw_road_cell(tile_visuals: Node3D, col: int, row: int, center: Vector3) -
 			for missing: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 				if missing in links:
 					continue
-				var cap_center := center + Vector3(missing.x * 1.58, 0.16, missing.y * 1.58)
-				var cap_size := Vector3(0.34, 0.1, 2.9) if missing.x != 0 else Vector3(2.9, 0.1, 0.34)
+				# Same 1.0 m walk as the straight roads, so the outer side of a bend or
+				# tee is one continuous sidewalk instead of thin slivers and gaps.
+				var cap_center := center + Vector3(missing.x * 1.9, 0.16, missing.y * 1.9)
+				var cap_size := Vector3(1.0, 0.1, TerritoryGrid.CELL_SIZE) if missing.x != 0 else Vector3(TerritoryGrid.CELL_SIZE, 0.1, 1.0)
 				Art.box(tile_visuals, cap_center, cap_size, concrete)
-				var green_center := center + Vector3(missing.x * 2.12, 0.08, missing.y * 2.12)
-				var green_size := Vector3(0.72, 0.10, 4.5) if missing.x != 0 else Vector3(4.5, 0.10, 0.72)
-				Art.box(tile_visuals, green_center, green_size, Color("78965e"))
 	elif topology == "dead_end":
 		var direction: Vector2i = links[0] if not links.is_empty() else Vector2i.UP
 		var segment_center := center + Vector3(direction.x * 0.5, 0.14, direction.y * 0.5)
@@ -1776,12 +1775,9 @@ func draw_road_cell(tile_visuals: Node3D, col: int, row: int, center: Vector3) -
 			var walk_size := Vector3(3.8, 0.1, 1.0) if direction.x != 0 else Vector3(1.0, 0.1, 3.8)
 			Art.box(tile_visuals, segment_center + walk_offset + Vector3(0, 0.02, 0), walk_size, concrete)
 		var closed := -direction
-		var end_cap_center := center + Vector3(closed.x * 1.58, 0.16, closed.y * 1.58)
-		var end_cap_size := Vector3(0.38, 0.1, 4.55) if closed.x != 0 else Vector3(4.55, 0.1, 0.38)
+		var end_cap_center := center + Vector3(closed.x * 1.9, 0.16, closed.y * 1.9)
+		var end_cap_size := Vector3(1.0, 0.1, TerritoryGrid.CELL_SIZE) if closed.x != 0 else Vector3(TerritoryGrid.CELL_SIZE, 0.1, 1.0)
 		Art.box(tile_visuals, end_cap_center, end_cap_size, concrete)
-		var end_green_center := center + Vector3(closed.x * 2.14, 0.08, closed.y * 2.14)
-		var end_green_size := Vector3(0.70, 0.10, 4.55) if closed.x != 0 else Vector3(4.55, 0.10, 0.70)
-		Art.box(tile_visuals, end_green_center, end_green_size, Color("78965e"))
 	elif Vector2i.LEFT in links or Vector2i.RIGHT in links:
 		Art.box(tile_visuals, center + Vector3(0, 0.14, 0), Vector3(TerritoryGrid.CELL_SIZE - 0.04, 0.08, 2.8), asphalt)
 		for side in [-1.0, 1.0]:

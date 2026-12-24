@@ -9,7 +9,11 @@ var sprite: Sprite3D
 func _ready() -> void:
 	sprite = Sprite3D.new()
 	sprite.name = "HouseArt2D"
-	sprite.texture = load("res://assets/town_art/house/house_level_%d.png" % clampi(visual_level, 1, 3))
+	var art_path := "res://assets/town_art/house/house_level_%d.png" % clampi(visual_level, 1, 3)
+	sprite.texture = load(art_path) as Texture2D
+	if sprite.texture == null:
+		push_error("House art missing: %s" % art_path)
+		return
 	sprite.pixel_size = 0.006
 	sprite.position = Vector3(0, 3.0, 0)
 	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED

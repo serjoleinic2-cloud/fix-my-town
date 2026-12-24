@@ -507,12 +507,20 @@ func icon(parent: Node, key: String, size_value: int = 32) -> TextureRect:
 	item.texture = TownArt.art(key)
 	if item.texture == null:
 		item.texture = load("res://assets/icons/ui_" + key + ".svg")
+	apply_art_transparency(item)
 	item.custom_minimum_size = Vector2(size_value, size_value)
 	item.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	item.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	item.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(item)
 	return item
+
+func apply_art_transparency(item: TextureRect) -> void:
+	var shader := Shader.new()
+	shader.code = "shader_type canvas_item; uniform vec3 key_color = vec3(0.78, 0.94, 0.97); void fragment(){ vec4 c = texture(TEXTURE, UV); float d = distance(c.rgb, key_color); c.a *= smoothstep(0.035, 0.13, d); COLOR = c; }"
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	item.material = material
 
 func hbox(parent: Node, separation: int = 12) -> HBoxContainer:
 	var row := HBoxContainer.new()
@@ -926,14 +934,12 @@ func update_layout() -> void:
 	region_overview_button.custom_minimum_size = Vector2(76, 62)
 	region_overview_button.size = Vector2(tool_w, 62)
 	if region_overview_active and not hud_collapsed:
-		# Close button = same size as a location chip, flush with the last chip's
-		# right edge, one standard gap (8) below the chip row.
-		var chip_count: int = ExternalLocations.DEFINITIONS.size()
-		var chip_w: float = (hud.size.x - 6.0 * float(chip_count - 1)) / float(chip_count)
-		var chip_h: float = maxf(46.0, region_chip_row.get_combined_minimum_size().y)
-		region_overview_button.custom_minimum_size = Vector2(chip_w, chip_h)
-		region_overview_button.size = Vector2(chip_w, chip_h)
-		region_overview_button.position = Vector2(hud.position.x + hud.size.x - chip_w, hud.position.y + hud_h + 8.0 + chip_h + 8.0)
+		# Keep the close control aligned to the HUD handle, not the chip row.
+		var close_size := Vector2(HUD_HANDLE_W, 62.0)
+		region_overview_button.custom_minimum_size = close_size
+		region_overview_button.size = close_size
+		region_overview_button.add_theme_font_size_override("font_size", 28)
+		region_overview_button.position = Vector2(size_value.x - safe_right - close_size.x, hud.position.y + hud_h + 8.0)
 	boosts_button.size = Vector2(68, 62)
 	if hud_collapsed:
 		# Chips share one row with the boosts button at the top of the screen.
@@ -1654,19 +1660,20 @@ func update_fog_overlay() -> void:
 						break
 			if not clear:
 				cells.append(pos)
-	var box := BoxMesh.new()
-	box.size = Vector3(cell, 0.12, cell)
+	var fog_tile := PlaneMesh.new()
+	fog_tile.size = Vector2(cell, cell)
 	var material := StandardMaterial3D.new()
-	material.albedo_color = Color("c2d8ec")
+	material.albedo_color = Color("f7fbff")
 	material.roughness = 1.0
-	box.material = material
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fog_tile.material = material
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.mesh = box
 	multi.instance_count = cells.size()
 	for i in range(cells.size()):
 		var pos := cells[i]
-		pos.y = 0.12
+		pos.y = 18.0
 		multi.set_instance_transform(i, Transform3D(Basis.IDENTITY, pos))
 	fog_visuals.multimesh = multi
 
@@ -4037,6 +4044,7 @@ func refresh() -> void:
 		quality_legend.find_child("Band%d" % i, true, false).text = "● " + QUALITY_NAMES[0 if game.language == "ru" else 1][i]
 	redraw_transit()
 	stats.text = t("stats") % [format_budget_display(game.budget), game.population(), game.happiness(), format_budget_display(game.net_income())]
+	stats.visible = false
 	district_label.text = t("district_name")
 	budget_label.text = format_budget_display(game.budget)
 	# Keep the compact top card readable on S21+; the full rating label remains
@@ -4799,13 +4807,7 @@ func update_preview() -> void:
 		outline(entry.position, Color("a7f384"))
 
 func format_budget_display(value: int) -> String:
-	var sign_prefix := "-" if value < 0 else ""
-	var magnitude := absi(value)
-	if magnitude < 10000:
-		return str(value)
-	if magnitude < 1000000:
-		return sign_prefix + ("%.1fK" % (float(magnitude) / 1000.0))
-	return sign_prefix + ("%.1fM" % (roundf(float(magnitude) / 100000.0) / 10.0))
+	return str(value))
 
 func draw_buildable_hints(type_id: String) -> void:
 	if type_id == "" or highlights == null:

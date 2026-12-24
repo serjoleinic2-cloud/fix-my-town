@@ -111,7 +111,6 @@ const LEVELS = {
 		{"scene": "res://scenes/visuals/farm_warehouse.tscn", "income": 28, "upgrade_cost": 0}]
 }
 const ALTERNATIVES = {
-	"house": "res://scenes/visuals/house_alternate.tscn",
 	"repair_van": "res://scenes/visuals/repair_van_alternate.tscn"
 }
 const UNLOCK_LEVELS = {
@@ -170,3 +169,4 @@ static func scene_path(type_id: String, alternate: bool = false, level: int = 1)
 	if alternate and level == 1 and ALTERNATIVES.has(type_id):
 		return ALTERNATIVES[type_id]
 	return level_data(type_id, level).scene
+

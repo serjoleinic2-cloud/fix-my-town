@@ -45,7 +45,7 @@ var tip_cooldown := 8.0
 var regional_campuses: Dictionary = {}
 var external_location_elapsed: float = 0.0
 var clean_start_visual: bool = false
-var fog_visuals: MultiMeshInstance3D
+var fog_visuals: ColorRect
 var car: Node3D
 var fire_car: Node3D
 var fire_engine_nodes: Dictionary = {}
@@ -507,7 +507,7 @@ func icon(parent: Node, key: String, size_value: int = 32) -> TextureRect:
 	item.texture = TownArt.art(key)
 	if item.texture == null:
 		item.texture = load("res://assets/icons/ui_" + key + ".svg")
-	apply_art_transparency(item)
+
 	item.custom_minimum_size = Vector2(size_value, size_value)
 	item.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	item.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -515,12 +515,7 @@ func icon(parent: Node, key: String, size_value: int = 32) -> TextureRect:
 	parent.add_child(item)
 	return item
 
-func apply_art_transparency(item: TextureRect) -> void:
-	var shader := Shader.new()
-	shader.code = "shader_type canvas_item; uniform vec3 key_color = vec3(0.78, 0.94, 0.97); void fragment(){ vec4 c = texture(TEXTURE, UV); float d = distance(c.rgb, key_color); c.a *= smoothstep(0.035, 0.13, d); COLOR = c; }"
-	var material := ShaderMaterial.new()
-	material.shader = shader
-	item.material = material
+
 
 func hbox(parent: Node, separation: int = 12) -> HBoxContainer:
 	var row := HBoxContainer.new()
@@ -804,9 +799,10 @@ func build_ui() -> void:
 	quest_button.expand_icon = true
 	quest_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	quest_button.add_theme_constant_override("icon_max_width", 68)
-	var quest_skin := relief(true)
-	quest_skin.set_content_margin_all(7)
-	quest_button.add_theme_stylebox_override("normal", quest_skin)
+	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var quest_skin := style(Color("f8fcff") if state != "pressed" else Color("ddeefe"), 20, Color("98bdd7"))
+		quest_skin.set_content_margin_all(4)
+		quest_button.add_theme_stylebox_override(state, quest_skin)
 	quest_button.name = "QuestButton"
 	quest_button.custom_minimum_size = Vector2(84, 84)
 	quest_button.size = Vector2(84, 84)
@@ -926,34 +922,22 @@ func update_layout() -> void:
 	call_deferred("align_hud_toggle")
 	# Right-hand column of round tools: region map. Boosts replaced the collapse
 	# button in the HUD grid; the collapse handle is a thin strip on the edge.
-	var tool_w: float = maxf(76.0, region_overview_button.get_combined_minimum_size().x)
-	region_overview_button.size.x = tool_w
-	var tool_x: float = size_value.x - safe_right - tool_w
-	var tool_y: float = (safe_top + 78.0) if hud_collapsed else (hud.position.y + hud_h + 8.0 + (54.0 if region_overview_active else 0.0))
-	region_overview_button.position = Vector2(tool_x, tool_y)
-	region_overview_button.custom_minimum_size = Vector2(76, 62)
+	var edge_x := size_value.x - HUD_HANDLE_W
+	var tool_y := safe_top + 78.0 if hud_collapsed else hud.position.y + hud_h + 8.0
+	var tool_w := float(HUD_HANDLE_W) if region_overview_active else 92.0
+	region_overview_button.add_theme_font_size_override("font_size", 23 if region_overview_active else 15)
+	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var skin := hud_toggle_button.get_theme_stylebox(state).duplicate() as StyleBox
+		skin.set_content_margin_all(0)
+		region_overview_button.add_theme_stylebox_override(state, skin)
+	region_overview_button.custom_minimum_size = Vector2(tool_w, 62)
 	region_overview_button.size = Vector2(tool_w, 62)
-	if region_overview_active and not hud_collapsed:
-		# Keep the close control aligned to the HUD handle, not the chip row.
-		var close_size := Vector2(HUD_HANDLE_W, 62.0)
-		region_overview_button.custom_minimum_size = close_size
-		region_overview_button.size = close_size
-		region_overview_button.add_theme_font_size_override("font_size", 28)
-		region_overview_button.position = Vector2(size_value.x - safe_right - close_size.x, hud.position.y + hud_h + 8.0)
+	region_overview_button.position = Vector2(size_value.x - tool_w, tool_y)
 	boosts_button.size = Vector2(68, 62)
-	if hud_collapsed:
-		# Chips share one row with the boosts button at the top of the screen.
-		var boost_x: float = size_value.x - HUD_HANDLE_W - 4.0 - 68.0
-		region_chip_row.columns = ExternalLocations.DEFINITIONS.size()
-		region_chip_row.position = Vector2(safe_left, safe_top + 8.0 + 8.0)
-		region_chip_row.size = Vector2(maxf(200.0, boost_x - safe_left - 6.0), 46)
-	else:
-		region_chip_row.columns = ExternalLocations.DEFINITIONS.size()
-		# Locations sit directly under the HUD, as wide as the HUD; the region
-		# button (now a close button) goes below them.
-		region_chip_row.position = Vector2(hud.position.x, hud.position.y + hud_h + 8.0)
-		var chip_row_h: float = maxf(46.0, region_chip_row.get_combined_minimum_size().y)
-		region_chip_row.size = Vector2(hud.size.x, chip_row_h)
+	var available := edge_x - safe_left - 8.0
+	region_chip_row.columns = clampi(int(available / 80.0), 1, ExternalLocations.DEFINITIONS.size())
+	region_chip_row.position = Vector2(safe_left, tool_y)
+	region_chip_row.size = Vector2(available, 50)
 	var budget_card := hud.find_child("BudgetCard", true, false)
 	var rating_card := hud.find_child("RatingCard", true, false)
 	if budget_card != null:
@@ -1188,7 +1172,7 @@ var fog_stage := -1
 
 func river_world_x() -> float:
 	if not game.territory.river_frontier_enabled:
-		var edge_col: int = game.territory.expansion_cols.y + 1
+		var edge_col := river_preview_col
 		return TerritoryGrid.ORIGIN.x + (float(edge_col) + 0.5) * TerritoryGrid.CELL_SIZE
 	var cols: Vector2i = game.territory.river_cols
 	return TerritoryGrid.ORIGIN.x + (float(cols.x) + float(cols.y)) * 0.5 * TerritoryGrid.CELL_SIZE
@@ -1596,86 +1580,105 @@ func is_in_compact_road_square(col: int, row: int) -> bool:
 					return true
 	return false
 
+var fog_key := []
+var fog_view := []
+var fog_mask: ImageTexture
+const MASK_OFFSET := Vector2i(64, 64)
+const MASK_SIZE := 192
+
 func build_fog_overlay() -> void:
-	fog_visuals = MultiMeshInstance3D.new()
+	fog_visuals = ColorRect.new()
 	fog_visuals.name = "FogOfWar"
-	fog_visuals.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	world.add_child(fog_visuals)
+	fog_visuals.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.add_child(fog_visuals)
+	screen.move_child(fog_visuals, viewport_container.get_index() + 1)
+	fog_visuals.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	fog_visuals.add_to_group("perf_fog")
 	fog_visuals.visible = not perf_hidden.get("perf_fog", false)
+	var shader := Shader.new()
+	shader.code = """
+shader_type canvas_item;
+render_mode unshaded;
+uniform sampler2D opened : filter_linear, repeat_disable;
+uniform vec2 first;
+uniform vec2 across;
+uniform vec2 down;
+void fragment() {
+	vec2 p = first + across * UV.x + down * UV.y;
+	float reveal = texture(opened, p).r;
+	COLOR = vec4(vec3(0.985, 0.993, 1.0), 1.0 - smoothstep(0.03, 0.98, reveal));
+}
+"""
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	fog_visuals.material = mat
+	fog_view.clear()
+	fog_key.clear()
+	sync_fog_view()
 
-var fog_key := []
+func fog_uv(pixel: Vector2) -> Vector2:
+	var ray := camera.project_ray_normal(pixel)
+	var start := camera.project_ray_origin(pixel)
+	var delta := start - ray * (start.y / ray.y) - TerritoryGrid.ORIGIN
+	return (Vector2(delta.x, delta.z) / TerritoryGrid.CELL_SIZE + Vector2(MASK_OFFSET) + Vector2.ONE * 0.5) / MASK_SIZE
+
+func sync_fog_view() -> void:
+	if not is_instance_valid(fog_visuals) or not fog_visuals.visible:
+		return
+	var extent := camera.get_viewport().get_visible_rect().size
+	var key := [camera.global_transform, camera.size, extent]
+	if fog_view == key or extent.x <= 0 or extent.y <= 0:
+		return
+	fog_view = key
+	var first := fog_uv(Vector2.ZERO)
+	var mat := fog_visuals.material as ShaderMaterial
+	mat.set_shader_parameter("first", first)
+	mat.set_shader_parameter("across", fog_uv(Vector2(extent.x, 0)) - first)
+	mat.set_shader_parameter("down", fog_uv(Vector2(0, extent.y)) - first)
 
 func update_fog_overlay() -> void:
 	if not is_instance_valid(fog_visuals):
 		return
 	fog_stage = game.campaign_stage
-	var territory: TerritoryGrid = game.territory
+	var grid: TerritoryGrid = game.territory
 	var opened := []
 	for id: String in regional_campuses:
 		if region_unlocked(id):
 			opened.append(id)
-	var key := [hash(territory.revealed), opened, outer_river_x, outer_river.visible, territory.buildings.size()]
-	if fog_visuals.multimesh != null and key == fog_key:
+	var key := [hash(grid.cells), opened, grid.bridge_site, grid.river_frontier_enabled, game.empty_city_mode]
+	if key == fog_key:
 		return
 	fog_key = key
-	var openings: Array[Rect2] = []
-	var locked: Array[Rect2] = []
-	for id: String in regional_campuses:
+	# Black is sealed, including the texture border sampled outside the world.
+	var mask := Image.create(MASK_SIZE, MASK_SIZE, false, Image.FORMAT_R8)
+	mask.fill(Color.BLACK)
+	var hall := TerritoryGrid.CITY_HALL_SITE
+	mask.fill_rect(Rect2i(hall + MASK_OFFSET - Vector2i(4,4), Vector2i(10,10)), Color.WHITE)
+	if not game.empty_city_mode:
+		mask.fill_rect(Rect2i(MASK_OFFSET, Vector2i(24,22)), Color.WHITE)
+	for row in range(TerritoryGrid.HEIGHT):
+		for col in range(TerritoryGrid.WIDTH):
+			if grid.state_at(col, row) in ["road", "occupied"]:
+				mask.fill_rect(Rect2i(Vector2i(col, row) + MASK_OFFSET - Vector2i(4,4), Vector2i(9,9)), Color.WHITE)
+	if grid.river_frontier_enabled:
+		mask.fill_rect(Rect2i(grid.bridge_site + MASK_OFFSET - Vector2i(3,5), Vector2i(8,11)), Color.WHITE)
+	for id: String in opened:
 		var campus: RegionalCampus = regional_campuses[id]
-		var size := RegionalCampus.rotated_footprint(id)
-		var center := Vector2(campus.position.x, campus.position.z)
-		var area := Rect2(center - size * 0.5, size).grow(4.8)
-		if not id in opened:
-			locked.append(area)
-			continue
-		openings.append(area)
-		var reach: float = campus.size.y * 0.5 + RegionalCampus.ROAD_LENGTH.get(id, 40.0)
-		var end := campus.transform * Vector3(0, 0, reach)
-		openings.append(Rect2(center, Vector2(end.x, end.z) - center).abs().grow(7.2))
-	var cells := PackedVector3Array()
-	var cell := TerritoryGrid.CELL_SIZE
-	var radius := 0.0
-	for limit in fog_forest_limits:
-		radius = maxf(radius, limit)
-	var extent := ceili(radius / cell) + 1
-	var origin := Vector2i(roundi(-TerritoryGrid.ORIGIN.x / cell), roundi(-TerritoryGrid.ORIGIN.z / cell))
-	for row in range(origin.y - extent, origin.y + extent + 1):
-		for col in range(origin.x - extent, origin.x + extent + 1):
-			var pos := territory.cell_world(col, row)
-			var point := Vector2(pos.x, pos.z)
-			var index := int(fposmod(point.angle(), TAU) / TAU * fog_forest_limits.size()) % fog_forest_limits.size()
-			if point.length_squared() > fog_forest_limits[index] * fog_forest_limits[index]:
-				continue
-			var channel := outer_river.visible and absf(pos.x - outer_river_x) < cell and pos.z < 140.0
-			var clear := territory.is_revealed(col, row) or channel
-			for area in openings:
-				if area.has_point(point):
-					clear = true
-					break
-			if clear and not channel:
-				for area in locked:
-					if area.has_point(point) and territory.state_at(col, row) in ["forest", "outside", "free"]:
-						clear = false
-						break
-			if not clear:
-				cells.append(pos)
-	var fog_tile := PlaneMesh.new()
-	fog_tile.size = Vector2(cell, cell)
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color("f7fbff")
-	material.roughness = 1.0
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	fog_tile.material = material
-	var multi := MultiMesh.new()
-	multi.transform_format = MultiMesh.TRANSFORM_3D
-	multi.mesh = box
-	multi.instance_count = cells.size()
-	for i in range(cells.size()):
-		var pos := cells[i]
-		pos.y = 18.0
-		multi.set_instance_transform(i, Transform3D(Basis.IDENTITY, pos))
-	fog_visuals.multimesh = multi
+		var half := campus.size * 0.5
+		var reach: float = half.y + RegionalCampus.ROAD_LENGTH.get(id, 40.0)
+		var inverse := campus.transform.affine_inverse()
+		var mid := Vector2i(roundi((campus.position.x - TerritoryGrid.ORIGIN.x) / TerritoryGrid.CELL_SIZE), roundi((campus.position.z - TerritoryGrid.ORIGIN.z) / TerritoryGrid.CELL_SIZE))
+		var radius := ceili((reach + 20.0) / TerritoryGrid.CELL_SIZE)
+		for y in range(mid.y - radius, mid.y + radius + 1):
+			for x in range(mid.x - radius, mid.x + radius + 1):
+				var local := inverse * grid.cell_world(x, y)
+				var d := (Vector2(local.x, local.z).abs() - half).max(Vector2.ZERO)
+				if d.length() <= 14.4 or (absf(local.x) <= 9.6 and local.z > 0 and local.z <= reach + 4.8):
+					var pixel := Vector2i(x,y) + MASK_OFFSET
+					if Rect2i(1,1,MASK_SIZE-2,MASK_SIZE-2).has_point(pixel):
+						mask.set_pixelv(pixel, Color.WHITE)
+	fog_mask = ImageTexture.create_from_image(mask)
+	(fog_visuals.material as ShaderMaterial).set_shader_parameter("opened", fog_mask)
 
 func territory_visual_buildings_data() -> Array:
 	var result: Array = []
@@ -1953,9 +1956,9 @@ func redraw_territory() -> void:
 	territory_full_redraw_count += 1
 	# Preview only in unexplored land. The actual bridge owns the channel from stage 11.
 	if not game.territory.river_frontier_enabled:
-		river_preview_col = 26
-		for row in game.territory.revealed:
-			river_preview_col = maxi(river_preview_col, row.rfind(true) + 1)
+		river_preview_col = TerritoryGrid.CITY_HALL_SITE.x + 3
+		for row in game.territory.cells:
+			river_preview_col = maxi(river_preview_col, maxi(row.rfind("road"), row.rfind("occupied")) + 1)
 	sync_outer_river()
 	clear_children(territory_visuals)
 	if game.has_city_hall():
@@ -4047,6 +4050,12 @@ func refresh() -> void:
 	stats.visible = false
 	district_label.text = t("district_name")
 	budget_label.text = format_budget_display(game.budget)
+	var font := budget_label.get_theme_font("font")
+	var font_size := 19
+	var room := maxf(49.0, budget_label.size.x)
+	while font_size > 9 and font.get_string_size(budget_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > room:
+		font_size -= 1
+	budget_label.add_theme_font_size_override("font_size", font_size)
 	# Keep the compact top card readable on S21+; the full rating label remains
 	# available in the District sheet.
 	# Same number as the tap-report: the residents' average, not the legacy score.
@@ -4706,6 +4715,10 @@ func update_preview() -> void:
 		preview.queue_free()
 		preview = null
 	clear_children(highlights)
+	if game.campaign_stage == 11 and game.territory.river_frontier_ready() and not game.territory.bridge_built:
+		var site: Vector2i = game.territory.bridge_site
+		for dx in range(2):
+			outline_land_cell(game.territory.cell_world(site.x + dx, site.y), Color("ffcb36"))
 	if selection_kind == "territory":
 		var selected_type := service_type if territory_tool == "service" else territory_tool
 		draw_buildable_hints(selected_type)
@@ -4807,7 +4820,7 @@ func update_preview() -> void:
 		outline(entry.position, Color("a7f384"))
 
 func format_budget_display(value: int) -> String:
-	return str(value))
+	return str(value)
 
 func draw_buildable_hints(type_id: String) -> void:
 	if type_id == "" or highlights == null:
@@ -5306,6 +5319,7 @@ func prof_report() -> Dictionary:
 	return out
 
 func _process(delta: float) -> void:
+	sync_fog_view()
 	var _pt := Time.get_ticks_usec()
 	var _frame_start := _pt
 	update_quest_button(delta)
@@ -6145,13 +6159,11 @@ func update_quest_button(delta: float) -> void:
 		quest_button.icon = TownArt.art({"ambulance":"disease", "fire":"fire", "pizza":"pizza", "police":"police"}.get(quest_id, "star"))
 		quest_button.tooltip_text = tr_text("Мини-квест: ", "Mini quest: ") + quest_title(quest_id)
 	if quest_button.visible:
-		var quest_y: float = maxf(screen.size.y * 0.28, safe_top + 90.0)
-		if region_overview_active and region_overview_button != null:
-			quest_y = maxf(quest_y, region_overview_button.position.y + region_overview_button.size.y + 12.0)
-		quest_button.position = Vector2(screen.size.x - safe_right - 92.0, quest_y)
-		quest_button.pivot_offset = quest_button.size * 0.5
-		var pulse := 1.0 + 0.08 * sin(Time.get_ticks_msec() / 220.0)
-		quest_button.scale = Vector2(pulse, pulse)
+		var quest_y := region_overview_button.position.y + region_overview_button.size.y + 12.0
+		if region_chip_row.visible:
+			quest_y = maxf(quest_y, region_chip_row.get_rect().end.y + 10.0)
+		quest_button.position = Vector2(screen.size.x - safe_right - quest_button.size.x, quest_y)
+		heli_button.position = quest_button.position + Vector2(0, 96)
 
 # One-time, low-key hints: each appears once per device, never while another
 # notice is on screen, and at most one every ~25 seconds.
@@ -8253,7 +8265,7 @@ func _on_budget_card_input(event: InputEvent) -> void:
 	if game.budget <= 0:
 		show_short_notice(tr_text("Монет нет. Нажмите на мэрию — там можно получить поддержку.", "Out of coins. Tap the city hall for support."), 5.0)
 	else:
-		show_short_notice(tr_text("Монеты: %d · доход %+d в минуту", "Coins: %d · income %+d per minute") % [game.budget, game.net_income()], 4.0)
+		show_short_notice(tr_text("Доход в минуту: %+d", "Income per minute: %+d") % game.net_income(), 4.0)
 
 func _on_rating_card_input(event: InputEvent) -> void:
 	var tapped := false

@@ -649,7 +649,8 @@ func build_ui() -> void:
 	for map_button in [audio_button, state_button, orders_button, boosts_button]:
 		map_button.custom_minimum_size = Vector2(68, 62)
 		map_button.add_theme_font_size_override("font_size", 17)
-		map_button.add_theme_stylebox_override("normal", style(Color(0.98, 0.97, 0.94, 0.93), 14))
+		for state_name in ["normal", "hover", "pressed", "focus"]:
+			map_button.add_theme_stylebox_override(state_name, style(PAPER, 14, Color("d5dfe5")))
 	state_button.add_theme_font_size_override("font_size", 15)
 	mission = card(screen)
 	var mission_row := hbox(mission, 14)
@@ -1181,7 +1182,8 @@ var fog_stage := -1
 
 func river_world_x() -> float:
 	if not game.territory.river_frontier_enabled:
-		return TerritoryGrid.ORIGIN.x + (river_preview_col + 0.5) * TerritoryGrid.CELL_SIZE
+		var edge_col: int = game.territory.expansion_cols.y + 1
+		return TerritoryGrid.ORIGIN.x + (float(edge_col) + 0.5) * TerritoryGrid.CELL_SIZE
 	var cols: Vector2i = game.territory.river_cols
 	return TerritoryGrid.ORIGIN.x + (float(cols.x) + float(cols.y)) * 0.5 * TerritoryGrid.CELL_SIZE
 
@@ -1653,7 +1655,7 @@ func update_fog_overlay() -> void:
 			if not clear:
 				cells.append(pos)
 	var box := BoxMesh.new()
-	box.size = Vector3(cell, 1, cell)
+	box.size = Vector3(cell, 0.12, cell)
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color("c2d8ec")
 	material.roughness = 1.0
@@ -1664,9 +1666,8 @@ func update_fog_overlay() -> void:
 	multi.instance_count = cells.size()
 	for i in range(cells.size()):
 		var pos := cells[i]
-		var height := cell * (1.0 + 0.22 * floorf(RegionalFog.hash01(roundi(pos.x), roundi(pos.z)) * 3.0))
-		pos.y = height * 0.5 - 0.3
-		multi.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3(1, height, 1)), pos))
+		pos.y = 0.12
+		multi.set_instance_transform(i, Transform3D(Basis.IDENTITY, pos))
 	fog_visuals.multimesh = multi
 
 func territory_visual_buildings_data() -> Array:

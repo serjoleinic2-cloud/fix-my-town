@@ -861,23 +861,17 @@ func build_ui() -> void:
 	sheet_column.add_theme_constant_override("separation", 10)
 	sheet_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sheet.add_child(sheet_column)
-	navbar = card(screen)
-	var navigation := hbox(navbar, 8)
-	for key in ["district", "build_tab", "services"]:
-		var item := button(navigation, "", select_tab.bind(key))
-		item.custom_minimum_size.y = 90
-		var content := VBoxContainer.new()
-		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		content.offset_top = 7
-		content.offset_bottom = -7
-		content.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		item.add_child(content)
-		var nav_icon: String = str({"district": "district", "build_tab": "build", "services": "services"}[key])
-		icon(content, nav_icon, 46)
-		var caption := label(21, content, "", true)
-		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		caption.name = "Caption"
-		nav_buttons[key] = item
+	# Bottom safe-area anchor; actions live in the district sheet.
+	navbar = PanelContainer.new()
+	navbar.hide()
+	screen.add_child(navbar)
+	var details := Button.new()
+	details.name = "MissionDetails"
+	details.flat = true
+	details.focus_mode = Control.FOCUS_NONE
+	details.pressed.connect(select_tab.bind("district"), CONNECT_DEFERRED)
+	mission.add_child(details)
+	mission.minimum_size_changed.connect(update_layout, CONNECT_DEFERRED)
 	stats = label(20, screen)
 	stats.hide()
 	screen.resized.connect(update_layout)
@@ -978,20 +972,13 @@ func update_layout() -> void:
 	tools.size.x = tools_width
 	quality_legend.position = Vector2(safe_left, tools.position.y + 76)
 	quality_legend.size = Vector2(size_value.x - safe_left - safe_right - tools_width - 16, 150)
-	navbar.position = Vector2(0, size_value.y - safe_bottom - 114)
-	navbar.size = Vector2(size_value.x, 114 + safe_bottom)
-	var nav_style := style(PAPER, 0)
-	nav_style.content_margin_left = safe_left
-	nav_style.content_margin_right = safe_right
-	nav_style.content_margin_bottom = safe_bottom
-	navbar.add_theme_stylebox_override("panel", nav_style)
-	mission.position = Vector2(safe_left, navbar.position.y - 108)
-	mission.size = Vector2(size_value.x - safe_left - HUD_HANDLE_W - 4.0, 88)
-	if game.empty_city_mode:
-		mission.position.y -= 22
-		mission.size.y = 110
+	navbar.position = Vector2(0, size_value.y - safe_bottom)
+	var width := size_value.x - safe_left - safe_right - HUD_HANDLE_W - 4.0
+	mission.size = Vector2(width, 96)
+	mission.size.y = maxf(96, mission.get_combined_minimum_size().y)
+	mission.position = Vector2(safe_left, navbar.position.y - mission.size.y - 10)
 	mission_handle.size = Vector2(HUD_HANDLE_W, mission.size.y)
-	mission_handle.position = Vector2(size_value.x - HUD_HANDLE_W, mission.position.y)
+	mission_handle.position = Vector2(size_value.x - safe_right - HUD_HANDLE_W, mission.position.y)
 	apply_mission_slide()
 	layout_side_notices()
 	if not top_status_embedded:
@@ -1005,7 +992,7 @@ func update_layout() -> void:
 	var fullscreen_menu: bool = selection_kind in ["catalog", "catalog_detail", "catalog_legacy_placement", "land_cell", "grid_house", "grid_upgrade", "grid_road", "district_status", "boosts"]
 	region_overview_button.visible = not fullscreen_menu
 	boosts_button.visible = not fullscreen_menu and selection_kind != "boosts"
-	navbar.visible = not service_mode
+	navbar.hide()
 	harvest_all_button.set_meta("menu_hidden", fullscreen_menu or service_mode)
 	update_harvest_button()
 	hud.visible = not fullscreen_menu and not hud_collapsed
@@ -1126,8 +1113,7 @@ func build_world() -> void:
 	world.add_child(external_location_visuals)
 	build_fog_overlay()
 	build_regional_horizon_fog()
-	# Edge landmarks stay visible above the fog as muted silhouettes, while
-	# remaining non-interactive until their campaign levels are activated.
+	# All campuses share the campaign unlock policy with the map fog.
 	build_external_location_placeholders()
 	if game.empty_city_mode and not game.has_city_hall():
 		create_city_hall_site_guide()
@@ -1167,7 +1153,7 @@ func build_world() -> void:
 	citizen_pool.setup(game, quality, Callable(self, "map_position"), scenery.traffic_controller)
 
 func build_external_location_placeholders() -> void:
-	# The four regional campuses: always-visible base, then access road and
+	# Regional campuses: stage-gated base, then access road and
 	# four parts that appear as the player builds them.
 	if external_location_visuals == null:
 		return
@@ -1190,7 +1176,12 @@ var fog_forest_limits := PackedFloat32Array()
 var outer_river: Node3D
 var outer_river_x := -9999.0
 
+var river_preview_col := 26
+var fog_stage := -1
+
 func river_world_x() -> float:
+	if not game.territory.river_frontier_enabled:
+		return TerritoryGrid.ORIGIN.x + (river_preview_col + 0.5) * TerritoryGrid.CELL_SIZE
 	var cols: Vector2i = game.territory.river_cols
 	return TerritoryGrid.ORIGIN.x + (float(cols.x) + float(cols.y)) * 0.5 * TerritoryGrid.CELL_SIZE
 
@@ -1200,7 +1191,7 @@ func forest_blocked(point: Vector2) -> bool:
 		var index := int(angle / TAU * float(fog_forest_limits.size())) % fog_forest_limits.size()
 		if point.length() > fog_forest_limits[index]:
 			return true
-	if outer_river != null and outer_river.visible and absf(point.x - outer_river_x) < 9.0 and point.y < 140.0:
+	if is_instance_valid(outer_river) and outer_river.visible and absf(point.x - outer_river_x) < 9.0 and point.y < 140.0:
 		return true
 	# Harbour water: the widened river mouth and the sea never get trees.
 	if point.y > 128.0 and absf(point.x - river_world_x()) < 14.0:
@@ -1305,9 +1296,10 @@ func sync_region_events() -> void:
 func sync_outer_river() -> void:
 	# The river does not stop at the revealed edge of the city: it runs north
 	# into the fog and south through the harbour to the sea.
-	var active: bool = game.territory.river_frontier_enabled
+	var active: bool = game.empty_city_mode or game.territory.river_frontier_enabled
 	var x := river_world_x()
-	if outer_river == null:
+	if not is_instance_valid(outer_river):
+		outer_river_x = -9999.0
 		outer_river = Node3D.new()
 		outer_river.name = "OuterRiver"
 		world.add_child(outer_river)
@@ -1325,11 +1317,20 @@ func sync_outer_river() -> void:
 	if changed:
 		rebuild_regional_forest()
 
+func region_unlocked(location_id: String) -> bool:
+	var locations: ExternalLocations = game.external_locations
+	return game.campaign_stage >= locations.road_stage(location_id) or locations.road_built(location_id) or locations.built_count(location_id) > 0
+
 func refresh_regional_campuses() -> void:
 	sync_outer_river()
 	for location_id: String in regional_campuses:
 		var campus: RegionalCampus = regional_campuses[location_id]
 		campus.apply_state(game.campaign_stage, game.external_locations, game.territory)
+		campus.visible = region_unlocked(location_id) and not perf_hidden.get("perf_campuses", false)
+	if fog_stage != game.campaign_stage:
+		update_fog_overlay()
+		if region_overview_active:
+			rebuild_region_chips()
 
 func build_regional_horizon_fog() -> void:
 	# One mist ring around every campus footprint; see regional_fog.gd.
@@ -1592,59 +1593,80 @@ func build_fog_overlay() -> void:
 	fog_visuals.name = "FogOfWar"
 	fog_visuals.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	world.add_child(fog_visuals)
+	fog_visuals.add_to_group("perf_fog")
+	fog_visuals.visible = not perf_hidden.get("perf_fog", false)
 
-func fog_puff_texture() -> GradientTexture2D:
-	if fog_texture == null:
-		var gradient := Gradient.new()
-		gradient.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
-		gradient.colors = PackedColorArray([Color(1, 1, 1, 1.0), Color(1, 1, 1, 0.8), Color(1, 1, 1, 0.0)])
-		fog_texture = GradientTexture2D.new()
-		fog_texture.gradient = gradient
-		fog_texture.fill = GradientTexture2D.FILL_RADIAL
-		fog_texture.fill_from = Vector2(0.5, 0.5)
-		fog_texture.fill_to = Vector2(1.0, 0.5)
-		fog_texture.width = 128
-		fog_texture.height = 128
-	return fog_texture
+var fog_key := []
 
 func update_fog_overlay() -> void:
-	# Soft overlapping puffs instead of hard squares: the fog edge fades
-	# smoothly into the revealed city and looks the same at any zoom.
-	if fog_visuals == null:
+	if not is_instance_valid(fog_visuals):
 		return
-	var transforms: Array[Transform3D] = []
+	fog_stage = game.campaign_stage
 	var territory: TerritoryGrid = game.territory
-	for row in range(TerritoryGrid.HEIGHT):
-		for col in range(TerritoryGrid.WIDTH):
-			if territory.is_revealed(col, row):
+	var opened := []
+	for id: String in regional_campuses:
+		if region_unlocked(id):
+			opened.append(id)
+	var key := [hash(territory.revealed), opened, outer_river_x, outer_river.visible, territory.buildings.size()]
+	if fog_visuals.multimesh != null and key == fog_key:
+		return
+	fog_key = key
+	var openings: Array[Rect2] = []
+	var locked: Array[Rect2] = []
+	for id: String in regional_campuses:
+		var campus: RegionalCampus = regional_campuses[id]
+		var size := RegionalCampus.rotated_footprint(id)
+		var center := Vector2(campus.position.x, campus.position.z)
+		var area := Rect2(center - size * 0.5, size).grow(4.8)
+		if not id in opened:
+			locked.append(area)
+			continue
+		openings.append(area)
+		var reach: float = campus.size.y * 0.5 + RegionalCampus.ROAD_LENGTH.get(id, 40.0)
+		var end := campus.transform * Vector3(0, 0, reach)
+		openings.append(Rect2(center, Vector2(end.x, end.z) - center).abs().grow(7.2))
+	var cells := PackedVector3Array()
+	var cell := TerritoryGrid.CELL_SIZE
+	var radius := 0.0
+	for limit in fog_forest_limits:
+		radius = maxf(radius, limit)
+	var extent := ceili(radius / cell) + 1
+	var origin := Vector2i(roundi(-TerritoryGrid.ORIGIN.x / cell), roundi(-TerritoryGrid.ORIGIN.z / cell))
+	for row in range(origin.y - extent, origin.y + extent + 1):
+		for col in range(origin.x - extent, origin.x + extent + 1):
+			var pos := territory.cell_world(col, row)
+			var point := Vector2(pos.x, pos.z)
+			var index := int(fposmod(point.angle(), TAU) / TAU * fog_forest_limits.size()) % fog_forest_limits.size()
+			if point.length_squared() > fog_forest_limits[index] * fog_forest_limits[index]:
 				continue
-			var edge := false
-			for dy in range(-1, 2):
-				for dx in range(-1, 2):
-					if territory.in_bounds(col + dx, row + dy) and territory.is_revealed(col + dx, row + dy):
-						edge = true
-			if not edge and (col + row) % 2 != 0:
-				continue
-			var jitter := RegionalFog.hash01(col * 7 + 3, row * 11 + 5)
-			var puff_scale := 2.3 + jitter * 0.5
-			var basis := Basis.IDENTITY.scaled(Vector3(puff_scale, 1.0, puff_scale))
-			transforms.append(Transform3D(basis, territory.cell_world(col, row) + Vector3(0, 6.0 + jitter * 1.2, 0)))
+			var channel := outer_river.visible and absf(pos.x - outer_river_x) < cell and pos.z < 140.0
+			var clear := territory.is_revealed(col, row) or channel
+			for area in openings:
+				if area.has_point(point):
+					clear = true
+					break
+			if clear and not channel:
+				for area in locked:
+					if area.has_point(point) and territory.state_at(col, row) in ["forest", "outside", "free"]:
+						clear = false
+						break
+			if not clear:
+				cells.append(pos)
+	var box := BoxMesh.new()
+	box.size = Vector3(cell, 1, cell)
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color("c2d8ec")
+	material.roughness = 1.0
+	box.material = material
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
-	multi.instance_count = transforms.size()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(TerritoryGrid.CELL_SIZE, TerritoryGrid.CELL_SIZE)
-	var material := StandardMaterial3D.new()
-	material.albedo_texture = fog_puff_texture()
-	material.albedo_color = Color(0.97, 0.985, 0.985, 1.0) if game.empty_city_mode else Color(0.93, 0.96, 0.96, 0.92)
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	material.no_depth_test = false
-	plane.material = material
-	multi.mesh = plane
-	for index in range(transforms.size()):
-		multi.set_instance_transform(index, transforms[index])
+	multi.mesh = box
+	multi.instance_count = cells.size()
+	for i in range(cells.size()):
+		var pos := cells[i]
+		var height := cell * (1.0 + 0.22 * floorf(RegionalFog.hash01(roundi(pos.x), roundi(pos.z)) * 3.0))
+		pos.y = height * 0.5 - 0.3
+		multi.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3(1, height, 1)), pos))
 	fog_visuals.multimesh = multi
 
 func territory_visual_buildings_data() -> Array:
@@ -1668,6 +1690,7 @@ func territory_structure_signature_value() -> String:
 		"expansion_cols": territory_data.get("expansion_cols", []),
 		"expansion_rows": territory_data.get("expansion_rows", []),
 		"river_frontier_enabled": territory_data.get("river_frontier_enabled", false),
+		"river_cols": territory_data.get("river_cols", []),
 		"bridge_built": territory_data.get("bridge_built", false),
 		"quality_mode": quality_mode,
 		"language": game.language,
@@ -1920,6 +1943,12 @@ func redraw_territory() -> void:
 	territory_signature = signature
 	territory_building_state_signature = building_state_signature
 	territory_full_redraw_count += 1
+	# Preview only in unexplored land. The actual bridge owns the channel from stage 11.
+	if not game.territory.river_frontier_enabled:
+		river_preview_col = 26
+		for row in game.territory.revealed:
+			river_preview_col = maxi(river_preview_col, row.rfind(true) + 1)
+	sync_outer_river()
 	clear_children(territory_visuals)
 	if game.has_city_hall():
 		for guide_name in ["CityHallSiteGuide", "CityHallSiteLabel"]:
@@ -2124,8 +2153,7 @@ func toggle_region_overview() -> void:
 		region_overview_previous_size = camera.size
 		region_overview_previous_focus = focus_point
 		region_overview_active = true
-		if fog_visuals != null:
-			fog_visuals.visible = false
+
 		camera.size = 430.0
 		set_camera_focus(Vector3(0, 0, 0))
 		region_overview_button.text = "✕"
@@ -2133,8 +2161,7 @@ func toggle_region_overview() -> void:
 		update_layout()
 	else:
 		region_overview_active = false
-		if fog_visuals != null:
-			fog_visuals.visible = true
+
 		camera.size = clampf(region_overview_previous_size, 45.0, 260.0)
 		set_camera_focus(region_overview_previous_focus)
 		update_region_button_badge()
@@ -2160,7 +2187,8 @@ func rebuild_region_chips() -> void:
 	region_goal_label.disabled = str(goal_action.id) == ""
 	update_side_notices()
 	for location_id: String in ExternalLocations.DEFINITIONS:
-		var definition: Dictionary = ExternalLocations.DEFINITIONS[location_id]
+		if not region_unlocked(location_id):
+			continue
 		var total: int = game.external_locations.module_count(location_id)
 		var done: int = game.external_locations.built_count(location_id)
 		var warn := "⚠ " if game.external_locations.event_active(location_id) else ""
@@ -2283,6 +2311,8 @@ func region_short_name(location_id: String) -> String:
 	return location_id
 
 func open_region_sheet(location_id: String) -> void:
+	if not region_unlocked(location_id):
+		return
 	region_selected_id = location_id
 	active_tab = "district"
 	selection_kind = "region"
@@ -4011,21 +4041,12 @@ func refresh() -> void:
 	# Keep the compact top card readable on S21+; the full rating label remains
 	# available in the District sheet.
 	# Same number as the tap-report: the residents' average, not the legacy score.
-	var mood_now: int = int(game.district_happiness_report().get("score", -1))
-	if mood_now < 0:
-		mood_now = game.happiness()
+	var mood_now := game.campaign_mood()
 	rating_label.text = "%d" % mood_now
 	rating_label.add_theme_color_override("font_color", Color("2e9b3a") if mood_now >= 60 else (Color("c98a12") if mood_now >= 35 else Color("c6382c")))
 	rating_label.tooltip_text = tr_text("Радость жителей", "Resident happiness")
 	language_button.text = "EN" if game.language == "ru" else "RU"
-	for key in nav_buttons:
-		var item: Button = nav_buttons[key]
-		item.find_child("Caption", true, false).text = t(key)
-		var active: bool = active_tab == key
-		item.find_child("Caption", true, false).add_theme_color_override("font_color", Color.WHITE if active else INK)
-		item.add_theme_stylebox_override("normal", relief(active))
-		item.add_theme_stylebox_override("hover", relief(active))
-		item.add_theme_stylebox_override("pressed", style(Color("0865b5") if active else Color("dcefff"), 18))
+	# Completion feedback is independent of the district sheet.
 	if game.completed and not completion_observed:
 		completion_left = 3.5
 	completion_observed = game.completed
@@ -4036,11 +4057,14 @@ func refresh() -> void:
 	var mission_symbol := "star" if game.completed else ("drop" if leak_active else ("hammer" if signal_active else "pin"))
 	mission_icon.texture = load("res://assets/icons/ui_" + mission_symbol + ".svg")
 	if game.empty_city_mode:
-		objective.text = tr_text("Этап %d · %s\n%s", "Stage %d · %s\n%s") % [game.campaign_stage, game.campaign_stage_title(), campaign_goal_text(game.campaign_stage)]
-		if game.campaign_crystal_need() > 0:
-			objective.text += tr_text("\nКристаллы ◆: нужно %d, у вас %d", "\nCrystals ◆: need %d, you have %d") % [game.campaign_crystal_need(), game.crystals]
-			if game.campaign_stage_goal_met() and not game.campaign_crystals_ok():
-				objective.text += tr_text("\nЦель готова! Не хватает ◆ %d: победите в мини-игре (больница, полиция, пожарная или пиццерия).", "\nGoal done! Need ◆ %d more: win a mini game (hospital, police, fire station or pizzeria).") % (game.campaign_crystal_need() - game.crystals)
+		var goal := campaign_goal_text(game.campaign_stage)
+		var need := game.campaign_crystal_need()
+		if need > 0 and game.crystals < need and game.campaign_stage_goal_met():
+			goal = tr_text("Нужно ещё %d ◆ из мини-игр", "Earn %d more ◆ in mini games") % (need - game.crystals)
+		objective.text = tr_text("Этап %d", "Stage %d") % game.campaign_stage
+		if need > 0:
+			objective.text += tr_text("  ·  Кристаллы %d/%d", "  ·  Crystals %d/%d") % [game.crystals, need]
+		objective.text += "\n" + goal
 		objective.add_theme_font_size_override("font_size", 16)
 		objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		objective.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -4141,8 +4165,8 @@ func _emit_service_refresh_after_frame(payload: Dictionary, started_usec: int) -
 
 func goal_with_progress(towers: int, mood: int) -> String:
 	var have_towers: int = game.campaign_population_count("business_tower")
-	var have_mood: int = game.happiness()
-	return tr_text("Башни: %d из %d · настроение: %d (нужно не ниже %d)", "Towers: %d of %d · happiness: %d (need at least %d)") % [have_towers, towers, have_mood, mood]
+	var have_mood: int = game.campaign_mood()
+	return tr_text("Башни %d/%d · радость %d/%d", "Towers %d/%d · happiness %d/%d") % [have_towers, towers, have_mood, mood]
 
 func campaign_goal_text(stage: int) -> String:
 	match stage:
@@ -4412,7 +4436,7 @@ func build_sheet() -> void:
 	clear_children(sheet_column)
 	clear_children(mode_switcher)
 	city_problem_timer_label = null
-	configure_building_card_scroll(selection_kind in ["grid_house", "grid_upgrade", "catalog_detail", "region"])
+	configure_building_card_scroll(selection_kind in ["grid_house", "grid_upgrade", "catalog_detail", "region", "district_status"])
 	mode_switcher.hide()
 	sheet.add_theme_stylebox_override("panel", style(PAPER, 22))
 	sheet.visible = selection_kind != "" and selection_kind != "construction_job"
@@ -5294,7 +5318,8 @@ func _process(delta: float) -> void:
 	external_location_elapsed += delta
 	_pt = Time.get_ticks_usec()
 	for campus: RegionalCampus in regional_campuses.values():
-		campus.animate(delta)
+		if campus.visible:
+			campus.animate(delta)
 	pf("campus_animate", _pt)
 	RegionalFog.animate(regional_fog, external_location_elapsed)
 	backup_clock -= delta
@@ -5743,8 +5768,7 @@ func toggle_perf_group(group_name: String, caption: String) -> void:
 	var hide: bool = not perf_hidden.get(group_name, false)
 	perf_hidden[group_name] = hide
 	if group_name == "perf_campuses":
-		for campus in regional_campuses.values():
-			campus.visible = not hide
+		refresh_regional_campuses()
 	else:
 		get_tree().call_group(group_name, "set_visible", not hide)
 	for node in find_children("Perf_" + group_name, "Button", true, false):
@@ -6393,6 +6417,14 @@ func build_orders_sheet() -> void:
 func build_district_sheet() -> void:
 	action_height = 420
 	header(t("district_name"), "mayor")
+	if game.empty_city_mode:
+		label(20, sheet_column, tr_text("Этап %d · %s", "Stage %d · %s") % [game.campaign_stage, game.campaign_stage_title()], true)
+		label(18, sheet_column, campaign_goal_text(game.campaign_stage))
+		if game.campaign_crystal_need() > 0:
+			button(sheet_column, tr_text("Кристаллы: %d из %d  ›", "Crystals: %d of %d  ›") % [game.crystals, game.campaign_crystal_need()], open_orders_sheet)
+	button(sheet_column, t("catalog_title"), open_catalog)
+	if not game.fires.is_empty() or game.legacy_problem_available("leak") or game.legacy_problem_available("signal"):
+		button(sheet_column, t("services"), select_tab.bind("services"), true)
 	var score: float = game.district_quality()
 	var condition := label(24, sheet_column, "● " + quality_name(score) + "  " + quality_trend, true)
 	condition.add_theme_color_override("font_color", quality_color(score) if score >= 0 else INK)

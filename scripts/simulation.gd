@@ -469,6 +469,10 @@ func campaign_stage_title(stage: int = -1) -> String:
 	var index := clampi(value, 1, titles_ru.size() - 1)
 	return titles_ru[index] if language == "ru" else titles_en[index]
 
+func campaign_mood() -> int:
+	var score := int(district_happiness_report().get("score", -1))
+	return score if score >= 0 else happiness()
+
 func campaign_stage_goal_met(stage: int = -1) -> bool:
 	var value := campaign_stage if stage < 0 else stage
 	match value:
@@ -478,10 +482,10 @@ func campaign_stage_goal_met(stage: int = -1) -> bool:
 		4: return campaign_population_count("elite_residence") >= 1
 		5: return campaign_population_count("business_tower") >= 1
 		6: return campaign_population_count("business_tower") >= 2 and campaign_population_count("elite_residence") >= 2 and not logistics_center_entry().is_empty() and logistics_warehouse_count() >= 1
-		7: return campaign_population_count("business_tower") >= 3 and happiness() >= 65
-		8: return campaign_population_count("business_tower") >= 4 and happiness() >= 72
-		9: return campaign_population_count("business_tower") >= 6 and happiness() >= 78
-		10: return campaign_population_count("business_tower") >= 8 and happiness() >= 85
+		7: return campaign_population_count("business_tower") >= 3 and campaign_mood() >= 65
+		8: return campaign_population_count("business_tower") >= 4 and campaign_mood() >= 72
+		9: return campaign_population_count("business_tower") >= 6 and campaign_mood() >= 78
+		10: return campaign_population_count("business_tower") >= 8 and campaign_mood() >= 85
 		11: return territory.river_frontier_ready() and territory.bridge_built
 		12: return farm_module_built(0)
 		13: return farm_module_built(1)
@@ -491,7 +495,7 @@ func campaign_stage_goal_met(stage: int = -1) -> bool:
 		17: return campaign_population_count("fitness_club") >= 1 and campaign_population_count("pizzeria") >= 1
 		18: return campaign_population_count("theatre") >= 1 and campaign_population_count("battery") >= 1
 		19: return campaign_population_count("aquapark") >= 1 and campaign_population_count("amusement_park") >= 1
-		20: return campaign_population_count("heat_plant") >= 1 and happiness() >= 60
+		20: return campaign_population_count("heat_plant") >= 1 and campaign_mood() >= 60
 		_: return false
 
 # Farm chapters 12-15 are built inside the "Ферма" location (its four modules),
@@ -516,12 +520,12 @@ func campaign_stage_progress() -> float:
 		17: return minf(1.0, float(mini(1, campaign_population_count("fitness_club")) + mini(1, campaign_population_count("pizzeria"))) / 2.0)
 		18: return minf(1.0, float(mini(1, campaign_population_count("theatre")) + mini(1, campaign_population_count("battery"))) / 2.0)
 		19: return minf(1.0, float(mini(1, campaign_population_count("aquapark")) + mini(1, campaign_population_count("amusement_park"))) / 2.0)
-		20: return minf(1.0, float(mini(1, campaign_population_count("heat_plant"))) * 0.7 + minf(1.0, float(happiness()) / 60.0) * 0.3)
+		20: return minf(1.0, float(mini(1, campaign_population_count("heat_plant"))) * 0.7 + minf(1.0, float(campaign_mood()) / 60.0) * 0.3)
 		_:
 			var tower_goal := 3 if campaign_stage == 7 else (4 if campaign_stage == 8 else (6 if campaign_stage == 9 else 8))
 			var mood_goal := 65 if campaign_stage == 7 else (72 if campaign_stage == 8 else (78 if campaign_stage == 9 else 85))
 			var tower_progress := minf(1.0, float(campaign_population_count("business_tower")) / float(tower_goal))
-			var mood_progress := minf(1.0, float(happiness()) / float(mood_goal))
+			var mood_progress := minf(1.0, float(campaign_mood()) / float(mood_goal))
 			return tower_progress * 0.8 + mood_progress * 0.2
 
 func campaign_stars_for_time(seconds: float) -> int:
@@ -3467,7 +3471,9 @@ func tick(delta: float, movement_allowed: bool = true, movement_fraction: float 
 			var _t2 := Time.get_ticks_usec()
 			refresh_location_links()
 			_pf("sim_links", _t2)
-			evaluate_campaign_stage()
+			if not campaign_complete_pending:
+				evaluate_campaign_stage()
+				changed = changed or campaign_complete_pending
 		var region_event := external_locations.tick_events(delta)
 		if region_event != "":
 			region_event_log.append(region_event)

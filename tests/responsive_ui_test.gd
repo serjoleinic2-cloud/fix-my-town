@@ -65,7 +65,8 @@ func run() -> void:
 			"Settings and Condition live inside the HUD grid")
 		check(not map_tools.has_node("BusControlRow") and not map_tools.has_node("BusAlignmentSpacer"), "Map has no persistent bus row or spacer")
 		check(map_tools.find_children("*", "Button", true, false).all(func(item): return item.text != "BUS"), "Map has no separate BUS button")
-		check(scene.nav_buttons.keys() == ["district", "build_tab", "services"], "Bottom navigation has no separate bus/transit tab")
+		check(not scene.navbar.visible and scene.nav_buttons.is_empty(), "No duplicate bottom navigation")
+		check(scene.mission.has_node("MissionDetails") and scene.mission.get_global_rect().end.y <= scene.navbar.position.y, "Mission opens details and fits safe area")
 		for language in ["ru", "en"]:
 			scene.game.language = language
 			scene.select_tab("district")

@@ -1,15 +1,17 @@
 extends Node3D
 
-## House visual: transparent art first, readable 3D fallback if the texture is unavailable.
+## House visual: art is preloaded into the APK; fallback is only a last resort.
 @export_range(1, 3) var visual_level: int = 1
 
-var sprite: Sprite3D
+const HOUSE_ART_1: Texture2D = preload("res://assets/town_art/house/house_level_1.png")
+const HOUSE_ART_2: Texture2D = preload("res://assets/town_art/house/house_level_2.png")
+const HOUSE_ART_3: Texture2D = preload("res://assets/town_art/house/house_level_3.png")
 
 func _ready() -> void:
-    var art_path := "res://assets/town_art/house/house_level_%d.png" % clampi(visual_level, 1, 3)
-    var texture := load(art_path) as Texture2D
+    var textures: Array[Texture2D] = [HOUSE_ART_1, HOUSE_ART_2, HOUSE_ART_3]
+    var texture := textures[clampi(visual_level, 1, 3) - 1]
     if texture != null:
-        sprite = Sprite3D.new()
+        var sprite := Sprite3D.new()
         sprite.name = "HouseArt2D"
         sprite.texture = texture
         sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
@@ -22,7 +24,6 @@ func _ready() -> void:
         sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
         add_child(sprite)
     else:
-        push_warning("House art missing, using visible fallback: %s" % art_path)
         _build_visible_house()
 
 func _build_visible_house() -> void:

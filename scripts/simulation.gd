@@ -2028,7 +2028,7 @@ func district_happiness_report(max_age_msec: int = 2000) -> Dictionary:
 		if reasons.size() >= 3:
 			break
 		reasons.append(str(item[0]))
-	var report := {"score": roundi(weighted / float(total)) if total > 0 else -1, "reasons": reasons, "residents": total}
+	var report := {"score": roundi(weighted / float(total)) if total > 0 else happiness(), "reasons": reasons, "residents": total}
 	_happiness_report_cache = {"msec": now, "report": report}
 	return report
 

@@ -100,7 +100,9 @@ func initialize_natural_terrain(start_col: int = 12, start_row: int = 20, visibl
 		for col in range(WIDTH):
 			cells[row][col] = "forest"
 	reset_visibility()
-	configure_river_frontier()
+	river_cols = RIVER_COLS
+	bridge_site = BRIDGE_SITE
+	river_layout_version = RIVER_LAYOUT_VERSION
 	river_frontier_enabled = true
 	reveal_area(start_col, start_row, visible_radius)
 

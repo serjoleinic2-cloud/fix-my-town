@@ -1,6 +1,6 @@
 [gd_scene load_steps=2 format=3]
 
-[ext_resource type="Texture2D" path="res://assets/town_art/house/house_level_1.png" id="1"]
+[ext_resource type="Texture2D" path="res://assets/town_art/house/house_level_1.svg" id="1"]
 
 [node name="ModelWrapper" type="Node3D"]
 

@@ -1,7 +1,15 @@
 [gd_scene load_steps=2 format=3]
 
-[ext_resource type="Script" path="res://scripts/house_art_visual.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/town_art/house/house_level_1.png" id="1"]
 
 [node name="ModelWrapper" type="Node3D"]
-script = ExtResource("1")
-visual_level = 1
+
+[node name="HouseArt2D" type="Sprite3D" parent="."]
+texture = ExtResource("1")
+pixel_size = 0.006
+position = Vector3(0, 3, 0)
+billboard = 1
+shaded = false
+no_depth_test = true
+render_priority = 20
+alpha_cut = 0

@@ -1,6 +1,11 @@
 extends Node3D
 
 const Art = preload("res://scripts/art.gd")
+const HOUSE_ART_PATHS := [
+	"res://assets/town_art/house/house_level_1.png",
+	"res://assets/town_art/house/house_level_2.png",
+	"res://assets/town_art/house/house_level_3.png"
+]
 @export var visual_type: String = "house"
 @export var alternate: bool = false
 @export_range(1, 3) var visual_level: int = 1
@@ -24,6 +29,7 @@ func _ready() -> void:
 	if visual_type == "house":
 		house(seed_value)
 		rotation.y = (seed_value % 4) * PI / 2
+		add_house_art_overlay()
 	elif visual_type == "ruins":
 		ruins(seed_value)
 	elif visual_type == "shanty":
@@ -164,6 +170,28 @@ func _process(delta: float) -> void:
 				police_helicopter.visible = false
 				helicopter_state = "waiting"
 				helicopter_timer = helicopter_rng.randf_range(25.0, 55.0)
+
+func add_house_art_overlay() -> void:
+	if visual_level < 1 or visual_level > HOUSE_ART_PATHS.size():
+		return
+	var texture := ResourceLoader.load(HOUSE_ART_PATHS[visual_level - 1]) as Texture2D
+	if texture == null:
+		push_warning("House art overlay unavailable; procedural house remains visible")
+		return
+	var sprite := Sprite3D.new()
+	sprite.name = "HouseArtOverlay"
+	sprite.texture = texture
+	sprite.transparent = true
+	sprite.double_sided = true
+	sprite.shaded = false
+	sprite.no_depth_test = true
+	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+	sprite.render_priority = 30
+	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	sprite.pixel_size = 0.0048
+	sprite.position = Vector3(0, 3.2, 0)
+	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	add_child(sprite)
 
 func house(seed_value: int) -> void:
 	var lift := (visual_level - 1) * 1.5

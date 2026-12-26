@@ -1,5 +1,6 @@
 extends Node3D
 
+const Art = preload("res://scripts/art.gd")
 ## House visual: art is preloaded into the APK; fallback is only a last resort.
 @export_range(1, 3) var visual_level: int = 1
 
@@ -8,6 +9,7 @@ const HOUSE_ART_2: Texture2D = preload("res://assets/town_art/house/house_level_
 const HOUSE_ART_3: Texture2D = preload("res://assets/town_art/house/house_level_3.png")
 
 func _ready() -> void:
+    _add_exact_2x2_foundation()
     var textures: Array[Texture2D] = [HOUSE_ART_1, HOUSE_ART_2, HOUSE_ART_3]
     var texture := textures[clampi(visual_level, 1, 3) - 1]
     if texture != null:
@@ -26,6 +28,16 @@ func _ready() -> void:
         add_child(sprite)
     else:
         _build_visible_house()
+
+func _add_exact_2x2_foundation() -> void:
+    # One house occupies four 4.8m cells. The border is aligned to the
+    # world grid, not to the generated art texture.
+    var half := 4.8
+    var edge := Color("d6c9a9")
+    Art.box(self, Vector3(0, 0.12, -half), Vector3(9.6, 0.10, 0.14), edge)
+    Art.box(self, Vector3(0, 0.12, half), Vector3(9.6, 0.10, 0.14), edge)
+    Art.box(self, Vector3(-half, 0.12, 0), Vector3(0.14, 0.10, 9.6), edge)
+    Art.box(self, Vector3(half, 0.12, 0), Vector3(0.14, 0.10, 9.6), edge)
 
 func _build_visible_house() -> void:
     var body := MeshInstance3D.new()

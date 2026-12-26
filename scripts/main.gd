@@ -1510,7 +1510,7 @@ func update_fire_visuals() -> void:
 			var badge := Sprite3D.new()
 			badge.name = "PremiumFireBadge"
 			badge.texture = load("res://assets/town_art/problems/problem_fire.png")
-			badge.pixel_size = 0.055
+			badge.pixel_size = 0.036
 			badge.position = Vector3(0, 7.0, 0.08)
 			badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 			badge.no_depth_test = true
@@ -3012,7 +3012,7 @@ func update_city_problem_visuals() -> void:
 		if marker == null or not is_instance_valid(marker):
 			marker = Sprite3D.new()
 			marker.name = "CityProblem_" + str(problem_id)
-			marker.pixel_size = 0.055
+			marker.pixel_size = 0.036
 			marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 			marker.no_depth_test = true
 			marker.render_priority = 80

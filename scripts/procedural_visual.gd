@@ -213,7 +213,8 @@ func add_house_art_overlay() -> void:
 	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
 	sprite.render_priority = 30
 	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-	sprite.pixel_size = 0.0048
+	# Keep the house about 7.4 world units wide whatever resolution the art has.
+	sprite.pixel_size = 7.4 / float(maxi(texture.get_width(), 1))
 	sprite.position = Vector3(0, 3.2, 0)
 	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(sprite)

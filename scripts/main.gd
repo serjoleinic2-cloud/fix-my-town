@@ -6537,7 +6537,7 @@ func build_grid_house_sheet() -> void:
 				var supplied_by_center: bool = not logistics_center.is_empty() and game.territory.road_distance_between_buildings(logistics_center, entry, game.logistics_center_range()) >= 0
 				label(18, sheet_column, tr_text("Связь с центром: %s · объектов вокруг: %d", "Connected to center: %s · nearby buildings: %d") % [tr_text("есть", "yes") if supplied_by_center else tr_text("нет", "no"), game.logistics_covered_buildings(entry.instance_id).size()]).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			var next_price: int = Catalog.level_data(entry.type_id, entry.level).upgrade_cost
-			var next_crystals: int = game.upgrade_crystal_cost(entry.level)
+			var next_crystals: int = 0 if entry.type_id == "house" else game.upgrade_crystal_cost(entry.level)
 			var improve := button(sheet_column, tr_text("Улучшить · %d", "Upgrade · %d") % next_price, func():
 				selection_kind = "grid_upgrade"
 				refresh(), true)
@@ -6605,14 +6605,14 @@ func build_grid_house_sheet() -> void:
 	if not narrow_screen:
 		row = hbox(sheet_column)
 	var price: int = Catalog.level_data("house", entry.level).upgrade_cost
-	var crystal_price: int = game.upgrade_crystal_cost(entry.level)
+	var crystal_price: int = 0 if entry.type_id == "house" else game.upgrade_crystal_cost(entry.level)
 	var improve := button(sheet_column if narrow_screen else row, tr_text("Улучшить · %d", "Upgrade · %d") % price if entry.level < 3 else tr_text("Максимум", "Maximum"), func():
 		selection_kind = "grid_upgrade"
 		refresh(), true)
 	improve.name = "UpgradeButton"
 	var next_house_stage_unlocked: bool = not game.empty_city_mode or game.campaign_stage > entry.level
 	if entry.level < 3:
-		improve.text = tr_text("Улучшить · %d · ◆%d", "Upgrade · %d · ◆%d") % [price, crystal_price]
+		improve.text = tr_text("Улучшить · %d", "Upgrade · %d") % price if entry.type_id == "house" else tr_text("Улучшить · %d · ◆%d", "Upgrade · %d · ◆%d") % [price, crystal_price]
 	improve.disabled = grid_ruined or bool(entry.get("shanty", false)) or entry.level >= 3 or game.crystals < crystal_price or game.construction_busy() or not next_house_stage_unlocked
 	if grid_ruined:
 		label(18, sheet_column, tr_text("Руины нельзя улучшать. Сначала восстановите дом.", "Ruins cannot be upgraded. Rebuild the home first.")).add_theme_color_override("font_color", Color("b35b49"))
@@ -6734,9 +6734,9 @@ func build_building_sheet() -> void:
 	var improve_parent: Node = sheet_column if narrow_screen else action_row
 	var improve := button(improve_parent, tr_text("Улучшить · %d", "Upgrade · %d") % game.upgrade_cost(selected) if level_value < 3 else tr_text("Максимум", "Maximum"), begin_upgrade, true)
 	improve.name = "UpgradeButton"
-	var legacy_crystals := game.upgrade_crystal_cost(level_value)
+	var legacy_crystals := 0 if kind == "house" else game.upgrade_crystal_cost(level_value)
 	if level_value < 3:
-		improve.text = tr_text("Улучшить · %d · ◆%d", "Upgrade · %d · ◆%d") % [game.upgrade_cost(selected), legacy_crystals]
+		improve.text = tr_text("Улучшить · %d", "Upgrade · %d") % game.upgrade_cost(selected) if kind == "house" else tr_text("Улучшить · %d · ◆%d", "Upgrade · %d · ◆%d") % [game.upgrade_cost(selected), legacy_crystals]
 	improve.disabled = legacy_ruined or level_value >= 3 or game.crystals < legacy_crystals or game.construction_busy()
 	if legacy_ruined:
 		label(18, sheet_column, tr_text("Руины нельзя улучшать. Сначала восстановите дом.", "Ruins cannot be upgraded. Rebuild the home first.")).add_theme_color_override("font_color", Color("b35b49"))
@@ -8315,8 +8315,9 @@ func build_upgrade_sheet() -> void:
 	label(22, sheet_column, building_effect(kind, mini(3, level_value + 1)))
 	var changes: Dictionary = game.project_change(selected)
 	label(20, sheet_column, change_summary(changes))
-	var crystal_price := game.upgrade_crystal_cost(level_value)
-	var confirm := button(sheet_column, tr_text("Улучшить · %d · ◆%d", "Upgrade · %d · ◆%d") % [game.upgrade_cost(selected), crystal_price], confirm_upgrade.bind(selected, kind, level_value), true)
+	var crystal_price := 0 if kind == "house" else game.upgrade_crystal_cost(level_value)
+	var confirm_label := tr_text("Улучшить · %d", "Upgrade · %d") % game.upgrade_cost(selected) if kind == "house" else tr_text("Улучшить · %d · ◆%d", "Upgrade · %d · ◆%d") % [game.upgrade_cost(selected), crystal_price]
+	var confirm := button(sheet_column, confirm_label, confirm_upgrade.bind(selected, kind, level_value), true)
 	confirm.name = "ConfirmUpgrade"
 	confirm.disabled = game.upgrade_cost(selected) <= 0 or game.budget < game.upgrade_cost(selected) or game.crystals < crystal_price
 	if game.crystals < crystal_price:

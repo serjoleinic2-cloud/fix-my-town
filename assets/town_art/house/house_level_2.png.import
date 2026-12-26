@@ -2,12 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cm8x6ojvr1ua3"
-valid=false
+uid="uid://xjs504viglg7"
+path="res://.godot/imported/house_level_2.png-ee5f6885edd0036d8253c5573a865733.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://assets/town_art/house/house_level_2.png"
+dest_files=["res://.godot/imported/house_level_2.png-ee5f6885edd0036d8253c5573a865733.ctex"]
 
 [params]
 

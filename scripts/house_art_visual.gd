@@ -18,7 +18,7 @@ func _ready() -> void:
         sprite.texture = texture
         sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
         var level_scale := [1.0, 1.18, 1.38][clampi(visual_level, 1, 3) - 1]
-        sprite.pixel_size = 0.0105 * level_scale
+        sprite.pixel_size = 0.0125 * level_scale
         sprite.position = Vector3(0, 3.25 + float(clampi(visual_level, 1, 3) - 1) * 0.35, 0)
         sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
         sprite.shaded = false

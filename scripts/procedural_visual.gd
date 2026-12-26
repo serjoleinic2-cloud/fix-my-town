@@ -211,6 +211,11 @@ func add_house_art_overlay() -> bool:
 		Art.box(self, Vector3(0, 0.12, half), Vector3(9.6, 0.10, 0.14), edge)
 		Art.box(self, Vector3(-half, 0.12, 0), Vector3(0.14, 0.10, 9.6), edge)
 		Art.box(self, Vector3(half, 0.12, 0), Vector3(0.14, 0.10, 9.6), edge)
+		# The lot itself is authoritative; add a fence exactly on its 2x2 perimeter.
+		Art.fence(self, Vector3(0, 0, -4.55), 9.1)
+		Art.fence(self, Vector3(0, 0, 4.55), 9.1)
+		Art.fence(self, Vector3(-4.55, 0, 0), 9.1, PI / 2.0)
+		Art.fence(self, Vector3(4.55, 0, 0), 9.1, PI / 2.0)
 	var sprite := Sprite3D.new()
 	sprite.name = "HouseArtOverlay"
 	sprite.texture = texture
@@ -221,7 +226,7 @@ func add_house_art_overlay() -> bool:
 	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
 	sprite.render_priority = 30
 	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-	sprite.pixel_size = 0.0125 * [1.18, 1.18, 1.38][level - 1]
+	sprite.pixel_size = 0.0125 * [1.30, 1.18, 1.38][level - 1]
 	# The PNG includes an isometric ground diamond below its visual centre.
 	# Anchor that diamond to the 2x2 plot centre instead of anchoring the canvas.
 	var ground_anchor_y := 1.70 + float(level - 1) * 0.35

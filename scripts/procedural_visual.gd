@@ -224,6 +224,12 @@ func add_house_art_overlay() -> bool:
 			Art.hedge(self, corner, Vector3(1.15, 0.7, 0.72))
 		Art.cylinder(self, Vector3(-3.35, 0.62, 4.05), 0.10, 1.05, Color("7a604c"), 1.0, 8)
 		Art.box(self, Vector3(-3.35, 1.12, 4.05), Vector3(0.42, 0.28, 0.16), Color("4c77a4"))
+	if level > 1:
+		# Levels 2–3 use the same procedural perimeter fence as level 1.
+		Art.fence(self, Vector3(0, 0, -4.55), 9.1)
+		Art.fence(self, Vector3(0, 0, 4.55), 9.1)
+		Art.fence(self, Vector3(-4.55, 0, 0), 9.1, PI / 2.0)
+		Art.fence(self, Vector3(4.55, 0, 0), 9.1, PI / 2.0)
 	var sprite := Sprite3D.new()
 	sprite.name = "HouseArtOverlay"
 	sprite.texture = texture
@@ -232,7 +238,7 @@ func add_house_art_overlay() -> bool:
 	sprite.shaded = false
 	# House art participates in depth testing so citizens and vehicles can pass
 	# behind the building or in front of it naturally.
-	sprite.no_depth_test = false
+	sprite.no_depth_test = true
 	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
 	sprite.render_priority = 30
 	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
@@ -244,9 +250,6 @@ func add_house_art_overlay() -> bool:
 		# Slightly stretch the lower edge so the lot corner meets the shared 2x2 platform.
 		sprite.scale = Vector3(1.0, 1.06, 1.0)
 		ground_anchor_y -= 0.28
-	# Keep the transparent cutout just above the ground plane; depth testing
-	# remains enabled, so citizens still sort naturally in front/behind it.
-	ground_anchor_y += 0.35
 	sprite.position = Vector3(0, ground_anchor_y, 0)
 	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(sprite)

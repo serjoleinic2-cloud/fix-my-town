@@ -2078,12 +2078,23 @@ func redraw_territory() -> void:
 		record.position = position
 		record.level = int(entry.get("level", 1))
 		var base_color := quality_color(game.record_quality(record).score) if quality_mode else Color("91a66f")
-		for dy in range(int(entry.height)):
-			for dx in range(int(entry.width)):
+		var footprint_w := int(entry.width)
+		var footprint_h := int(entry.height)
+		var footprint_has_road := false
+		for dy in range(footprint_h):
+			for dx in range(footprint_w):
 				if game.territory.state_at(entry.col + dx, entry.row + dy) == "road":
-					continue
-				var offset: Vector3 = game.territory.cell_world(entry.col + dx, entry.row + dy) - position
-				Art.box(object, offset + Vector3(0, 0.14, 0), Vector3(TerritoryGrid.CELL_SIZE - 0.2, 0.12, TerritoryGrid.CELL_SIZE - 0.2), base_color)
+					footprint_has_road = true
+		# One continuous base prevents 2x2 buildings from showing a cross-shaped seam.
+		if footprint_w * footprint_h > 1 and not footprint_has_road:
+			Art.box(object, Vector3(0, 0.14, 0), Vector3(footprint_w * TerritoryGrid.CELL_SIZE - 0.2, 0.12, footprint_h * TerritoryGrid.CELL_SIZE - 0.2), base_color)
+		else:
+			for dy in range(footprint_h):
+				for dx in range(footprint_w):
+					if game.territory.state_at(entry.col + dx, entry.row + dy) == "road":
+						continue
+					var offset: Vector3 = game.territory.cell_world(entry.col + dx, entry.row + dy) - position
+					Art.box(object, offset + Vector3(0, 0.14, 0), Vector3(TerritoryGrid.CELL_SIZE - 0.2, 0.12, TerritoryGrid.CELL_SIZE - 0.2), base_color)
 		if quality_mode:
 			add_neon_outline(tile_visuals, entry, position, base_color)
 	RegionalFog.build_forest(tile_visuals, forest_points)

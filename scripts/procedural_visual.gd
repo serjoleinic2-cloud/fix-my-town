@@ -238,6 +238,10 @@ func add_house_art_overlay() -> bool:
 	# The PNG includes an isometric ground diamond below its visual centre.
 	# Anchor that diamond to the 2x2 plot centre instead of anchoring the canvas.
 	var ground_anchor_y := 1.70 + float(level - 1) * 0.35
+	if level == 2:
+		# Slightly stretch the lower edge so the lot corner meets the shared 2x2 platform.
+		sprite.scale = Vector3(1.0, 1.06, 1.0)
+		ground_anchor_y -= 0.28
 	sprite.position = Vector3(0, ground_anchor_y, 0)
 	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(sprite)

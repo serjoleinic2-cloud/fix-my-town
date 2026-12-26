@@ -1456,16 +1456,26 @@ func incident_building_exists(building_id: String) -> bool:
 	return false
 
 func city_problem_marker_texture(kind: String) -> Texture2D:
-	var path: String = str({
-		"leak": "res://assets/icons/problem_leak.svg",
-		"supply": "res://assets/icons/problem_supply.svg",
-		"electricity": "res://assets/icons/problem_electricity.svg",
-		"disease": "res://assets/icons/problem_disease.svg",
-		"traffic_jam": "res://assets/icons/problem_traffic.svg",
-		"neglect": "res://assets/icons/problem_repair.svg",
-		"strike": "res://assets/icons/problem_strike.svg",
-	}.get(kind, "res://assets/icons/problem_marker.svg"))
-	return load(path) as Texture2D
+	var png_name: String = str({
+		"fire": "problem_fire.png",
+		"leak": "problem_leak.png",
+		"supply": "problem_supply.png",
+		"electricity": "problem_electricity.png",
+		"disease": "problem_disease.png",
+		"traffic_jam": "problem_traffic.png",
+		"neglect": "problem_repair.png",
+		"strike": "problem_strike.png",
+	}.get(kind, "problem_repair.png"))
+	var premium := load("res://assets/town_art/problems/" + png_name) as Texture2D
+	if premium != null:
+		return premium
+	var fallback_name: String = str({
+		"leak": "problem_leak.svg", "supply": "problem_supply.svg",
+		"electricity": "problem_electricity.svg", "disease": "problem_disease.svg",
+		"traffic_jam": "problem_traffic.svg", "neglect": "problem_repair.svg",
+		"strike": "problem_strike.svg",
+	}.get(kind, "problem_marker.svg"))
+	return load("res://assets/icons/" + fallback_name) as Texture2D
 
 func update_fire_visuals() -> void:
 	for identifier in fire_markers.keys():
@@ -1494,6 +1504,7 @@ func update_fire_visuals() -> void:
 			flame.pixel_size = 0.038
 			flame.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 			flame.no_depth_test = true
+			flame.render_priority = 80
 			marker.add_child(flame)
 			flame.play("fire")
 			var footprint := Vector2(9.0, 9.0)
@@ -2995,6 +3006,7 @@ func update_city_problem_visuals() -> void:
 			marker.pixel_size = 0.055
 			marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 			marker.no_depth_test = true
+			marker.render_priority = 80
 			world.add_child(marker)
 			problem_markers[str(problem_id)] = marker
 		if str(marker.get_meta("incident_type", "")) != kind:
@@ -3002,7 +3014,8 @@ func update_city_problem_visuals() -> void:
 		marker.set_meta("incident_id", str(problem_id))
 		marker.set_meta("building_id", target_id)
 		marker.set_meta("incident_type", kind)
-		marker.position = game.building_world_for_id(target_id) + Vector3(0, 5.6 + sin(elapsed * 2.4) * 0.14, 0)
+		# Keep the badge clearly above even the tallest level-3 roof.
+		marker.position = game.building_world_for_id(target_id) + Vector3(0, 7.0 + sin(elapsed * 2.4) * 0.14, 0)
 		marker.modulate = Color.WHITE
 		active_ids[str(problem_id)] = true
 		if not notified_problem_ids.has(str(problem_id)):

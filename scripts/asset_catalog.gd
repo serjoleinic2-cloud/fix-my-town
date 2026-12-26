@@ -6,7 +6,7 @@ const TYPES = {
 	"city_hall": {"icon": "res://assets/icons/city_hall.svg", "scene": "res://scenes/visuals/city_hall.tscn", "cost": 180, "footprint": Vector2(9, 9)},
 	"elite_residence": {"icon": "res://assets/icons/elite_residence.svg", "scene": "res://scenes/visuals/elite_residence.tscn", "cost": 1200, "income": 36, "residents": 30, "footprint": Vector2(9.6, 9.6)},
 	"business_tower": {"icon": "res://assets/icons/business_tower.svg", "scene": "res://scenes/visuals/business_tower.tscn", "cost": 2400, "income": 90, "residents": 80, "footprint": Vector2(9.6, 9.6)},
-	"house": {"icon": "res://assets/icons/house.svg", "scene": "res://scenes/visuals/house.tscn", "cost": 80, "footprint": Vector2(9, 9)},
+	"house": {"icon": "res://assets/icons/house.svg", "scene": "res://scenes/visuals/house.tscn", "cost": 80, "footprint": Vector2(9.6, 9.6)},
 	"ruins": {"scene": "res://scenes/visuals/ruins.tscn", "cost": 0, "footprint": Vector2(9, 9)},
 	"empty": {"scene": "res://scenes/visuals/empty.tscn", "cost": 0, "footprint": Vector2(9, 9)},
 	"bus_depot": {"icon": "res://assets/icons/bus_depot.svg", "scene": "res://scenes/visuals/bus_depot.tscn", "cost": 600, "income": 0, "footprint": Vector2(9.6, 9.6)},

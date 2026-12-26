@@ -2,9 +2,9 @@ extends Node3D
 
 const Art = preload("res://scripts/art.gd")
 const HOUSE_ART_PATHS := [
-	"res://assets/town_art/house/house_level_1.png",
-	"res://assets/town_art/house/house_level_2.png",
-	"res://assets/town_art/house/house_level_3.png"
+	"res://assets/town_art/house/house_level_1.b64",
+	"res://assets/town_art/house/house_level_2.b64",
+	"res://assets/town_art/house/house_level_3.b64"
 ]
 @export var visual_type: String = "house"
 @export var alternate: bool = false
@@ -171,10 +171,23 @@ func _process(delta: float) -> void:
 				helicopter_state = "waiting"
 				helicopter_timer = helicopter_rng.randf_range(25.0, 55.0)
 
+func _load_house_art(path: String) -> Texture2D:
+	if not FileAccess.file_exists(path):
+		return null
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return null
+	var encoded := file.get_as_text().strip_edges()
+	var bytes := Marshalls.base64_to_raw(encoded)
+	var image := Image.new()
+	if image.load_png_from_buffer(bytes) != OK:
+		return null
+	return ImageTexture.create_from_image(image)
+
 func add_house_art_overlay() -> void:
 	if visual_level < 1 or visual_level > HOUSE_ART_PATHS.size():
 		return
-	var texture := ResourceLoader.load(HOUSE_ART_PATHS[visual_level - 1]) as Texture2D
+	var texture := _load_house_art(HOUSE_ART_PATHS[visual_level - 1])
 	if texture == null:
 		push_warning("House art overlay unavailable; procedural house remains visible")
 		return

@@ -221,7 +221,7 @@ func add_house_art_overlay() -> bool:
 	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
 	sprite.render_priority = 30
 	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-	sprite.pixel_size = 0.0125 * [1.0, 1.18, 1.38][level - 1]
+	sprite.pixel_size = 0.0125 * [1.18, 1.18, 1.38][level - 1]
 	# The PNG includes an isometric ground diamond below its visual centre.
 	# Anchor that diamond to the 2x2 plot centre instead of anchoring the canvas.
 	var ground_anchor_y := 1.70 + float(level - 1) * 0.35

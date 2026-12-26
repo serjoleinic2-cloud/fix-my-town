@@ -216,6 +216,14 @@ func add_house_art_overlay() -> bool:
 		Art.fence(self, Vector3(0, 0, 4.55), 9.1)
 		Art.fence(self, Vector3(-4.55, 0, 0), 9.1, PI / 2.0)
 		Art.fence(self, Vector3(4.55, 0, 0), 9.1, PI / 2.0)
+		# Small yard details fill the unused corners without changing the footprint.
+		var path_color := Color("d7c6a5")
+		Art.box(self, Vector3(0, 0.09, 4.0), Vector3(1.25, 0.12, 1.25), path_color)
+		Art.box(self, Vector3(0, 0.09, 4.55), Vector3(1.25, 0.12, 0.35), path_color)
+		for corner in [Vector3(-3.65, 0.35, -3.55), Vector3(3.65, 0.35, -3.55), Vector3(-3.65, 0.35, 3.25), Vector3(3.65, 0.35, 3.25)]:
+			Art.hedge(self, corner, Vector3(1.15, 0.7, 0.72))
+		Art.cylinder(self, Vector3(-3.35, 0.62, 4.05), 0.10, 1.05, Color("7a604c"), 1.0, 8)
+		Art.box(self, Vector3(-3.35, 1.12, 4.05), Vector3(0.42, 0.28, 0.16), Color("4c77a4"))
 	var sprite := Sprite3D.new()
 	sprite.name = "HouseArtOverlay"
 	sprite.texture = texture

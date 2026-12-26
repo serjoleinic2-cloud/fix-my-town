@@ -1507,6 +1507,15 @@ func update_fire_visuals() -> void:
 			flame.render_priority = 80
 			marker.add_child(flame)
 			flame.play("fire")
+			var badge := Sprite3D.new()
+			badge.name = "PremiumFireBadge"
+			badge.texture = load("res://assets/town_art/problems/problem_fire.png")
+			badge.pixel_size = 0.055
+			badge.position = Vector3(0, 7.0, 0.08)
+			badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			badge.no_depth_test = true
+			badge.render_priority = 80
+			marker.add_child(badge)
 			var footprint := Vector2(9.0, 9.0)
 			var entry: Dictionary = game.territory.building_by_id(identifier)
 			if not entry.is_empty():

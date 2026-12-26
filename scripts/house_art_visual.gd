@@ -9,7 +9,8 @@ const HOUSE_ART_2: Texture2D = preload("res://assets/town_art/house/house_level_
 const HOUSE_ART_3: Texture2D = preload("res://assets/town_art/house/house_level_3.png")
 
 func _ready() -> void:
-    _add_exact_2x2_foundation()
+    if visual_level == 1:
+        _add_exact_2x2_foundation()
     var textures: Array[Texture2D] = [HOUSE_ART_1, HOUSE_ART_2, HOUSE_ART_3]
     var texture := textures[clampi(visual_level, 1, 3) - 1]
     if texture != null:

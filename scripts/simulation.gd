@@ -2296,7 +2296,7 @@ func start_grid_upgrade(identifier: String) -> bool:
 	if entry.is_empty() or entry.has("legacy_plot") or not Catalog.LEVELS.has(entry.type_id) or is_ruined(identifier) or bool(entry.get("shanty", false)) or not logistics_upgrade_allowed(entry):
 		return false
 	var level_value := int(entry.get("level", 1))
-	if empty_city_mode and campaign_stage <= level_value:
+	if empty_city_mode and campaign_stage <= level_value and entry.type_id != "house":
 		return false
 	var price: int = Catalog.level_data(entry.type_id, level_value).upgrade_cost
 	var crystal_price := 0 if str(entry.type_id) == "house" else upgrade_crystal_cost(level_value)
@@ -2751,7 +2751,7 @@ func upgrade_grid_house(identifier: String, reserved: bool = false) -> bool:
 	if entry.is_empty() or entry.has("legacy_plot") or is_ruined(identifier) or not Catalog.LEVELS.has(entry.type_id) or bool(entry.get("shanty", false)) or not logistics_upgrade_allowed(entry):
 		return false
 	var level_value := int(entry.get("level", 1))
-	if empty_city_mode and campaign_stage <= level_value:
+	if empty_city_mode and campaign_stage <= level_value and entry.type_id != "house":
 		return false
 	var price: int = Catalog.level_data(entry.type_id, level_value).upgrade_cost
 	if level_value >= 3 or price <= 0 or (not reserved and budget < price):

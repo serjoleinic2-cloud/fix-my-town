@@ -2299,7 +2299,7 @@ func start_grid_upgrade(identifier: String) -> bool:
 	if empty_city_mode and campaign_stage <= level_value:
 		return false
 	var price: int = Catalog.level_data(entry.type_id, level_value).upgrade_cost
-	var crystal_price := upgrade_crystal_cost(level_value)
+	var crystal_price := 0 if str(entry.type_id) == "house" else upgrade_crystal_cost(level_value)
 	if level_value >= 3 or price <= 0 or budget < price or crystals < crystal_price:
 		return false
 	return _start_construction({"kind": "upgrade_grid", "type_id": entry.type_id, "identifier": identifier,
@@ -2309,7 +2309,7 @@ func start_legacy_upgrade(index: int) -> bool:
 	var identifier := "pine_district_legacy_%d" % index
 	if index < 0 or index >= 24:
 		return false
-	var crystal_price := upgrade_crystal_cost(building_level(index))
+	var crystal_price := 0 if buildings[index] == "house" else upgrade_crystal_cost(building_level(index))
 	if construction_busy() or upgrade_cost(index) <= 0 or budget < upgrade_cost(index) or crystals < crystal_price or is_ruined(identifier):
 		return false
 	return _start_construction({"kind": "upgrade_legacy", "type_id": buildings[index], "index": index,

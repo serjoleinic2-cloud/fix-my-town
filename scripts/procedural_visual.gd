@@ -27,9 +27,9 @@ func _ready() -> void:
 	call_deferred("set_night", Art.night_on)
 	var seed_value := absi(str(get_parent().get_parent().get("instance_id")).hash())
 	if visual_type == "house":
-		house(seed_value)
-		rotation.y = (seed_value % 4) * PI / 2
-		add_house_art_overlay()
+		if not add_house_art_overlay():
+			house(seed_value)
+			rotation.y = (seed_value % 4) * PI / 2
 	elif visual_type == "ruins":
 		ruins(seed_value)
 	elif visual_type == "shanty":
@@ -196,13 +196,13 @@ func _load_house_art(path: String) -> Texture2D:
 	house_art_cache[path] = texture
 	return texture
 
-func add_house_art_overlay() -> void:
+func add_house_art_overlay() -> bool:
 	if visual_level < 1 or visual_level > HOUSE_ART_PATHS.size():
-		return
+		return false
 	var texture := _load_house_art(HOUSE_ART_PATHS[visual_level - 1])
 	if texture == null:
-		push_warning("House art overlay unavailable; procedural house remains visible")
-		return
+		push_warning("House art unavailable; procedural house used instead")
+		return false
 	var sprite := Sprite3D.new()
 	sprite.name = "HouseArtOverlay"
 	sprite.texture = texture
@@ -215,9 +215,10 @@ func add_house_art_overlay() -> void:
 	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 	# Keep the house about 7.4 world units wide whatever resolution the art has.
 	sprite.pixel_size = 7.4 / float(maxi(texture.get_width(), 1))
-	sprite.position = Vector3(0, 3.2, 0)
+	sprite.position = Vector3(0, 2.6, 0)
 	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(sprite)
+	return true
 
 func house(seed_value: int) -> void:
 	var lift := (visual_level - 1) * 1.5

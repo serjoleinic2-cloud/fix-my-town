@@ -222,7 +222,10 @@ func add_house_art_overlay() -> bool:
 	sprite.render_priority = 30
 	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 	sprite.pixel_size = 0.0125 * [1.0, 1.18, 1.38][level - 1]
-	sprite.position = Vector3(0, 3.25 + float(level - 1) * 0.35, 0)
+	# The PNG includes an isometric ground diamond below its visual centre.
+	# Anchor that diamond to the 2x2 plot centre instead of anchoring the canvas.
+	var ground_anchor_y := 1.70 + float(level - 1) * 0.35
+	sprite.position = Vector3(0, ground_anchor_y, 0)
 	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(sprite)
 	return true

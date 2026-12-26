@@ -18,6 +18,8 @@ var thieves: Array[Dictionary] = []
 var popping: Array[Dictionary] = []
 var thief_clock := 0.0
 var alarm_material: StandardMaterial3D
+var bed_stem: CylinderMesh
+var bed_leaf: SphereMesh
 var materials := {}
 
 static func title_of(_kind: String, lang: String) -> String:
@@ -139,38 +141,17 @@ func build_world() -> void:
 	curb.rings = 48
 	curb.ring_segments = 8
 	put("curb", curb, Vector3(0, 0.25, 0), Vector3.ONE, Color("d2c8ae"))
-	# the bank
-	put("box", cube, Vector3(0, 3.7, -0.5), Vector3(15.0, 7.0, 12.0), Color("e9e2d2"))
-	put("box", cube, Vector3(0, 7.4, -0.5), Vector3(16.0, 0.8, 13.0), Color("b8b09c"))
-	put("prism", prism, Vector3(0, 9.0, 5.6), Vector3(13.0, 2.6, 1.2), Color("d8d0bb"))
-	put("box", cube, Vector3(0, 0.5, 7.4), Vector3(9.0, 0.6, 2.0), Color("cfc8b6"))
-	put("box", cube, Vector3(0, 2.0, 6.05), Vector3(2.6, 3.4, 0.3), Color("5b4636"))
-	# back and side exits so robbers do not all come out of the front door
-	put("box", cube, Vector3(0, 2.0, -6.52), Vector3(2.6, 3.4, 0.3), Color("5b4636"))
-	put("box", cube, Vector3(0, 4.0, -6.9), Vector3(3.4, 0.2, 1.0), Color("b8b09c"))
-	for sx in [-1.0, 1.0]:
-		put("box", cube, Vector3(sx * 7.52, 2.0, -0.5), Vector3(0.3, 3.4, 2.6), Color("5b4636"))
-		put("box", cube, Vector3(sx * 7.9, 4.0, -0.5), Vector3(1.0, 0.2, 3.4), Color("b8b09c"))
-	for cx in [-5.2, -3.0, 3.0, 5.2]:
-		put("pole", cylinder, Vector3(cx, 3.6, 6.9), Vector3(0.9, 6.4, 0.9), Color("f4efe2"))
-	for wx in [-5.5, -2.7, 2.7, 5.5]:
-		put("box", cube, Vector3(wx, 4.0, -6.52), Vector3(1.6, 2.0, 0.1), Color("8fb4cf"))
-		put("box", cube, Vector3(wx, 4.0, 6.08), Vector3(1.6, 2.0, 0.1), Color("8fb4cf"))
-	put("glow", sphere, Vector3(0, 9.8, 5.6), Vector3(2.6, 2.6, 2.6), Color("ffcf3a"), 0.0, true)
-	var sign_label := Label3D.new()
-	sign_label.text = "БАНК" if language == "ru" else "BANK"
-	sign_label.font_size = 96
-	sign_label.pixel_size = 0.03
-	sign_label.modulate = Color("5b4636")
-	sign_label.position = Vector3(0, 7.9, 6.3)
-	root.add_child(sign_label)
-	var dollar := Label3D.new()
-	dollar.text = "$"
-	dollar.font_size = 96
-	dollar.pixel_size = 0.03
-	dollar.modulate = Color("8a6a00")
-	dollar.position = Vector3(0, 9.8, 6.3)
-	root.add_child(dollar)
+	bed_stem = CylinderMesh.new()
+	bed_stem.top_radius = 0.5
+	bed_stem.bottom_radius = 0.5
+	bed_stem.height = 1.0
+	bed_stem.radial_segments = 5
+	bed_leaf = SphereMesh.new()
+	bed_leaf.radius = 0.5
+	bed_leaf.height = 1.0
+	bed_leaf.radial_segments = 6
+	bed_leaf.rings = 3
+	build_bank(root, cube, cylinder, sphere, prism)
 	alarm_material = StandardMaterial3D.new()
 	alarm_material.albedo_color = Color("e53935")
 	alarm_material.emission_enabled = true
@@ -189,7 +170,7 @@ func build_world() -> void:
 	# neighbourhood outside the roundabout: houses and shops with fenced yards
 	var palette := [Color("e3d2a8"), Color("d8bb9c"), Color("c9d4bf"), Color("b8cdd8"), Color("e8dfcd"), Color("d9c4b2")]
 	var roofs := [Color("9a5b4a"), Color("6f5a4f"), Color("586a85"), Color("7a4a4a")]
-	var shop_names := ["МАГАЗИН", "КАФЕ", "АПТЕКА", "ПЕКАРНЯ", "ЦВЕТЫ", "КНИГИ"] if language == "ru" else ["SHOP", "CAFE", "PHARMACY", "BAKERY", "FLOWERS", "BOOKS"]
+	var shop_names := ["GROCERY", "CAFE", "PHARMACY", "BAKERY", "FLOWERS", "BOOKS"]
 	var awning_colours := [Color("c8574b"), Color("4f8a6f"), Color("4b6fa8"), Color("d39b3c")]
 	var n := 0
 	for sx in [-1.0, 1.0]:
@@ -215,15 +196,8 @@ func build_world() -> void:
 				var bed := centre + Vector3(toward.x, 0.0, toward.y) * 5.2 + Vector3(-toward.y, 0.0, toward.x) * 2.6
 				flower_bed(cube, sphere, bed, 2.2, 0.9, n)
 				n += 1
-	# bank island: low fence ring with bollards and flower beds
-	for i in range(36):
-		var a := float(i) / 36.0 * TAU
-		if absf(sin(a)) < 0.12 and cos(a) > 0.0:
-			continue
-		put("pole", cylinder, Vector3(sin(a) * 12.9, 0.45, cos(a) * 12.9), Vector3(0.2, 0.9, 0.2), Color("f1eee4"))
-		var a2 := a + TAU / 72.0
-		put("box", cube, Vector3(sin(a2) * 12.9, 0.85, cos(a2) * 12.9), Vector3(0.1, 0.1, 2.3), Color("f1eee4"), a2 + PI * 0.5)
-		put("box", cube, Vector3(sin(a2) * 12.9, 0.45, cos(a2) * 12.9), Vector3(0.1, 0.1, 2.3), Color("f1eee4"), a2 + PI * 0.5)
+	# bank island: grey sectional fence with a front gate, 3D flower beds, statues
+	bank_fence(cube, cylinder)
 	for i in range(8):
 		var a := float(i) / 8.0 * TAU + PI / 8.0
 		flower_bed(cube, sphere, Vector3(sin(a) * 10.4, 0.2, cos(a) * 10.4), 2.6, 1.0, i, a + PI * 0.5)
@@ -234,15 +208,29 @@ func build_world() -> void:
 			continue
 		put("pole", cylinder, tree + Vector3(0, 1.0, 0), Vector3(0.5, 2.0, 0.5), Color("6b4a2f"))
 		put("crown", sphere, tree + Vector3(0, 3.0, 0), Vector3(3.0, 3.0, 3.0), Color("4f9a45"))
-	for i in range(12):
-		var a := float(i) / 12.0 * TAU
-		put("pole", cylinder, Vector3(sin(a) * 25.3, 1.8, cos(a) * 25.3), Vector3(0.18, 3.6, 0.18), Color("40464d"))
-		put("glow", sphere, Vector3(sin(a) * 25.3, 3.8, cos(a) * 25.3), Vector3(0.6, 0.6, 0.6), Color("ffe9a3"), 0.0, true)
-	# Zebra crossings on every arm and wired utility poles around the roundabout.
+	# Street lamps stand beside the roads, never on the asphalt.
+	for i in range(16):
+		var a := float(i) / 16.0 * TAU + TAU / 32.0
+		var lamp := Vector3(sin(a) * 27.0, 0.0, cos(a) * 27.0)
+		if absf(lamp.x) < 7.0 or absf(lamp.z) < 7.0:
+			continue
+		street_lamp(cube, cylinder, sphere, lamp)
 	for arm in [Vector2(0, 1), Vector2(0, -1)]:
-		add_crosswalk(cube, Vector3(0, 0.0, arm.y * 22.0), false)
+		for dist in [38.0, 54.0]:
+			for side in [-1.0, 1.0]:
+				street_lamp(cube, cylinder, sphere, Vector3(side * 6.2, 0.0, arm.y * dist))
 	for arm in [Vector2(1, 0), Vector2(-1, 0)]:
-		add_crosswalk(cube, Vector3(arm.x * 22.0, 0.0, 0), true)
+		for dist in [38.0, 54.0]:
+			for side in [-1.0, 1.0]:
+				street_lamp(cube, cylinder, sphere, Vector3(arm.x * dist, 0.0, side * 6.2))
+	# Lane markings and crosswalks: the zebras sit on the approach roads,
+	# before the roundabout, not on the ring itself.
+	road_markings(cube)
+	for arm in [Vector2(0, 1), Vector2(0, -1)]:
+		add_crosswalk(cube, Vector3(0, 0.0, arm.y * 29.0), false)
+	for arm in [Vector2(1, 0), Vector2(-1, 0)]:
+		add_crosswalk(cube, Vector3(arm.x * 29.0, 0.0, 0), true)
+	build_statues(cube, cylinder, sphere, prism)
 	var pole_ring: Array[Vector3] = []
 	for i in range(8):
 		var a := float(i) / 8.0 * TAU + PI / 8.0
@@ -285,13 +273,199 @@ func yard_fence(cube: Mesh, centre: Vector3, half_x: float, half_z: float, towar
 
 func flower_bed(cube: Mesh, sphere: Mesh, at: Vector3, w: float, d: float, seed_value: int, yaw: float = 0.0) -> void:
 	var turn := Basis(Vector3.UP, yaw)
-	put("box", cube, at + Vector3(0, 0.25, 0), Vector3(w, 0.5, d), Color("8a6b4a"), yaw)
-	put("box", cube, at + Vector3(0, 0.5, 0), Vector3(w - 0.2, 0.12, d - 0.2), Color("5a4332"), yaw)
+	put("box", cube, at + Vector3(0, 0.22, 0), Vector3(w, 0.44, d), Color("b9b3a3"), yaw)
+	put("box", cube, at + Vector3(0, 0.42, 0), Vector3(w - 0.3, 0.1, d - 0.3), Color("4e3624"), yaw)
 	var colours := [Color("d9627a"), Color("f0cf5a"), Color("f4f1e8"), Color("a77bd1"), Color("e8905a")]
-	for i in range(8):
-		var fx := (float(i % 4) / 3.0 - 0.5) * (w - 0.5)
-		var fz := (float(i / 4) - 0.5) * (d - 0.4)
-		put("glow", sphere, at + turn * Vector3(fx, 0.72, fz), Vector3(0.38, 0.38, 0.38), colours[(i + seed_value) % colours.size()], 0.0, true)
+	var gen := RandomNumberGenerator.new()
+	gen.seed = seed_value * 977 + 13
+	var count := int(w * d * 3.2) + 4
+	for i in range(count):
+		var fx := gen.randf_range(-0.5, 0.5) * (w - 0.6)
+		var fz := gen.randf_range(-0.5, 0.5) * (d - 0.6)
+		var h := gen.randf_range(0.35, 0.7)
+		var base := at + turn * Vector3(fx, 0.47, fz)
+		put("pole", bed_stem, base + Vector3(0, h * 0.5, 0), Vector3(0.05, h, 0.05), Color("3f8a4a"))
+		put("crown", bed_leaf, base + Vector3(0.09, h * 0.35, 0), Vector3(0.22, 0.1, 0.12), Color("4c9a52"), gen.randf() * TAU)
+		var bloom: Color = colours[(i + seed_value) % colours.size()]
+		put("glow", sphere, base + Vector3(0, h + 0.04, 0), Vector3(0.2, 0.2, 0.2), Color("f2c94c"), 0.0, true)
+		for k in range(5):
+			var ang := float(k) / 5.0 * TAU
+			put("glow", sphere, base + Vector3(cos(ang) * 0.13, h, sin(ang) * 0.13), Vector3(0.17, 0.1, 0.17), bloom, 0.0, true)
+	for i in range(3):
+		put("crown", sphere, at + turn * Vector3((float(i) - 1.0) * (w * 0.32), 0.62, d * 0.34), Vector3(0.5, 0.36, 0.5), Color("3f8348"))
+
+func put_local(key: String, mesh: Mesh, pos: Vector3, scale: Vector3, color: Color, yaw: float = 0.0) -> void:
+	# Like put(), but the scale is applied in the object's own axes, so long
+	# rotated rails and dashes keep their shape.
+	var entry := batch_of(key, mesh, false)
+	(entry.xf as Array).append(Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(scale), pos))
+	(entry.col as Array).append(color)
+
+func street_lamp(cube: Mesh, cylinder: Mesh, sphere: Mesh, at: Vector3) -> void:
+	put("pole", cylinder, at + Vector3(0, 0.15, 0), Vector3(0.5, 0.3, 0.5), Color("30353b"))
+	put("pole", cylinder, at + Vector3(0, 2.0, 0), Vector3(0.16, 4.0, 0.16), Color("40464d"))
+	put("glow", sphere, at + Vector3(0, 4.1, 0), Vector3(0.62, 0.62, 0.62), Color("ffe9a3"), 0.0, true)
+
+func road_markings(cube: Mesh) -> void:
+	var white := Color("f1efe6")
+	var yellow := Color("e9c24b")
+	# dashed centre line + solid edge lines on the four approach roads
+	for arm in [-1.0, 1.0]:
+		for k in range(0, 18):
+			var dist := 26.5 + float(k) * 2.4
+			if dist > 66.0:
+				break
+			put("box", cube, Vector3(0, 0.1, arm * dist), Vector3(0.22, 0.02, 1.3), yellow)
+			put("box", cube, Vector3(arm * dist, 0.1, 0), Vector3(1.3, 0.02, 0.22), yellow)
+		for side in [-3.6, 3.6]:
+			put("box", cube, Vector3(side, 0.1, arm * 47.0), Vector3(0.16, 0.02, 40.0), white)
+			put("box", cube, Vector3(arm * 47.0, 0.1, side), Vector3(40.0, 0.02, 0.16), white)
+	# dashed lane line around the roundabout
+	var dashes := 44
+	for i in range(dashes):
+		var a := float(i) / float(dashes) * TAU
+		put_local("box", cube, Vector3(sin(a) * 18.4, 0.1, cos(a) * 18.4), Vector3(0.22, 0.02, 2.2), white, a + PI * 0.5)
+
+func bank_fence(cube: Mesh, cylinder: Mesh) -> void:
+	var grey := Color("8d939b")
+	var dark := Color("6c727a")
+	var segments := 36
+	var radius := 12.9
+	var chord := 2.0 * radius * sin(PI / float(segments))
+	for i in range(segments):
+		var mid_angle := float(i) / float(segments) * TAU
+		var edge := mid_angle - PI / float(segments)
+		# front gate: three sections left open
+		if i == 0 or i == 1 or i == segments - 1:
+			if i == 0:
+				continue
+			# gate pillars
+			var gate_post := Vector3(sin(edge if i == 1 else edge + TAU / float(segments)) * radius, 0, cos(edge if i == 1 else edge + TAU / float(segments)) * radius)
+			put("box", cube, gate_post + Vector3(0, 0.8, 0), Vector3(0.45, 1.6, 0.45), dark)
+			put("box", cube, gate_post + Vector3(0, 1.7, 0), Vector3(0.6, 0.2, 0.6), grey)
+			continue
+		var centre := Vector3(sin(mid_angle) * radius, 0, cos(mid_angle) * radius)
+		var yaw := mid_angle + PI * 0.5
+		# one section: posts at both ends, two rails and pickets
+		var post_pos := Vector3(sin(edge) * radius, 0, cos(edge) * radius)
+		put("box", cube, post_pos + Vector3(0, 0.65, 0), Vector3(0.22, 1.3, 0.22), dark)
+		put("box", cube, post_pos + Vector3(0, 1.35, 0), Vector3(0.32, 0.1, 0.32), grey)
+		put_local("box", cube, centre + Vector3(0, 1.05, 0), Vector3(0.08, 0.1, chord), grey, yaw)
+		put_local("box", cube, centre + Vector3(0, 0.35, 0), Vector3(0.08, 0.1, chord), grey, yaw)
+		for k in range(1, 5):
+			var t := float(k) / 5.0 - 0.5
+			var along := Vector3(cos(mid_angle), 0, -sin(mid_angle)) * (t * chord)
+			put_local("box", cube, centre + along + Vector3(0, 0.62, 0), Vector3(0.07, 1.0, 0.07), grey, yaw)
+
+func build_bank(root: Node3D, cube: Mesh, cylinder: Mesh, sphere: Mesh, prism: Mesh) -> void:
+	var stone := Color("e6e0d1")
+	var trim := Color("f4f0e6")
+	var dark := Color("b2aa96")
+	# podium and three symmetric front steps
+	put("box", cube, Vector3(0, 0.2, -0.5), Vector3(17.0, 0.4, 14.0), Color("cfc8b6"))
+	for k in range(3):
+		put("box", cube, Vector3(0, 0.1 + 0.13 * float(2 - k), 8.7 - 0.45 * float(2 - k) + 0.0), Vector3(11.0 - 0.0 * float(k), 0.26 + 0.14 * float(2 - k), 1.2), Color("d6cfbd"))
+	# main block, corner pilasters and roof cornice
+	put("box", cube, Vector3(0, 3.9, -0.5), Vector3(15.0, 7.0, 12.0), stone)
+	for cx in [-7.4, 7.4]:
+		for cz in [-6.4, 5.4]:
+			put("box", cube, Vector3(cx, 3.9, cz), Vector3(0.9, 7.0, 0.9), trim)
+	put("box", cube, Vector3(0, 7.75, -0.5), Vector3(16.2, 0.8, 13.2), dark)
+	put("box", cube, Vector3(0, 8.25, -0.5), Vector3(14.6, 0.4, 11.6), Color("9f9884"))
+	# portico: six evenly spaced columns, entablature, pediment
+	for cx in [-6.0, -3.6, -1.2, 1.2, 3.6, 6.0]:
+		put("pole", cylinder, Vector3(cx, 0.55, 7.1), Vector3(1.1, 0.3, 1.1), trim)
+		put("pole", cylinder, Vector3(cx, 3.9, 7.1), Vector3(0.8, 7.0, 0.8), trim)
+		put("pole", cylinder, Vector3(cx, 7.45, 7.1), Vector3(1.1, 0.3, 1.1), trim)
+	put("box", cube, Vector3(0, 7.95, 6.6), Vector3(15.6, 1.2, 2.2), Color("ddd6c3"))
+	put("prism", prism, Vector3(0, 9.55, 6.6), Vector3(15.6, 1.9, 2.2), trim)
+	put("box", cube, Vector3(0, 0.5, 6.6), Vector3(15.0, 0.2, 2.2), Color("d6cfbd"))
+	# front doors (double) with a lintel
+	put("box", cube, Vector3(0, 2.0, 5.55), Vector3(3.2, 3.6, 0.2), trim)
+	for dx in [-0.7, 0.7]:
+		put("box", cube, Vector3(dx, 1.9, 5.68), Vector3(1.2, 3.2, 0.14), Color("4d3a2b"))
+	put("box", cube, Vector3(0, 3.85, 5.62), Vector3(3.6, 0.3, 0.3), trim)
+	# symmetric windows: front, back and both flanks
+	for wx in [-4.5, -2.5, 2.5, 4.5]:
+		put("box", cube, Vector3(wx * 1.15, 3.4, 5.55), Vector3(1.5, 2.8, 0.14), Color("8fb4cf"))
+		put("box", cube, Vector3(wx * 1.15, 3.4, 5.52), Vector3(1.8, 3.1, 0.1), trim)
+	for wx in [-5.5, -2.7, 2.7, 5.5]:
+		put("box", cube, Vector3(wx, 4.0, -6.52), Vector3(1.6, 2.2, 0.1), Color("8fb4cf"))
+	for sx in [-1.0, 1.0]:
+		for wz in [-4.2, 3.2]:
+			put("box", cube, Vector3(sx * 7.52, 3.8, wz), Vector3(0.1, 2.4, 1.6), Color("8fb4cf"))
+	# back and side exits (robbers run out of these)
+	put("box", cube, Vector3(0, 2.0, -6.52), Vector3(2.6, 3.4, 0.3), Color("5b4636"))
+	put("box", cube, Vector3(0, 4.0, -6.9), Vector3(3.4, 0.2, 1.0), dark)
+	for sx in [-1.0, 1.0]:
+		put("box", cube, Vector3(sx * 7.52, 2.0, -0.5), Vector3(0.3, 3.4, 2.6), Color("5b4636"))
+		put("box", cube, Vector3(sx * 7.9, 4.0, -0.5), Vector3(1.0, 0.2, 3.4), dark)
+	# signs, all in English: fascia lettering and a "$" in the pediment
+	var sign_label := Label3D.new()
+	sign_label.text = "FIRST NATIONAL BANK"
+	sign_label.font_size = 64
+	sign_label.pixel_size = 0.016
+	sign_label.modulate = Color("4a3b22")
+	sign_label.position = Vector3(0, 7.95, 7.72)
+	root.add_child(sign_label)
+	var dollar := Label3D.new()
+	dollar.text = "$"
+	dollar.font_size = 96
+	dollar.pixel_size = 0.016
+	dollar.modulate = Color("8a6a00")
+	dollar.position = Vector3(0, 9.2, 7.72)
+	root.add_child(dollar)
+	var back_sign := Label3D.new()
+	back_sign.text = "BANK"
+	back_sign.font_size = 64
+	back_sign.pixel_size = 0.016
+	back_sign.modulate = Color("4a3b22")
+	back_sign.position = Vector3(0, 6.2, -6.56)
+	back_sign.rotation.y = PI
+	root.add_child(back_sign)
+	houses.append({"id": 0, "rect": Rect2(-8.0, -7.6, 16.0, 15.2)})
+
+func build_statues(cube: Mesh, cylinder: Mesh, sphere: Mesh, prism: Mesh) -> void:
+	var white := Color("f6f3ec")
+	var stone := Color("d9d3c4")
+	# four statues on lawn plots at the corners, one on the island behind the bank
+	var spots := [Vector3(-19.5, 0, -19.5), Vector3(19.5, 0, -19.5), Vector3(-19.5, 0, 19.5), Vector3(19.5, 0, 19.5)]
+	for index in range(spots.size()):
+		var at: Vector3 = spots[index]
+		put("box", cube, at + Vector3(0, 0.15, 0), Vector3(4.6, 0.3, 4.6), Color("a7b79a"))
+		houses.append({"id": houses.size(), "rect": Rect2(at.x - 1.3, at.z - 1.3, 2.6, 2.6)})
+		put("box", cube, at + Vector3(0, 0.75, 0), Vector3(2.0, 1.0, 2.0), stone)
+		put("box", cube, at + Vector3(0, 1.4, 0), Vector3(2.4, 0.3, 2.4), white)
+		var top := at + Vector3(0, 1.55, 0)
+		if index == 0:
+			# robed figure holding a torch overhead
+			put("pole", cylinder, top + Vector3(0, 1.6, 0), Vector3(1.1, 3.2, 1.1), white)
+			put("crown", sphere, top + Vector3(0, 3.5, 0), Vector3(0.9, 0.9, 0.9), white)
+			put("pole", cylinder, top + Vector3(0.55, 3.9, 0), Vector3(0.22, 1.5, 0.22), white, 0.0)
+			put("glow", sphere, top + Vector3(0.55, 4.8, 0), Vector3(0.42, 0.6, 0.42), Color("f3c24a"), 0.0, true)
+		elif index == 1:
+			# obelisk
+			put("box", cube, top + Vector3(0, 3.0, 0), Vector3(1.1, 6.0, 1.1), white)
+			put("prism", prism, top + Vector3(0, 6.4, 0), Vector3(1.1, 0.9, 1.1), white)
+		elif index == 2:
+			# bell on a frame
+			put("box", cube, top + Vector3(-1.0, 1.4, 0), Vector3(0.25, 2.8, 0.25), white)
+			put("box", cube, top + Vector3(1.0, 1.4, 0), Vector3(0.25, 2.8, 0.25), white)
+			put("box", cube, top + Vector3(0, 2.8, 0), Vector3(2.5, 0.25, 0.3), white)
+			put("crown", sphere, top + Vector3(0, 1.8, 0), Vector3(1.4, 1.7, 1.4), white)
+		else:
+			# column with an urn
+			put("pole", cylinder, top + Vector3(0, 2.0, 0), Vector3(0.9, 4.0, 0.9), white)
+			put("box", cube, top + Vector3(0, 4.1, 0), Vector3(1.4, 0.3, 1.4), white)
+			put("crown", sphere, top + Vector3(0, 4.7, 0), Vector3(1.1, 1.1, 1.1), white)
+	# eagle on a column, behind the bank on the island axis
+	var back := Vector3(0, 0, -10.6)
+	put("pole", cylinder, back + Vector3(0, 1.4, 0), Vector3(1.0, 2.8, 1.0), white)
+	put("box", cube, back + Vector3(0, 2.9, 0), Vector3(1.5, 0.3, 1.5), white)
+	put("crown", sphere, back + Vector3(0, 3.5, 0), Vector3(0.8, 0.9, 0.7), white)
+	put("box", cube, back + Vector3(-0.85, 3.7, 0), Vector3(1.6, 0.12, 0.6), white, 0.0)
+	put("box", cube, back + Vector3(0.85, 3.7, 0), Vector3(1.6, 0.12, 0.6), white, 0.0)
+	put("prism", prism, back + Vector3(0, 3.95, 0.4), Vector3(0.3, 0.4, 0.4), Color("e8b84a"))
 
 func shop_front(root: Node3D, cube: Mesh, centre: Vector3, yaw: float, w: float, d: float, awning: Color, text: String) -> void:
 	var turn := Basis(Vector3.UP, yaw)

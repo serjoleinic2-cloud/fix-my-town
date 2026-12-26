@@ -230,7 +230,9 @@ func add_house_art_overlay() -> bool:
 	sprite.transparent = true
 	sprite.double_sided = true
 	sprite.shaded = false
-	sprite.no_depth_test = true
+	# House art participates in depth testing so citizens and vehicles can pass
+	# behind the building or in front of it naturally.
+	sprite.no_depth_test = false
 	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
 	sprite.render_priority = 30
 	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR

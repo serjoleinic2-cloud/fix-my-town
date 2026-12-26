@@ -220,6 +220,33 @@ func add_house_art_overlay() -> bool:
 	add_child(sprite)
 	return true
 
+func add_house_art_overlay() -> bool:
+	var level := clampi(visual_level, 1, 3)
+	var texture := load("res://assets/town_art/house/house_level_%d.png" % level) as Texture2D
+	if texture == null:
+		push_warning("House art unavailable; procedural fallback used")
+		return false
+	if level == 1:
+		var half := 4.8
+		var edge := Color("d6c9a9")
+		Art.box(self, Vector3(0, 0.12, -half), Vector3(9.6, 0.10, 0.14), edge)
+		Art.box(self, Vector3(0, 0.12, half), Vector3(9.6, 0.10, 0.14), edge)
+		Art.box(self, Vector3(-half, 0.12, 0), Vector3(0.14, 0.10, 9.6), edge)
+		Art.box(self, Vector3(half, 0.12, 0), Vector3(0.14, 0.10, 9.6), edge)
+	var sprite := Sprite3D.new()
+	sprite.name = "HouseArtOverlay"
+	sprite.texture = texture
+	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	sprite.pixel_size = 0.0125 * [1.0, 1.18, 1.38][level - 1]
+	sprite.position = Vector3(0, 3.25 + float(level - 1) * 0.35, 0)
+	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sprite.shaded = false
+	sprite.no_depth_test = true
+	sprite.render_priority = 20
+	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+	add_child(sprite)
+	return true
+
 func house(seed_value: int) -> void:
 	var lift := (visual_level - 1) * 1.5
 	var creams := [Color("eee5ce"), Color("e6dfc7"), Color("e8dcc0"), Color("d9e1d2")]

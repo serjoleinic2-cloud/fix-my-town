@@ -6541,7 +6541,7 @@ func build_grid_house_sheet() -> void:
 			var improve := button(sheet_column, tr_text("Улучшить · %d", "Upgrade · %d") % next_price, func():
 				selection_kind = "grid_upgrade"
 				refresh(), true)
-			var upgrade_unlocked: bool = not game.empty_city_mode or game.campaign_stage > entry.level
+			var upgrade_unlocked: bool = not game.empty_city_mode or game.campaign_stage > entry.level or entry.type_id == "house"
 			improve.text = tr_text("Улучшить · %d · ◆%d", "Upgrade · %d · ◆%d") % [next_price, next_crystals]
 			improve.disabled = entry.level >= 3 or game.budget < next_price or game.crystals < next_crystals or game.construction_busy() or not upgrade_unlocked or not game.logistics_upgrade_allowed(entry)
 			if not upgrade_unlocked:
@@ -6610,7 +6610,7 @@ func build_grid_house_sheet() -> void:
 		selection_kind = "grid_upgrade"
 		refresh(), true)
 	improve.name = "UpgradeButton"
-	var next_house_stage_unlocked: bool = not game.empty_city_mode or game.campaign_stage > entry.level
+	var next_house_stage_unlocked: bool = not game.empty_city_mode or game.campaign_stage > entry.level or entry.type_id == "house"
 	if entry.level < 3:
 		improve.text = tr_text("Улучшить · %d", "Upgrade · %d") % price if entry.type_id == "house" else tr_text("Улучшить · %d · ◆%d", "Upgrade · %d · ◆%d") % [price, crystal_price]
 	improve.disabled = grid_ruined or bool(entry.get("shanty", false)) or entry.level >= 3 or game.crystals < crystal_price or game.construction_busy() or not next_house_stage_unlocked

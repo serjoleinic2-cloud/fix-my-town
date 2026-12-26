@@ -171,18 +171,30 @@ func _process(delta: float) -> void:
 				helicopter_state = "waiting"
 				helicopter_timer = helicopter_rng.randf_range(25.0, 55.0)
 
+# Order: imported PNG (normal path), raw PNG bytes, then the base64 payload.
+# Every step is allowed to fail; the procedural house stays visible then.
+static var house_art_cache: Dictionary = {}
+
 func _load_house_art(path: String) -> Texture2D:
-	if not FileAccess.file_exists(path):
-		return null
-	var file := FileAccess.open(path, FileAccess.READ)
-	if file == null:
-		return null
-	var encoded := file.get_as_text().strip_edges()
-	var bytes := Marshalls.base64_to_raw(encoded)
-	var image := Image.new()
-	if image.load_png_from_buffer(bytes) != OK:
-		return null
-	return ImageTexture.create_from_image(image)
+	if house_art_cache.has(path):
+		return house_art_cache[path]
+	var texture: Texture2D = null
+	var png_path := path.get_basename() + ".png"
+	if ResourceLoader.exists(png_path):
+		texture = ResourceLoader.load(png_path) as Texture2D
+	if texture == null and FileAccess.file_exists(png_path):
+		var image := Image.new()
+		if image.load(png_path) == OK:
+			texture = ImageTexture.create_from_image(image)
+	if texture == null and FileAccess.file_exists(path):
+		var file := FileAccess.open(path, FileAccess.READ)
+		if file != null:
+			var bytes := Marshalls.base64_to_raw(file.get_as_text().strip_edges())
+			var payload := Image.new()
+			if payload.load_png_from_buffer(bytes) == OK:
+				texture = ImageTexture.create_from_image(payload)
+	house_art_cache[path] = texture
+	return texture
 
 func add_house_art_overlay() -> void:
 	if visual_level < 1 or visual_level > HOUSE_ART_PATHS.size():

@@ -2,9 +2,9 @@ extends Node3D
 
 const Art = preload("res://scripts/art.gd")
 const HOUSE_ART_PATHS := [
-	"res://assets/town_art/house/house_level_1.b64",
-	"res://assets/town_art/house/house_level_2.b64",
-	"res://assets/town_art/house/house_level_3.b64"
+	"res://assets/town_art/house/house_level_1.png",
+	"res://assets/town_art/house/house_level_2.png",
+	"res://assets/town_art/house/house_level_3.png"
 ]
 @export var visual_type: String = "house"
 @export var alternate: bool = false
@@ -203,29 +203,7 @@ func add_house_art_overlay() -> bool:
 	if texture == null:
 		push_warning("House art unavailable; procedural house used instead")
 		return false
-	var sprite := Sprite3D.new()
-	sprite.name = "HouseArtOverlay"
-	sprite.texture = texture
-	sprite.transparent = true
-	sprite.double_sided = true
-	sprite.shaded = false
-	sprite.no_depth_test = true
-	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
-	sprite.render_priority = 30
-	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-	# Keep the house about 7.4 world units wide whatever resolution the art has.
-	sprite.pixel_size = 9.0 / float(maxi(texture.get_width(), 1))
-	sprite.position = Vector3(0, 3.1, 0)
-	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	add_child(sprite)
-	return true
-
-func add_house_art_overlay() -> bool:
 	var level := clampi(visual_level, 1, 3)
-	var texture := load("res://assets/town_art/house/house_level_%d.png" % level) as Texture2D
-	if texture == null:
-		push_warning("House art unavailable; procedural fallback used")
-		return false
 	if level == 1:
 		var half := 4.8
 		var edge := Color("d6c9a9")
@@ -236,14 +214,16 @@ func add_house_art_overlay() -> bool:
 	var sprite := Sprite3D.new()
 	sprite.name = "HouseArtOverlay"
 	sprite.texture = texture
+	sprite.transparent = true
+	sprite.double_sided = true
+	sprite.shaded = false
+	sprite.no_depth_test = true
+	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
+	sprite.render_priority = 30
 	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 	sprite.pixel_size = 0.0125 * [1.0, 1.18, 1.38][level - 1]
 	sprite.position = Vector3(0, 3.25 + float(level - 1) * 0.35, 0)
 	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	sprite.shaded = false
-	sprite.no_depth_test = true
-	sprite.render_priority = 20
-	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
 	add_child(sprite)
 	return true
 

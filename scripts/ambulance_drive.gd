@@ -147,11 +147,30 @@ func batch_of(key: String, mesh: Mesh, unshaded: bool = false) -> Dictionary:
 		batches[key] = {"mesh": mesh, "material": material, "xf": [] as Array[Transform3D], "col": [] as Array[Color]}
 	return batches[key]
 
+var tracking_house := -1
+var house_instances := {}
+
+func track(key: String, entry: Dictionary) -> void:
+	if tracking_house >= 0:
+		if not house_instances.has(tracking_house):
+			house_instances[tracking_house] = []
+		(house_instances[tracking_house] as Array).append([key, (entry.xf as Array).size() - 1])
+
+# Collapses every batched piece of one house to nothing (used when it burns down).
+func hide_house(house_id: int) -> void:
+	var world := viewport_3d.get_child(0)
+	for item in house_instances.get(house_id, []):
+		var node := world.get_node_or_null("Batch_" + str(item[0])) as MultiMeshInstance3D
+		if node != null:
+			node.multimesh.set_instance_transform(int(item[1]), Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
+
 func put(key: String, mesh: Mesh, pos: Vector3, scale: Vector3, color: Color, yaw: float = 0.0, unshaded: bool = false) -> void:
 	var entry := batch_of(key, mesh, unshaded)
-	var basis := Basis(Vector3.UP, yaw).scaled(scale)
+	# Scale in the object's own axes, so rotated walls, rails and signs keep their shape.
+	var basis := Basis(Vector3.UP, yaw) * Basis.from_scale(scale)
 	(entry.xf as Array).append(Transform3D(basis, pos))
 	(entry.col as Array).append(color)
+	track(key, entry)
 
 func flush_batches(root: Node3D) -> void:
 	for key in batches:
@@ -260,6 +279,7 @@ func build_world() -> void:
 					var tall := 4.0 + float((index * 7 + int(sx) + 9) % 3)
 					var centre := Vector3(bx + sx * 4.2, 0.0, bz + sz * 4.2)
 					var turn := Basis(Vector3.UP, yaw)
+					tracking_house = houses.size()
 					put("box", cube, centre + Vector3(0, tall * 0.5 + 0.2, 0), Vector3(6.0, tall, 5.0), colour, yaw)
 					put("prism", prism, centre + Vector3(0, tall + 1.2, 0), Vector3(6.6, 2.4, 5.6), roof, yaw)
 					var edge_distance := 0.0
@@ -275,7 +295,8 @@ func build_world() -> void:
 						stop = Vector3(bx - BLOCK_HALF - 2.0, 0.0, centre.z)
 					put("box", cube, centre + turn * Vector3(0, 1.0, 2.5 + edge_distance * 0.5), Vector3(1.3, 0.05, edge_distance), Color("d9d3c2"), yaw)
 					house_facade(cube, centre, yaw, 6.0, 5.0, tall, index, roof)
-					houses.append({"id": houses.size(), "centre": centre, "stop": stop, "rect": Rect2(centre.x - half_x - 0.2, centre.z - half_z - 0.2, half_x * 2.0 + 0.4, half_z * 2.0 + 0.4), "infected": false, "age": 0.0, "node": null, "ring": null, "height": tall})
+					houses.append({"id": houses.size(), "centre": centre, "stop": stop, "rect": Rect2(centre.x - half_x - 0.2, centre.z - half_z - 0.2, half_x * 2.0 + 0.4, half_z * 2.0 + 0.4), "infected": false, "age": 0.0, "node": null, "ring": null, "height": tall, "burnt": false})
+					tracking_house = -1
 					index += 1
 			# curb-side decorations: lamps, bench, flower beds, hydrants, trees, fountain
 			for side in [-1.0, 1.0]:
@@ -324,14 +345,16 @@ func build_world() -> void:
 					add_crosswalk(cube, Vector3(jx + dist, 0.0, jz), true)
 				if absf(jz + dist) <= 50.0:
 					add_crosswalk(cube, Vector3(jx, 0.0, jz + dist), false)
-	for bx in centres:
-		for bz in centres:
-			var pole_at := Vector3(bx + 7.6, 0.0, bz + 3.2)
-			add_utility_pole(cube, cylinder, pole_at)
-			var next_pole := Vector3(bx + 7.6, 0.0, bz + 24.0 + 3.2)
-			if bz < 36.0:
-				for side in [-1.0, 1.0]:
-					put_wire(cube, wire_anchor(pole_at, side), wire_anchor(next_pole, side), 0.9)
+	# Utility poles stand on the kerb beside the roads, mid-block, with the wires
+	# running along the street like in a real town.
+	for line: float in lines:
+		var z_row: Array = []
+		var x_row: Array = []
+		for along: float in centres:
+			z_row.append(Vector3(line + 5.0, 0.0, along))
+			x_row.append(Vector3(along, 0.0, line + 5.0))
+		add_pole_row(cube, cylinder, z_row, false)
+		add_pole_row(cube, cylinder, x_row, true)
 	build_city_extras(cube, cylinder, sphere, 58.0, [-48.0, -24.0, 0.0, 24.0, 48.0])
 	flush_batches(root)
 
@@ -341,6 +364,7 @@ func put_xf(key: String, mesh: Mesh, xf: Transform3D, color: Color, unshaded: bo
 	var entry := batch_of(key, mesh, unshaded)
 	(entry.xf as Array).append(xf)
 	(entry.col as Array).append(color)
+	track(key, entry)
 
 # A thin box laid between two points (wires, rails).
 func put_segment(cube: Mesh, a: Vector3, b: Vector3, thickness: float, color: Color) -> void:
@@ -370,14 +394,24 @@ func add_crosswalk(cube: Mesh, centre: Vector3, along_x: bool, road_width: float
 		else:
 			put("box", cube, centre + Vector3(offset, 0.1, 0), Vector3(0.6, 0.02, 2.0), Color("f4f1e6"))
 
-func add_utility_pole(cube: Mesh, cylinder: Mesh, pos: Vector3) -> void:
+# A wooden pole with a cross-arm. `arm_along_z` is true for poles beside a road
+# that runs along x (the arm then crosses the road); false for z-running roads.
+func add_utility_pole(cube: Mesh, cylinder: Mesh, pos: Vector3, arm_along_z: bool = false) -> void:
 	put("pole", cylinder, pos + Vector3(0, 5.0, 0), Vector3(0.3, 10.0, 0.3), Color("6e5640"))
-	put("box", cube, pos + Vector3(0, 9.7, 0), Vector3(1.8, 0.2, 0.2), Color("5a4634"))
-	for dx in [-0.8, 0.8]:
-		put("box", cube, pos + Vector3(dx, 9.85, 0), Vector3(0.16, 0.22, 0.16), Color("d9d4c8"))
+	put("box", cube, pos + Vector3(0, 9.7, 0), Vector3(0.2, 0.2, 1.8) if arm_along_z else Vector3(1.8, 0.2, 0.2), Color("5a4634"))
+	for d in [-0.8, 0.8]:
+		put("box", cube, pos + (Vector3(0, 9.85, d) if arm_along_z else Vector3(d, 9.85, 0)), Vector3(0.16, 0.22, 0.16), Color("d9d4c8"))
 
-func wire_anchor(pos: Vector3, side: float) -> Vector3:
-	return pos + Vector3(side * 0.8, 9.95, 0)
+func wire_anchor(pos: Vector3, side: float, arm_along_z: bool = false) -> Vector3:
+	return pos + (Vector3(0, 9.95, side * 0.8) if arm_along_z else Vector3(side * 0.8, 9.95, 0))
+
+# Poles in a straight row beside a road, two wires between neighbours.
+func add_pole_row(cube: Mesh, cylinder: Mesh, poles: Array, arm_along_z: bool, sag: float = 0.9) -> void:
+	for i in range(poles.size()):
+		add_utility_pole(cube, cylinder, poles[i], arm_along_z)
+		if i + 1 < poles.size():
+			for side in [-1.0, 1.0]:
+				put_wire(cube, wire_anchor(poles[i], side, arm_along_z), wire_anchor(poles[i + 1], side, arm_along_z), sag)
 
 # Parks outside the street grid, separated from the city by a decorative fence.
 func add_park_belt(cube: Mesh, cylinder: Mesh, sphere: Mesh, half: float, gaps: Array) -> void:
@@ -528,6 +562,7 @@ func build_city_extras(cube: Mesh, cylinder: Mesh, sphere: Mesh, half: float, ga
 
 # Birds now and then cross the view, so the town feels alive.
 var birds: Array[Dictionary] = []
+const BIRDS_ENABLED := false
 var bird_clock := 6.0
 
 func spawn_bird() -> void:
@@ -610,7 +645,7 @@ func spawn_bird() -> void:
 
 func update_birds(dt: float) -> void:
 	bird_clock -= dt
-	if bird_clock <= 0.0 and birds.size() < 3:
+	if BIRDS_ENABLED and bird_clock <= 0.0 and birds.size() < 3:
 		spawn_bird()
 		bird_clock = rng.randf_range(10.0, 20.0)
 	for entry in birds.duplicate():
@@ -937,7 +972,7 @@ func show_toast(text: String) -> void:
 func spawn_infection() -> void:
 	var candidates: Array[Dictionary] = []
 	for house in houses:
-		if bool(house.infected):
+		if bool(house.infected) or bool(house.get("burnt", false)):
 			continue
 		var stop: Vector3 = house.stop
 		if Vector2(stop.x, stop.z).distance_to(car_pos) > 24.0:
@@ -1018,6 +1053,9 @@ func ignite(house: Dictionary) -> void:
 	marker_emission = saved_emission
 	active.append(house)
 
+func on_infection_expired(_house: Dictionary) -> void:
+	pass
+
 func clear_infection(house: Dictionary) -> void:
 	house.infected = false
 	active.erase(house)
@@ -1051,6 +1089,7 @@ func _process(delta: float) -> void:
 	for entry in active.duplicate():
 		entry.age = float(entry.age) + dt
 		if float(entry.age) >= life_of(entry):
+			on_infection_expired(entry)
 			clear_infection(entry)
 			missed += 1
 			spawn_infection()

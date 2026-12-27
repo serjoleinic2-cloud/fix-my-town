@@ -130,6 +130,7 @@ func build_world() -> void:
 		put("box", cube, Vector3(0, 0.02, arm.y * 40.0), Vector3(8.0, 0.08, 56.0), asphalt)
 	for arm in [Vector2(1, 0), Vector2(-1, 0)]:
 		put("box", cube, Vector3(arm.x * 40.0, 0.02, 0), Vector3(56.0, 0.08, 8.0), asphalt)
+	put("disc", disc, Vector3(0, 0.015, 0), Vector3(53.0, 0.06, 53.0), Color("d8d2c0"))
 	put("disc", disc, Vector3(0, 0.03, 0), Vector3(48.0, 0.08, 48.0), asphalt)
 	put("disc", disc, Vector3(0, 0.09, 0), Vector3(25.0, 0.2, 25.0), Color("cdc8ba"))
 	put("disc", disc, Vector3(0, 0.2, 0), Vector3(22.6, 0.2, 22.6), Color("e3dccb"))
@@ -167,81 +168,251 @@ func build_world() -> void:
 		alarm.position = Vector3(ax, 8.2, 0)
 		root.add_child(alarm)
 	houses.append({"id": 0, "rect": Rect2(-8.0, -7.6, 16.0, 15.2)})
-	# neighbourhood outside the roundabout: houses and shops with fenced yards
-	var palette := [Color("e3d2a8"), Color("d8bb9c"), Color("c9d4bf"), Color("b8cdd8"), Color("e8dfcd"), Color("d9c4b2")]
-	var roofs := [Color("9a5b4a"), Color("6f5a4f"), Color("586a85"), Color("7a4a4a")]
-	var shop_names := ["GROCERY", "CAFE", "PHARMACY", "BAKERY", "FLOWERS", "BOOKS"]
-	var awning_colours := [Color("c8574b"), Color("4f8a6f"), Color("4b6fa8"), Color("d39b3c")]
-	var n := 0
-	for sx in [-1.0, 1.0]:
-		for sz in [-1.0, 1.0]:
-			for pair in [Vector2(34, 34), Vector2(46, 34), Vector2(34, 46), Vector2(46, 46)]:
-				var centre := Vector3(sx * pair.x, 0.0, sz * pair.y)
-				var toward := Vector2(-sx, 0.0) if pair.x > pair.y or (pair.x == pair.y and n % 2 == 0) else Vector2(0.0, -sz)
-				var yaw := atan2(toward.x, toward.y)
-				var shop := n % 3 == 0
-				var tall := 4.0 + float(n % 3) if not shop else 4.4
-				var colour: Color = palette[n % palette.size()]
-				var roof: Color = roofs[n % roofs.size()]
-				put("box", cube, centre + Vector3(0, tall * 0.5, 0), Vector3(8.0, tall, 7.0) if absf(toward.x) < 0.5 else Vector3(7.0, tall, 8.0), colour, 0.0)
-				if shop:
-					put("box", cube, centre + Vector3(0, tall + 0.2, 0), Vector3(8.4, 0.5, 7.4) if absf(toward.x) < 0.5 else Vector3(7.4, 0.5, 8.4), roof, 0.0)
-					shop_front(root, cube, centre, yaw, 8.0 if absf(toward.x) < 0.5 else 7.0, 7.0 if absf(toward.x) < 0.5 else 8.0, awning_colours[n % awning_colours.size()], shop_names[(n / 3) % shop_names.size()])
-				else:
-					put("prism", prism, centre + Vector3(0, tall + 1.2, 0), Vector3(8.8, 2.4, 7.8) if absf(toward.x) < 0.5 else Vector3(7.8, 2.4, 8.8), roof, 0.0 if absf(toward.x) < 0.5 else PI * 0.5)
-					house_facade(cube, centre, yaw, 7.0 if absf(toward.x) < 0.5 else 8.0, 8.0 if absf(toward.x) < 0.5 else 7.0, tall, n, roof)
-				houses.append({"id": houses.size(), "rect": Rect2(centre.x - 4.2, centre.z - 3.7, 8.4, 7.4) if absf(toward.x) < 0.5 else Rect2(centre.x - 3.7, centre.z - 4.2, 7.4, 8.4)})
-				# fenced yard with a flower bed by the door
-				yard_fence(cube, centre, 6.4, 6.4, toward)
-				var bed := centre + Vector3(toward.x, 0.0, toward.y) * 5.2 + Vector3(-toward.y, 0.0, toward.x) * 2.6
-				flower_bed(cube, sphere, bed, 2.2, 0.9, n)
-				n += 1
 	# bank island: grey sectional fence with a front gate, 3D flower beds, statues
 	bank_fence(cube, cylinder)
 	for i in range(8):
 		var a := float(i) / 8.0 * TAU + PI / 8.0
 		flower_bed(cube, sphere, Vector3(sin(a) * 10.4, 0.2, cos(a) * 10.4), 2.6, 1.0, i, a + PI * 0.5)
-	for i in range(14):
-		var a := float(i) / 14.0 * TAU + 0.2
-		var tree := Vector3(sin(a) * 29.0, 0.0, cos(a) * 29.0)
-		if absf(tree.x) < 6.0 or absf(tree.z) < 6.0:
-			continue
-		put("pole", cylinder, tree + Vector3(0, 1.0, 0), Vector3(0.5, 2.0, 0.5), Color("6b4a2f"))
-		put("crown", sphere, tree + Vector3(0, 3.0, 0), Vector3(3.0, 3.0, 3.0), Color("4f9a45"))
-	# Street lamps stand beside the roads, never on the asphalt.
+	build_streets(cube, cylinder, sphere)
+	build_statues(cube, cylinder, sphere, prism)
+	build_district(root, cube, cylinder, sphere, prism)
+	build_city_extras(cube, cylinder, sphere, 58.0, [0.0])
+	flush_batches(root)
+
+
+const STREET_X := 32.0
+const BLOCK_NEAR := 7.6
+const BLOCK_FAR := 56.0
+
+func slab(cube: Mesh, centre_x: float, centre_z: float, size_x: float, size_z: float, colour: Color, top: float = 0.16) -> void:
+	put("box", cube, Vector3(centre_x, top * 0.5, centre_z), Vector3(size_x, top, size_z), colour)
+
+func build_streets(cube: Mesh, cylinder: Mesh, sphere: Mesh) -> void:
+	var asphalt := Color("565b63")
+	var walk := Color("d8d2c0")
+	var kerb := Color("bdb7a6")
+	# secondary streets: x = +-32 (running along z) and z = +-32 (running along x)
+	for sgn in [-1.0, 1.0]:
+		put("box", cube, Vector3(sgn * STREET_X, 0.02, 0), Vector3(6.0, 0.08, 116.0), asphalt)
+		put("box", cube, Vector3(0, 0.025, sgn * STREET_X), Vector3(116.0, 0.08, 6.0), asphalt)
+	# sidewalks beside the arms (between the ring and the first street, then beyond it)
+	for sgn in [-1.0, 1.0]:
+		for side in [-1.0, 1.0]:
+			for seg: Vector2 in [Vector2(26.0, 29.0), Vector2(35.0, 67.5)]:
+				var mid: float = (seg.x + seg.y) * 0.5
+				var len: float = seg.y - seg.x
+				slab(cube, side * 5.2, sgn * mid, 2.4, len, walk)
+				slab(cube, sgn * mid, side * 5.2, len, 2.4, walk)
+	# sidewalks beside the secondary streets, broken at the arms and crossings
+	for sgn in [-1.0, 1.0]:
+		for side in [-1.0, 1.0]:
+			for seg: Vector2 in [Vector2(6.6, 29.0), Vector2(35.0, 57.5)]:
+				for other in [-1.0, 1.0]:
+					var mid: float = other * (seg.x + seg.y) * 0.5
+					var len: float = seg.y - seg.x
+					slab(cube, sgn * (STREET_X + side * 3.9), mid, 1.8, len, walk)
+					slab(cube, mid, sgn * (STREET_X + side * 3.9), len, 1.8, walk)
+	_street_markings(cube)
+	# crosswalks sit on the approach roads just before the roundabout, and at the first crossing
+	for arm in [Vector2(0, 1), Vector2(0, -1)]:
+		add_crosswalk(cube, Vector3(0, 0.0, arm.y * 27.9), false)
+		add_crosswalk(cube, Vector3(0, 0.0, arm.y * 36.4), false)
+	for arm in [Vector2(1, 0), Vector2(-1, 0)]:
+		add_crosswalk(cube, Vector3(arm.x * 27.9, 0.0, 0), true)
+		add_crosswalk(cube, Vector3(arm.x * 36.4, 0.0, 0), true)
+	# lamps along the sidewalks
 	for i in range(16):
 		var a := float(i) / 16.0 * TAU + TAU / 32.0
 		var lamp := Vector3(sin(a) * 27.0, 0.0, cos(a) * 27.0)
-		if absf(lamp.x) < 7.0 or absf(lamp.z) < 7.0:
+		if absf(lamp.x) < 7.0 or absf(lamp.z) < 7.0 or absf(absf(lamp.x) - STREET_X) < 5.0 or absf(absf(lamp.z) - STREET_X) < 5.0:
 			continue
 		street_lamp(cube, cylinder, sphere, lamp)
-	for arm in [Vector2(0, 1), Vector2(0, -1)]:
-		for dist in [38.0, 54.0]:
+	for sgn in [-1.0, 1.0]:
+		for dist in [44.0, 58.0]:
 			for side in [-1.0, 1.0]:
-				street_lamp(cube, cylinder, sphere, Vector3(side * 6.2, 0.0, arm.y * dist))
-	for arm in [Vector2(1, 0), Vector2(-1, 0)]:
-		for dist in [38.0, 54.0]:
-			for side in [-1.0, 1.0]:
-				street_lamp(cube, cylinder, sphere, Vector3(arm.x * dist, 0.0, side * 6.2))
-	# Lane markings and crosswalks: the zebras sit on the approach roads,
-	# before the roundabout, not on the ring itself.
-	road_markings(cube)
-	for arm in [Vector2(0, 1), Vector2(0, -1)]:
-		add_crosswalk(cube, Vector3(0, 0.0, arm.y * 29.0), false)
-	for arm in [Vector2(1, 0), Vector2(-1, 0)]:
-		add_crosswalk(cube, Vector3(arm.x * 29.0, 0.0, 0), true)
-	build_statues(cube, cylinder, sphere, prism)
-	var pole_ring: Array[Vector3] = []
-	for i in range(8):
-		var a := float(i) / 8.0 * TAU + PI / 8.0
-		pole_ring.append(Vector3(sin(a) * 34.0, 0.0, cos(a) * 34.0))
-	for i in range(pole_ring.size()):
-		add_utility_pole(cube, cylinder, pole_ring[i])
-		var next_pole: Vector3 = pole_ring[(i + 1) % pole_ring.size()]
+				street_lamp(cube, cylinder, sphere, Vector3(side * 5.2, 0.0, sgn * dist))
+				street_lamp(cube, cylinder, sphere, Vector3(sgn * dist, 0.0, side * 5.2))
+		for run in [13.0, 24.0, 44.0, 52.0]:
+			for other in [-1.0, 1.0]:
+				street_lamp(cube, cylinder, sphere, Vector3(sgn * (STREET_X - 3.9), 0.0, other * run))
+				street_lamp(cube, cylinder, sphere, Vector3(other * run, 0.0, sgn * (STREET_X - 3.9)))
+	# utility poles stand on the sidewalks, wires run along the street
+	for sgn in [-1.0, 1.0]:
+		var z_row: Array = []
+		var x_row: Array = []
+		for run in [-46.9, -18.3, 18.3, 46.9]:
+			z_row.append(Vector3(sgn * (STREET_X + 3.9), 0.0, run))
+			x_row.append(Vector3(run, 0.0, sgn * (STREET_X + 3.9)))
+		add_pole_row(cube, cylinder, z_row, false, 1.4)
+		add_pole_row(cube, cylinder, x_row, true, 1.4)
 		for side in [-1.0, 1.0]:
-			put_wire(cube, wire_anchor(pole_ring[i], side), wire_anchor(next_pole, side), 1.3)
-	build_city_extras(cube, cylinder, sphere, 58.0, [0.0])
-	flush_batches(root)
+			var arm_z: Array = []
+			var arm_x: Array = []
+			for dist in [41.0, 52.0, 63.0]:
+				arm_z.append(Vector3(side * 5.2, 0.0, sgn * dist))
+				arm_x.append(Vector3(sgn * dist, 0.0, side * 5.2))
+			add_pole_row(cube, cylinder, arm_z, false, 1.0)
+			add_pole_row(cube, cylinder, arm_x, true, 1.0)
+
+func _street_markings(cube: Mesh) -> void:
+	var white := Color("f1efe6")
+	var yellow := Color("e9c24b")
+	for sgn in [-1.0, 1.0]:
+		# arms: yellow centre dashes and white edge lines, broken at the first crossing
+		for k in range(0, 40):
+			var dist := 26.8 + float(k) * 2.4
+			if dist > 66.0:
+				break
+			if dist > 28.5 and dist < 36.0:
+				continue
+			put("box", cube, Vector3(0, 0.1, sgn * dist), Vector3(0.22, 0.02, 1.3), yellow)
+			put("box", cube, Vector3(sgn * dist, 0.1, 0), Vector3(1.3, 0.02, 0.22), yellow)
+		for side in [-3.6, 3.6]:
+			for seg: Vector2 in [Vector2(26.4, 28.9), Vector2(35.1, 67.0)]:
+				var mid: float = (seg.x + seg.y) * 0.5
+				put("box", cube, Vector3(side, 0.1, sgn * mid), Vector3(0.16, 0.02, seg.y - seg.x), white)
+				put("box", cube, Vector3(sgn * mid, 0.1, side), Vector3(seg.y - seg.x, 0.02, 0.16), white)
+		# secondary streets: white centre dashes
+		for k in range(0, 24):
+			var run := 8.0 + float(k) * 2.4
+			if run > 56.0 or absf(run - STREET_X) < 4.2:
+				continue
+			for other in [-1.0, 1.0]:
+				put("box", cube, Vector3(sgn * STREET_X, 0.1, other * run), Vector3(0.18, 0.02, 1.2), white)
+				put("box", cube, Vector3(other * run, 0.1, sgn * STREET_X), Vector3(1.2, 0.02, 0.18), white)
+	var dashes := 44
+	for i in range(dashes):
+		var a := float(i) / float(dashes) * TAU
+		put("box", cube, Vector3(sin(a) * 18.4, 0.1, cos(a) * 18.4), Vector3(0.22, 0.02, 2.2), white, a + PI * 0.5)
+
+# ---------------------------------------------------------------- district
+
+const WALLS := [Color("e3d2a8"), Color("d8bb9c"), Color("c9d4bf"), Color("b8cdd8"), Color("e8dfcd"), Color("d9c4b2"), Color("c7b5a0"), Color("e0c9c1"), Color("b9b4a8"), Color("cfd9a8")]
+const ROOFS := [Color("9a5b4a"), Color("6f5a4f"), Color("586a85"), Color("7a4a4a"), Color("4e5d4a"), Color("3f4650")]
+const HEIGHTS := [3.6, 4.4, 5.2, 6.4, 3.8, 8.4, 4.8, 10.8, 5.8, 3.6, 7.4, 4.2]
+const SHOP_NAMES := ["GROCERY", "CAFE", "PHARMACY", "BAKERY", "FLOWERS", "BOOKS", "DINER", "HARDWARE"]
+
+func lot_list() -> Array:
+	# Lots for one quadrant in positive coordinates. `front` is the street side.
+	var lots: Array = []
+	var depth_pick := [6.4, 5.6, 7.2, 6.0, 8.0, 6.8]
+	# block A: east of the first street, facing west
+	for k in range(3):
+		lots.append({"z": 11.2 + 7.1 * float(k), "w": 6.2, "face": Vector2(-1, 0), "line": 38.6})
+	# block B (corner): three facing west, one facing the cross street
+	for k in range(3):
+		lots.append({"z": 40.9 + 6.0 * float(k), "w": 5.4, "face": Vector2(-1, 0), "line": 38.6})
+	lots.append({"x": 51.5, "w": 7.0, "face": Vector2(0, -1), "line": 38.6})
+	# block C: north of the cross street, facing south (mirror of A)
+	for k in range(3):
+		lots.append({"x": 11.2 + 7.1 * float(k), "w": 6.2, "face": Vector2(0, -1), "line": 38.6})
+	for i in range(lots.size()):
+		lots[i].depth = depth_pick[i % depth_pick.size()]
+	return lots
+
+func build_district(root: Node3D, cube: Mesh, cylinder: Mesh, sphere: Mesh, prism: Mesh) -> void:
+	var n := 0
+	var lots := lot_list()
+	for sx in [1.0, -1.0]:
+		for sz in [1.0, -1.0]:
+			for lot in lots:
+				var face: Vector2 = lot.face
+				var depth: float = lot.depth
+				var width: float = lot.w
+				var centre := Vector3.ZERO
+				if absf(face.x) > 0.5:
+					centre = Vector3(sx * (float(lot.line) + depth * 0.5), 0.0, sz * float(lot.z))
+				else:
+					centre = Vector3(sx * float(lot.x), 0.0, sz * (float(lot.line) + depth * 0.5))
+				var toward := Vector2(face.x * sx, face.y * sz)
+				build_lot(root, cube, cylinder, sphere, prism, centre, toward, width, depth, n)
+				n += 1
+
+func build_lot(root: Node3D, cube: Mesh, cylinder: Mesh, sphere: Mesh, prism: Mesh, centre: Vector3, toward: Vector2, w: float, d: float, n: int) -> void:
+	var yaw := atan2(toward.x, toward.y)
+	var turn := Basis(Vector3.UP, yaw)
+	var tall: float = HEIGHTS[(n * 5 + n / 7) % HEIGHTS.size()]
+	var kind := n % 4
+	if tall >= 8.0:
+		kind = 3
+	elif n % 9 == 4:
+		kind = 2
+	var wall: Color = WALLS[(n * 3 + n / 5) % WALLS.size()]
+	var roof: Color = ROOFS[(n * 7 + n / 3) % ROOFS.size()]
+	if kind == 3:
+		d = maxf(d, 7.2)
+		w = maxf(w, 6.2)
+	var footprint_x := w if absf(toward.x) < 0.5 else d
+	var footprint_z := d if absf(toward.x) < 0.5 else w
+	# body
+	put("box", cube, centre + Vector3(0, tall * 0.5 + 0.1, 0), Vector3(w, tall, d), wall, yaw)
+	put("box", cube, centre + Vector3(0, 0.2, 0), Vector3(w + 0.3, 0.3, d + 0.3), Color("cfc8b6"), yaw)
+	# roof by kind
+	if kind == 0 or kind == 2 and n % 2 == 0:
+		var ridge_yaw := yaw if n % 2 == 0 else yaw + PI * 0.5
+		var rw := w + 0.6 if n % 2 == 0 else d + 0.6
+		var rd := d + 0.6 if n % 2 == 0 else w + 0.6
+		put("prism", prism, centre + Vector3(0, tall + 1.3, 0), Vector3(rw, 2.4, rd), roof, ridge_yaw)
+	else:
+		put("box", cube, centre + Vector3(0, tall + 0.35, 0), Vector3(w + 0.4, 0.5, d + 0.4), roof, yaw)
+		put("box", cube, centre + Vector3(0, tall + 0.75, 0), Vector3(w - 0.4, 0.3, d - 0.4), Color("8c8f94"), yaw)
+		if kind == 3:
+			put("box", cube, centre + turn * Vector3(w * 0.2, tall + 1.6, -d * 0.15), Vector3(1.6, 1.4, 1.4), Color("9a9ea4"), yaw)
+			put("cylinder", cylinder, centre + turn * Vector3(-w * 0.25, tall + 1.6, d * 0.1), Vector3(0.9, 1.3, 0.9), Color("a6a29a"))
+	if kind == 1 and n % 2 == 1:
+		put("box", cube, centre + turn * Vector3(-w * 0.2, tall + 1.2, 0), Vector3(1.1, 1.5, 1.1), Color("b7a99a"), yaw)
+	if n % 3 == 0 and kind != 3:
+		put("box", cube, centre + turn * Vector3(w * 0.28, tall + 2.0, -d * 0.2), Vector3(0.7, 1.8, 0.7), Color("9c8f84"), yaw)
+	# facade
+	var front := d * 0.5 + 0.03
+	var floors := maxi(1, int((tall - 0.4) / 2.6))
+	var door_x := (-w * 0.25) if n % 2 == 0 else (w * 0.25)
+	if kind == 2:
+		shop_front(root, cube, centre, yaw, w, d, [Color("c8574b"), Color("4f8a6f"), Color("4b6fa8"), Color("d39b3c")][n % 4], SHOP_NAMES[(n / 3) % SHOP_NAMES.size()])
+	else:
+		put("box", cube, centre + turn * Vector3(door_x, 1.2, front), Vector3(1.4, 2.1, 0.1), Color("efe8d8"), yaw)
+		put("box", cube, centre + turn * Vector3(door_x, 1.15, front + 0.05), Vector3(1.05, 1.95, 0.1), [Color("7a4b3a"), Color("3e6b64"), Color("52647f"), Color("8a4a3c"), Color("5d5f3a")][n % 5], yaw)
+		put("box", cube, centre + turn * Vector3(door_x, 2.6, front + 0.5), Vector3(1.9, 0.14, 1.0), roof, yaw)
+		put("box", cube, centre + turn * Vector3(door_x, 0.28, front + 0.55), Vector3(1.6, 0.2, 1.0), Color("cfc8b6"), yaw)
+		for f in range(floors):
+			var y := 1.95 + float(f) * 2.7
+			for wx in [-w * 0.32, w * 0.32]:
+				if f == 0 and absf(wx - door_x) < 1.4:
+					continue
+				window_unit(cube, centre + turn * Vector3(wx, y, front + 0.02), yaw)
+			if f > 0 and kind == 3:
+				put("box", cube, centre + turn * Vector3(0, y - 0.7, front + 0.55), Vector3(w * 0.5, 0.15, 1.1), Color("b8b1a2"), yaw)
+				put("box", cube, centre + turn * Vector3(0, y - 0.25, front + 1.05), Vector3(w * 0.5, 0.5, 0.06), Color("8c8f94"), yaw)
+	if kind == 2:
+		for f in range(1, floors):
+			var y2 := 1.95 + float(f) * 2.7 + 0.8
+			for wx in [-w * 0.3, 0.0, w * 0.3]:
+				window_unit(cube, centre + turn * Vector3(wx, y2, front + 0.02), yaw)
+	# side windows, a garage on some houses, an awning in front of others
+	for f in range(floors):
+		var ys := 1.95 + float(f) * 2.7
+		for sdir in [-1.0, 1.0]:
+			window_unit(cube, centre + turn * Vector3(sdir * (w * 0.5 + 0.02), ys, 0.0), yaw + PI * 0.5 * sdir)
+	if kind == 0 and n % 2 == 1:
+		put("box", cube, centre + turn * Vector3(w * 0.5 + 1.2, 1.3, 0.3), Vector3(2.4, 2.4, d * 0.7), wall, yaw)
+		put("box", cube, centre + turn * Vector3(w * 0.5 + 1.2, 1.4, 0.3 + d * 0.35 + 0.03), Vector3(1.8, 1.8, 0.08), Color("d6d2c6"), yaw)
+		put("box", cube, centre + turn * Vector3(w * 0.5 + 1.2, 2.7, 0.3), Vector3(2.6, 0.3, d * 0.75), roof, yaw)
+		put("box", cube, centre + turn * Vector3(w * 0.5 + 1.2, 0.06, front + 2.2), Vector3(2.2, 0.06, 4.2), Color("9a9a98"), yaw)
+	# yard: fence along the street, flower bed, shrubs and backyard trees
+	var half_x := footprint_x * 0.5 + 0.9
+	var half_z := footprint_z * 0.5 + 0.9
+	if kind != 3 and kind != 2:
+		yard_fence(cube, centre, half_x + 0.7, half_z + 0.7, toward)
+	var bed := centre + Vector3(toward.x, 0.0, toward.y) * (d * 0.5 + 1.2) + Vector3(-toward.y, 0.0, toward.x) * (w * 0.5 - 0.6)
+	flower_bed(cube, sphere, bed, 1.8, 0.8, n, yaw)
+	var back := centre - Vector3(toward.x, 0.0, toward.y) * (d * 0.5 + 2.0)
+	for t in range(2):
+		var side_off := Vector3(-toward.y, 0.0, toward.x) * ((float(t) - 0.5) * w * 0.8)
+		var tp := back + side_off
+		if absf(tp.x) < 56.0 and absf(tp.z) < 56.0:
+			put("pole", cylinder, tp + Vector3(0, 1.0, 0), Vector3(0.4, 2.0, 0.4), Color("6b4a2f"))
+			put("crown", sphere, tp + Vector3(0, 2.9, 0), Vector3(2.6 + float((n + t) % 3) * 0.5, 2.6, 2.6 + float((n + t) % 3) * 0.5), Color("4f9a45") if (n + t) % 2 == 0 else Color("5fae55"))
+	houses.append({"id": houses.size(), "rect": Rect2(centre.x - footprint_x * 0.5 - 0.3, centre.z - footprint_z * 0.5 - 0.3, footprint_x + 0.6, footprint_z + 0.6)})
 
 func yard_fence(cube: Mesh, centre: Vector3, half_x: float, half_z: float, toward: Vector2) -> void:
 	var white := Color("f1eee4")

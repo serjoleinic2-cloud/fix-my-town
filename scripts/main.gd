@@ -5178,6 +5178,25 @@ func add_helicopter_button(incident_id: String) -> void:
 		heli_button.text = tr_text("Вертолёт уже в воздухе", "Helicopter is airborne")
 	elif game.heli_cooldown > 0.0:
 		heli_button.text = tr_text("Вертолёт заправляется…", "Helicopter is refuelling…")
+	if heli_button.disabled:
+		var reason := helicopter_disabled_reason(incident_id)
+		if reason != "":
+			var hint := label(15, sheet_column, reason)
+			hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			hint.add_theme_color_override("font_color", Color("a1352c"))
+
+func helicopter_disabled_reason(incident_id: String) -> String:
+	if not game.has_police_base():
+		return tr_text("Нужен полицейский участок.", "A police station is required.")
+	if not game.heli_job.is_empty():
+		return tr_text("Вертолёт уже выполняет вызов.", "The helicopter is already responding.")
+	if game.heli_cooldown > 0.0:
+		return tr_text("Вертолёт заправляется: %d сек.", "Refuelling: %d sec.") % ceili(game.heli_cooldown)
+	if game.budget < game.HELI_COST:
+		return tr_text("Вызов стоит $%d. Нужно ещё $%d.", "Call cost: $%d. Need $%d more.") % [game.HELI_COST, game.HELI_COST - game.budget]
+	if not game.heli_target_valid(incident_id):
+		return tr_text("Вертолёт вызывается только на активный затор или беспорядки.", "The helicopter only handles an active jam or riot.")
+	return tr_text("Вертолёт сейчас недоступен.", "The helicopter is currently unavailable.")
 
 func call_helicopter(incident_id: String) -> void:
 	if game.call_helicopter(incident_id):

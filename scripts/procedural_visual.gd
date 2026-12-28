@@ -242,14 +242,17 @@ func add_house_art_overlay() -> bool:
 	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
 	sprite.render_priority = 30
 	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-	sprite.pixel_size = 0.0125 * [1.625, 1.832, 1.38][level - 1]
+	sprite.pixel_size = 0.0125 * [1.625, 1.282, 1.38][level - 1]
 	# The PNG includes an isometric ground diamond below its visual centre.
 	# Anchor that diamond to the 2x2 plot centre instead of anchoring the canvas.
 	var ground_anchor_y := 1.70 + float(level - 1) * 0.35
 	if level == 2:
-		# Slightly stretch the lower edge so the lot corner meets the shared 2x2 platform.
+		# Keep the visual contour anchored to the shared 2x2 platform.
 		sprite.scale = Vector3(1.0, 1.06, 1.0)
 		ground_anchor_y -= 0.40
+	elif level == 3:
+		# Lower the third-level art by a small visual step toward the lot corner.
+		ground_anchor_y -= 0.05
 	sprite.position = Vector3(0, ground_anchor_y, 0)
 	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	sprite.modulate = Color("53657b") if night_state else Color.WHITE

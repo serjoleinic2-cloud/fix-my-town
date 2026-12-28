@@ -7790,7 +7790,14 @@ func road_jam_stalled_vehicles(center: Vector3, radius: float) -> Array:
 	return result
 
 func road_jam_here(center: Vector3) -> bool:
-	return center != Vector3.INF and road_jam_stalled_vehicles(center, ROAD_JAM_RADIUS).size() >= 3
+	if center == Vector3.INF:
+		return false
+	var stalled := road_jam_stalled_vehicles(center, ROAD_JAM_RADIUS)
+	# A blocked logistics truck is itself a reportable delivery incident.
+	for entry: Dictionary in stalled:
+		if str(entry.get("kind", "")) == "truck":
+			return true
+	return stalled.size() >= 3
 
 func backoff_state_key() -> String:
 	var jam := "0"

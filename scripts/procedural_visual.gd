@@ -242,14 +242,14 @@ func add_house_art_overlay() -> bool:
 	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
 	sprite.render_priority = 30
 	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-	sprite.pixel_size = 0.0125 * [1.625, 1.593, 1.38][level - 1]
+	sprite.pixel_size = 0.0125 * [1.625, 1.832, 1.38][level - 1]
 	# The PNG includes an isometric ground diamond below its visual centre.
 	# Anchor that diamond to the 2x2 plot centre instead of anchoring the canvas.
 	var ground_anchor_y := 1.70 + float(level - 1) * 0.35
 	if level == 2:
 		# Slightly stretch the lower edge so the lot corner meets the shared 2x2 platform.
 		sprite.scale = Vector3(1.0, 1.06, 1.0)
-		ground_anchor_y -= 0.28
+		ground_anchor_y -= 0.40
 	sprite.position = Vector3(0, ground_anchor_y, 0)
 	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(sprite)
@@ -970,6 +970,9 @@ var night_state: bool = false
 # Called by main.gd when day turns to night: serviced homes light their windows.
 func set_night(value: bool) -> void:
 	night_state = value
+	var house_art := get_node_or_null("HouseArtOverlay") as Sprite3D
+	if house_art != null:
+		house_art.modulate = Color("53657b") if value else Color.WHITE
 	set_serviced(serviced_state)
 
 func set_serviced(value: bool) -> void:

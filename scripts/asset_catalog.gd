@@ -6,6 +6,7 @@ const TYPES = {
 	"city_hall": {"icon": "res://assets/icons/city_hall.svg", "scene": "res://scenes/visuals/city_hall.tscn", "cost": 180, "footprint": Vector2(9, 9)},
 	"elite_residence": {"icon": "res://assets/icons/elite_residence.svg", "scene": "res://scenes/visuals/elite_residence.tscn", "cost": 1200, "income": 36, "residents": 30, "footprint": Vector2(9.6, 9.6)},
 	"business_tower": {"icon": "res://assets/icons/business_tower.svg", "scene": "res://scenes/visuals/business_tower.tscn", "cost": 2400, "income": 90, "residents": 80, "footprint": Vector2(9.6, 9.6)},
+	"hotel": {"icon": "res://assets/icons/hotel.svg", "scene": "res://scenes/visuals/hotel.tscn", "cost": 1500, "income": 48, "residents": 36, "footprint": Vector2(9.6, 9.6)},
 	"house": {"icon": "res://assets/icons/house.svg", "scene": "res://scenes/visuals/house.tscn", "cost": 80, "footprint": Vector2(9.6, 9.6)},
 	"ruins": {"scene": "res://scenes/visuals/ruins.tscn", "cost": 0, "footprint": Vector2(9, 9)},
 	"empty": {"scene": "res://scenes/visuals/empty.tscn", "cost": 0, "footprint": Vector2(9, 9)},
@@ -65,6 +66,10 @@ const LEVELS = {
 		{"scene": "res://scenes/visuals/house.tscn", "residents": 8, "income": 1, "upgrade_cost": 90},
 		{"scene": "res://scenes/visuals/house_level_2.tscn", "residents": 12, "income": 2, "upgrade_cost": 160},
 		{"scene": "res://scenes/visuals/house_level_3.tscn", "residents": 16, "income": 3, "upgrade_cost": 0}],
+	"hotel": [
+		{"scene": "res://scenes/visuals/hotel.tscn", "residents": 36, "income": 48, "upgrade_cost": 900},
+		{"scene": "res://scenes/visuals/hotel_level_2.tscn", "residents": 52, "income": 72, "upgrade_cost": 1500},
+		{"scene": "res://scenes/visuals/hotel_level_3.tscn", "residents": 70, "income": 105, "upgrade_cost": 0}],
 	"cafe": [
 		{"scene": "res://scenes/visuals/cafe.tscn", "income": 6, "mood": 5, "environment": 8, "upgrade_cost": 100},
 		{"scene": "res://scenes/visuals/cafe_level_2.tscn", "income": 10, "mood": 7, "environment": 11, "upgrade_cost": 180},
@@ -116,7 +121,7 @@ const ALTERNATIVES = {
 const UNLOCK_LEVELS = {
 	"city_hall": 1, "house": 1, "cafe": 1, "park": 1, "fire_station": 1, "depot": 1, "supermarket": 2, "bus_depot": 6,
 	"logistics_center": 6, "warehouse": 6,
-	"elite_residence": 4, "business_tower": 5,
+	"elite_residence": 4, "business_tower": 5, "hotel": 8,
 	"bridge": 11, "field": 12, "barn": 12, "mill": 13, "pasture": 13, "livestock_yard": 14, "farm_warehouse": 15, "bakery": 15,
 	"police_station": 2, "hospital": 3,
 	"lawn": 1, "flower_bed": 1, "street_tree": 1, "bush": 1,

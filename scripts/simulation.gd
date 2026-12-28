@@ -234,6 +234,16 @@ func start_empty_city() -> void:
 func plot_position(index: int) -> Vector3:
 	return Vector3(-9 + (index % 4) * 6, 0, -7.5 + (index / 4) * 3)
 
+func food_shortage_penalty() -> int:
+	var penalty := 0
+	for incident: Dictionary in incidents.values():
+		if str(incident.get("type", "")) != "supply" or str(incident.get("state", "new")) != "overdue":
+			continue
+		var progress := clampf(float(incident.get("progress", 0.0)), 0.0, 1.0)
+		# 6 points at the start of a crisis, up to 20 when fully ignored.
+		penalty += roundi(6.0 + progress * 14.0)
+	return penalty
+
 func happiness() -> int:
 	var value := 38 + (18 if leak_fixed else 0) + (14 if signal_fixed else 0)
 	for i in range(24):
@@ -251,6 +261,7 @@ func happiness() -> int:
 	for fire: Dictionary in fires.values():
 		value -= 4 if str(fire.get("phase", "warning")) == "warning" else 8
 	value -= fire_damage_rating_penalty()
+	value -= food_shortage_penalty()
 	return clampi(value + (3 if transit_metrics().served > 0 else -5), 0, 100)
 
 func fire_damage_rating_penalty() -> int:
@@ -4018,8 +4029,12 @@ func tick_city_problems(delta: float) -> bool:
 				event.progress = minf(1.0, float(event.get("progress", 0.0)) + 0.1)
 				if kind == "leak":
 					fire_damage[target_id] = mini(99, int(fire_damage.get(target_id, 0)) + 1)
-				elif kind in ["supply", "neglect", "disease", "electricity"]:
-					housing_neglect[target_id] = minf(100.0, float(housing_neglect.get(target_id, 0.0)) + (2.0 if kind == "supply" else 4.0))
+				elif kind == "supply":
+					# Food shortage becomes a visible city-wide crisis when ignored:
+					# housing quality falls faster and happiness receives an escalating penalty.
+					housing_neglect[target_id] = minf(100.0, float(housing_neglect.get(target_id, 0.0)) + 5.0)
+				elif kind in ["neglect", "disease", "electricity"]:
+					housing_neglect[target_id] = minf(100.0, float(housing_neglect.get(target_id, 0.0)) + 4.0)
 				changed = true
 		incidents[key] = event
 	return changed

@@ -252,6 +252,7 @@ func add_house_art_overlay() -> bool:
 		ground_anchor_y -= 0.40
 	sprite.position = Vector3(0, ground_anchor_y, 0)
 	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sprite.modulate = Color("53657b") if night_state else Color.WHITE
 	add_child(sprite)
 	return true
 

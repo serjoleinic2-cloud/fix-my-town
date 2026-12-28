@@ -63,6 +63,8 @@ func _ready() -> void:
 		elite_residence()
 	elif visual_type == "business_tower":
 		business_tower()
+	elif visual_type == "hotel":
+		hotel()
 	elif visual_type == "fire_station":
 		fire_station()
 		parked_service_vehicle("fire_engine", 0)
@@ -1203,6 +1205,29 @@ func elite_residence_arch(axis: String, lane_offset: int) -> void:
 		Art.box(self, Vector3(lane_shift, 4.64, 0), Vector3(4.55, 0.18, 18.4), Color("39586a"))
 		Art.box(self, Vector3(lane_shift - 7.1, 0.24, -5.7), Vector3(4.2, 0.22, 4.8), Color("666f72"))
 		Art.box(self, Vector3(lane_shift + 7.1, 0.22, 5.6), Vector3(3.5, 0.2, 4.5), Color("72b5c4"))
+
+func hotel() -> void:
+	# A compact resort hotel: lobby, stacked rooms, balconies and a lit sign.
+	var tier := clampi(visual_level, 1, 3)
+	var floors := 3 + tier * 2
+	var height := 1.15 + tier * 0.18
+	Art.box(self, Vector3(0, 0.12, 0), Vector3(8.7, 0.18, 8.7), Color("b8ad91"))
+	Art.box(self, Vector3(0, 0.55, 0), Vector3(7.5, 0.75, 6.8), Color("d9d0bb"))
+	for floor_index in range(floors):
+		var y := 1.25 + floor_index * height
+		var tone := Color("d17d68") if floor_index % 2 == 0 else Color("e6c19a")
+		Art.box(self, Vector3(0, y, 0), Vector3(6.7, height - 0.08, 5.9), tone)
+		for x in [-2.4, -0.8, 0.8, 2.4]:
+			Art.box(self, Vector3(x, y, 3.02), Vector3(0.75, 0.42, 0.08), Color("77a9b5"))
+			Art.box(self, Vector3(x, y, -3.02), Vector3(0.75, 0.42, 0.08), Color("77a9b5"))
+	Art.box(self, Vector3(0, 1.6, 3.12), Vector3(3.0, 1.8, 0.18), Color("456d7d"))
+	Art.box(self, Vector3(0, 0.72, 3.45), Vector3(5.2, 0.12, 1.1), Color("c5b28f"))
+	Art.box(self, Vector3(0, 1.2 + floors * height, 0), Vector3(7.0, 0.22, 6.2), Color("527f91"))
+	Art.box(self, Vector3(0, 1.2 + floors * height + 0.28, 0), Vector3(2.2, 0.18, 1.2), Color("f0c86c"))
+	var tiers: Array = []
+	for floor_index in range(floors):
+		tiers.append({"center": Vector3(0, 1.25 + floor_index * height, 0), "size": Vector3(6.7, height - 0.08, 5.9), "floors": 1})
+	Art.night_windows(self, tiers, 4, 17, 0.55)
 
 func business_tower() -> void:
 	# Keep the 12-floor silhouette while fitting on a standard 2x2 lot.

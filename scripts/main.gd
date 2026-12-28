@@ -243,7 +243,7 @@ var last_quality: float = -1
 var quality_trend: String = "→"
 const QUALITY_COLORS = [Color("df6356"), Color("e9994f"), Color("d8bd57"), Color("9fc76e"), Color("59a675")]
 const QUALITY_NAMES = [["Критическое", "Неблагополучное", "Удовлетворительное", "Благополучное", "Отличное"], ["Critical", "Struggling", "Satisfactory", "Good", "Excellent"]]
-const CATALOG_CATEGORIES := ["residential", "commercial", "crystal_shop", "infrastructure", "services", "leisure", "energy", "landscaping"]
+const CATALOG_CATEGORIES := ["crystal_shop", "residential", "commercial", "infrastructure", "services", "leisure", "energy", "landscaping"]
 const CATALOG_ITEMS := {
 	"residential": ["house", "elite_residence"],
 	"commercial": ["cafe", "supermarket", "park", "business_tower", "hotel"],
@@ -3107,6 +3107,12 @@ func open_boosts_sheet() -> void:
 	selected = -1
 	refresh()
 
+func open_crystal_shop() -> void:
+	active_tab = "build_tab"
+	selection_kind = "crystal_shop"
+	selected = -1
+	refresh()
+
 func boost_left_text(id: String) -> String:
 	var left: int = game.boost_seconds_left(id)
 	if left < 0:
@@ -3127,6 +3133,37 @@ func buy_boost(id: String, seconds: int, crystal_price: int = 0) -> void:
 	if audio != null:
 		audio.play_ui("success")
 	refresh()
+
+func build_crystal_shop_sheet() -> void:
+	action_height = 640
+	header(tr_text("Магазин за кристаллы", "Crystal shop"), "crystal")
+	var balance := label(19, sheet_column, tr_text("Баланс: %d ◆", "Balance: %d ◆") % game.crystals, true)
+	balance.add_theme_color_override("font_color", Color("6b48a8"))
+	var intro := label(17, sheet_column, tr_text("Постоянные товары города: ускоряют развитие и защищают здания. Покупка списывает только кристаллы.", "Permanent city products: speed up growth and protect buildings. Purchases use crystals only."))
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for entry: Dictionary in BOOST_CATALOG:
+		var id := str(entry.id)
+		var active: bool = game.boost_active(id)
+		var forever := int(entry.seconds) == 0
+		var text := tr_text(str(entry.ru), str(entry.en))
+		var detail := tr_text(str(entry.ru_d), str(entry.en_d))
+		if active:
+			detail += " · " + boost_left_text(id)
+		var card_box := card(sheet_column)
+		var column := VBoxContainer.new()
+		card_box.add_child(column)
+		var heading := hbox(column, 8)
+		TownArt.picture(heading, TownArt.art({"queue_day":"build", "queue_forever":"architect", "speed_day":"energy", "fire_shield":"fire", "income_day":"coin"}[id]), 52)
+		var title := label(20, heading, text, true)
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var description := label(16, column, detail)
+		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var price := int(entry.get("crystal_price", 0))
+		var buy_text := tr_text("Купить · %d ◆", "Buy · %d ◆") % price
+		var buy := button(column, tr_text("Активен", "Active") if (active and forever) else buy_text, buy_boost.bind(id, int(entry.seconds), price), true)
+		buy.disabled = (active and forever) or game.crystals < price
+	button(sheet_column, tr_text("Закрыть магазин", "Close shop"), close_sheet).name = "CloseCrystalShop"
 
 func build_boosts_sheet() -> void:
 	action_height = 640
@@ -3571,7 +3608,7 @@ func build_catalog_sheet() -> void:
 				count = BOOST_CATALOG.size()
 			if count == 0:
 				continue
-			var category_action = open_boosts_sheet if category == "crystal_shop" else set_catalog_category.bind(category)
+			var category_action = open_crystal_shop if category == "crystal_shop" else set_catalog_category.bind(category)
 			var category_button := flat_button(sheet_column, (tr_text("Магазин за кристаллы", "Crystal shop") if category == "crystal_shop" else t("category_" + category)) + "   ·   %d" % count, category_action, true)
 			category_button.name = "CatalogCategory_" + category
 			category_button.custom_minimum_size.y = 70
@@ -4509,6 +4546,8 @@ func build_sheet() -> void:
 		build_orders_sheet()
 	elif selection_kind == "boosts":
 		build_boosts_sheet()
+	elif selection_kind == "crystal_shop":
+		build_crystal_shop_sheet()
 	elif selection_kind == "region":
 		build_region_sheet()
 	elif selection_kind == "catalog":

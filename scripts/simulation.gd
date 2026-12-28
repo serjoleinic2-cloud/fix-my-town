@@ -1741,11 +1741,17 @@ func valid_stop_cell(cell: Vector2i, ignore_index: int = -1, line_index: int = 0
 	if territory.state_at(cell.x, cell.y) != "road":
 		return false
 	var links := 0
+	var has_horizontal := false
+	var has_vertical := false
 	for offset: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 		if territory.state_at(cell.x + offset.x, cell.y + offset.y) == "road":
 			links += 1
-	# Т- и Х-перекрёстки не являются остановочными площадками.
-	if links == 0 or links >= 3 or territory.path_to_city(cell.x, cell.y).is_empty():
+			if offset.x != 0:
+				has_horizontal = true
+			else:
+				has_vertical = true
+	# Т-, Х- и внешние угловые клетки запрещены: остановка должна стоять вдоль прямого участка.
+	if links == 0 or links >= 3 or (links == 2 and has_horizontal and has_vertical) or territory.path_to_city(cell.x, cell.y).is_empty():
 		return false
 	var line := line_at(line_index)
 	for index in range(line.stops.size()):
@@ -1760,7 +1766,9 @@ func stop_orientation(stop: Variant) -> String:
 	return territory.road_orientation(cell.x, cell.y) if cell.x >= 0 else "vertical"
 
 func transit_available() -> bool:
-	return campaign_stage >= 2 and has_city_hall() if empty_city_mode else completed
+	if empty_city_mode:
+		return campaign_stage >= 2 and has_city_hall() and has_service_building("bus_depot")
+	return completed and has_service_building("bus_depot")
 
 func place_stop(location: Variant, line_index: int = 0) -> bool:
 	var line := line_at(line_index)

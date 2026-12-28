@@ -4059,12 +4059,46 @@ func tick_city_problems(delta: float) -> bool:
 		incidents[key] = event
 	return changed
 
+func recent_problem_targets(limit: int = 3) -> Array[String]:
+	# Keep incidents visually distributed: prefer homes not used by the last few resolved incidents.
+	var recent: Array[String] = []
+	var recent_times: Array[float] = []
+	for incident_value in incidents.values():
+		var incident: Dictionary = incident_value
+		if str(incident.get("state", "new")) != "resolved":
+			continue
+		var target_id := str(incident.get("target_id", ""))
+		if target_id.is_empty() or target_id in recent:
+			continue
+		var created_at := float(incident.get("created_at", 0.0))
+		var insert_at := recent_times.size()
+		for index in range(recent_times.size()):
+			if created_at > recent_times[index]:
+				insert_at = index
+				break
+		recent_times.insert(insert_at, created_at)
+		recent.insert(insert_at, target_id)
+		if recent.size() > limit:
+			recent.pop_back()
+			recent_times.pop_back()
+	return recent
+
 func generate_incident() -> bool:
 	if not empty_city_mode or campaign_stage < 2 or active_problem_count() >= 1 or not fires.is_empty():
 		return false
 	var candidates := problem_candidates()
 	if candidates.is_empty():
 		return false
+	# Avoid repeatedly punishing the same house when other homes can receive an incident.
+	var recent_targets := recent_problem_targets()
+	if not recent_targets.is_empty():
+		var fresh_candidates: Array[Dictionary] = []
+		for candidate: Dictionary in candidates:
+			var target: Dictionary = candidate.get("target", {})
+			if str(target.get("instance_id", "")) not in recent_targets:
+				fresh_candidates.append(candidate)
+		if not fresh_candidates.is_empty():
+			candidates = fresh_candidates
 	var total_weight := 0.0
 	for candidate: Dictionary in candidates:
 		total_weight += maxf(0.0, float(candidate.get("weight", 1.0)))

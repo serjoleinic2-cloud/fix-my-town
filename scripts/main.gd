@@ -278,7 +278,7 @@ const TEXT = {
 	"farm_warehouse": ["Фермерский склад", "Farm warehouse"],
 	"street_lamp": ["Фонарь", "Street lamp"], "wind_turbine": ["Ветряк", "Wind turbine"], "solar_panel": ["Солнечные панели", "Solar panels"], "power_plant": ["Электростанция", "Power plant"], "battery": ["Накопитель энергии", "Battery storage"], "heat_plant": ["Теплостанция", "Heat plant"],
 	"fitness_club": ["Фитнес-клуб", "Fitness club"], "pizzeria": ["Пиццерия", "Pizzeria"], "theatre": ["Театр", "Theatre"], "aquapark": ["Аквапарк", "Water park"], "amusement_park": ["Парк развлечений", "Amusement park"],
-	"elite_residence": ["Элитная резиденция", "Elite residence"], "business_tower": ["Деловая башня", "Business tower"],
+	"elite_residence": ["Элитная резиденция", "Elite residence"], "business_tower": ["Деловая башня", "Business tower"], "hotel": ["Гостиница", "Hotel"],
 	"repair_van": ["Ремонтная машина", "Repair van"], "fire_engine": ["Пожарная машина", "Fire engine"],
 	"build": ["%s · %d\nНастроение +%d", "%s · %d\nHappiness +%d"],
 	"occupied": ["%s • участок %d", "%s • plot %d"],
@@ -6897,7 +6897,7 @@ func build_transit_sheet() -> void:
 	transit_stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	update_transit_stats()
 	if not game.transit_available():
-		var locked := label(22, sheet_column, tr_text("Транспорт открывается на этапе 2.", "Transit unlocks at stage 2.") if game.empty_city_mode else tr_text("Сначала завершите ремонт и постройте кафе или парк.", "Complete the repairs and build a café or park first."))
+		var locked := label(22, sheet_column, tr_text("Сначала постройте автобусное депо.", "Build a bus depot first."))
 		locked.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		return
 	# line tabs: one button per line, plus "new line" when a depot allows it

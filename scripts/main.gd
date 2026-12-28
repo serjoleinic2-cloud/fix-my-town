@@ -243,10 +243,11 @@ var last_quality: float = -1
 var quality_trend: String = "→"
 const QUALITY_COLORS = [Color("df6356"), Color("e9994f"), Color("d8bd57"), Color("9fc76e"), Color("59a675")]
 const QUALITY_NAMES = [["Критическое", "Неблагополучное", "Удовлетворительное", "Благополучное", "Отличное"], ["Critical", "Struggling", "Satisfactory", "Good", "Excellent"]]
-const CATALOG_CATEGORIES := ["residential", "commercial", "infrastructure", "services", "leisure", "energy", "landscaping"]
+const CATALOG_CATEGORIES := ["residential", "commercial", "crystal_shop", "infrastructure", "services", "leisure", "energy", "landscaping"]
 const CATALOG_ITEMS := {
 	"residential": ["house", "elite_residence"],
-	"commercial": ["cafe", "supermarket", "park", "business_tower"],
+	"commercial": ["cafe", "supermarket", "park", "business_tower", "hotel"],
+	"crystal_shop": [],
 	"infrastructure": ["clear", "bridge", "logistics_center", "warehouse", "bus_depot"],
 	"services": ["fire_station", "police_station", "hospital", "depot"],
 	"agriculture": ["field", "barn", "mill", "bakery", "pasture", "livestock_yard", "farm_warehouse"],
@@ -3093,10 +3094,10 @@ func update_orders_badge() -> void:
 	orders_button.tooltip_text = tr_text("Кристаллы", "Crystals")
 
 const BOOST_CATALOG := [
-	{"id": "queue_day", "icon": "🏠", "ru": "Вторая очередь · 24 ч", "en": "Second queue · 24 h", "ru_d": "Две стройки одновременно на сутки.", "en_d": "Two builds at once for a day.", "price": "$0.99", "seconds": 86400},
-	{"id": "queue_forever", "icon": "🏠", "ru": "Вторая очередь · навсегда", "en": "Second queue · forever", "ru_d": "Вторая бригада строителей — навсегда.", "en_d": "A second crew, permanently.", "price": "$4.99", "seconds": 0},
-	{"id": "speed_day", "icon": "⏩", "ru": "Ускорение ×2 · 24 ч", "en": "Speed ×2 · 24 h", "ru_d": "Стройка идёт вдвое быстрее сутки.", "en_d": "Construction twice as fast for a day.", "price": "$1.99", "seconds": 86400},
-	{"id": "fire_shield", "icon": "🔥", "ru": "Огнестойкость · 24 ч", "en": "Fireproofing · 24 h", "ru_d": "Пожар не сожжёт здание дотла, пока буст активен.", "en_d": "Fires cannot burn a building to the ground while active.", "price": "$1.49", "seconds": 86400},
+	{"id": "queue_day", "icon": "🏠", "ru": "Вторая очередь · 24 ч", "en": "Second queue · 24 h", "ru_d": "Две стройки одновременно на сутки.", "en_d": "Two builds at once for a day.", "price": "8 ◆", "crystal_price": 8, "seconds": 86400},
+	{"id": "queue_forever", "icon": "🏠", "ru": "Вторая очередь · навсегда", "en": "Second queue · forever", "ru_d": "Вторая бригада строителей — навсегда.", "en_d": "A second crew, permanently.", "price": "30 ◆", "crystal_price": 30, "seconds": 0},
+	{"id": "speed_day", "icon": "⏩", "ru": "Ускорение ×2 · 24 ч", "en": "Speed ×2 · 24 h", "ru_d": "Стройка идёт вдвое быстрее сутки.", "en_d": "Construction twice as fast for a day.", "price": "12 ◆", "crystal_price": 12, "seconds": 86400},
+	{"id": "fire_shield", "icon": "🔥", "ru": "Огнестойкость · 24 ч", "en": "Fireproofing · 24 h", "ru_d": "Пожар не сожжёт здание дотла, пока буст активен.", "en_d": "Fires cannot burn a building to the ground while active.", "price": "10 ◆", "crystal_price": 10, "seconds": 86400},
 	{"id": "income_day", "icon": "💰", "ru": "Доход ×2 · 24 ч", "en": "Income ×2 · 24 h", "ru_d": "Здания приносят вдвое больше денег сутки.", "en_d": "Buildings earn twice as much for a day.", "price": "$1.99", "seconds": 86400},
 ]
 
@@ -3114,15 +3115,17 @@ func boost_left_text(id: String) -> String:
 	var minutes := (left % 3600) / 60
 	return tr_text("осталось %d ч %d мин", "%d h %d min left") % [hours, minutes]
 
-func buy_boost(id: String, seconds: int) -> void:
-	# Real purchases (Google Play Billing) are connected at release; debug builds
-	# grant boosts for free so the effect can be tested on a device.
-	if OS.is_debug_build():
+func buy_boost(id: String, seconds: int, crystal_price: int = 0) -> void:
+	if crystal_price > 0:
+		if game.crystals < crystal_price:
+			show_short_notice(tr_text("Нужно %d кристаллов.", "Need %d crystals.") % crystal_price, 3.0)
+			return
+		game.crystals -= crystal_price
 		game.grant_boost(id, seconds)
-		if audio != null:
-			audio.play_ui("success")
 	else:
-		show_region_celebration("", tr_text("Магазин", "Shop"), tr_text("Покупки появятся в релизной версии.", "Purchases arrive in the release build."), false)
+		show_region_celebration("", tr_text("Магазин", "Shop"), tr_text("Выберите товар за кристаллы.", "Choose a crystal product."), false)
+	if audio != null:
+		audio.play_ui("success")
 	refresh()
 
 func build_boosts_sheet() -> void:
@@ -3148,9 +3151,10 @@ func build_boosts_sheet() -> void:
 		boost_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var description := label(16, column, detail)
 		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var crystal_price := int(entry.get("crystal_price", 0))
 		var action_text := tr_text("Активен", "Active") if (active and forever) else (tr_text("Продлить · ", "Extend · ") if active else tr_text("Купить · ", "Buy · ")) + str(entry.price)
-		var buy := button(column, action_text, buy_boost.bind(id, int(entry.seconds)), not active)
-		buy.disabled = active and forever
+		var buy := button(column, action_text, buy_boost.bind(id, int(entry.seconds), crystal_price), not active)
+		buy.disabled = (active and forever) or (crystal_price > 0 and game.crystals < crystal_price)
 	button(sheet_column, tr_text("Закрыть", "Close"), close_sheet).name = "CloseBoosts"
 
 func open_orders_sheet() -> void:
@@ -3563,12 +3567,15 @@ func build_catalog_sheet() -> void:
 		label(17, sheet_column, tr_text("Выберите направление строительства", "Choose a construction category"))
 		for category: String in CATALOG_CATEGORIES:
 			var count := catalog_items_for(category).size()
+			if category == "crystal_shop":
+				count = BOOST_CATALOG.size()
 			if count == 0:
 				continue
-			var category_button := flat_button(sheet_column, t("category_" + category) + "   ·   %d" % count, set_catalog_category.bind(category), true)
+			var category_action = open_boosts_sheet if category == "crystal_shop" else set_catalog_category.bind(category)
+			var category_button := flat_button(sheet_column, (tr_text("Магазин за кристаллы", "Crystal shop") if category == "crystal_shop" else t("category_" + category)) + "   ·   %d" % count, category_action, true)
 			category_button.name = "CatalogCategory_" + category
 			category_button.custom_minimum_size.y = 70
-			category_button.icon = TownArt.art({"residential":"house","commercial":"cafe","infrastructure":"bridge","services":"police","leisure":"amusement_park","energy":"wind_turbine","landscaping":"park"}[category])
+			category_button.icon = TownArt.art({"residential":"house","commercial":"cafe","crystal_shop":"crystal","infrastructure":"bridge","services":"police","leisure":"amusement_park","energy":"wind_turbine","landscaping":"park"}[category])
 			category_button.expand_icon = true
 			category_button.add_theme_constant_override("icon_max_width", 54)
 			category_button.add_theme_font_size_override("font_size", 21)

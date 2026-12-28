@@ -241,11 +241,11 @@ func add_house_art_overlay() -> bool:
 	sprite.shaded = false
 	# House art participates in depth testing so citizens and vehicles can pass
 	# behind the building or in front of it naturally.
-	sprite.no_depth_test = true
+	sprite.no_depth_test = false
 	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISABLED
 	sprite.render_priority = 30
 	sprite.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-	sprite.pixel_size = 0.0125 * [1.625, 1.282, 1.232][level - 1]
+	sprite.pixel_size = 0.0125 * [1.625, 1.282, 1.282][level - 1]
 	# The PNG includes an isometric ground diamond below its visual centre.
 	# Anchor that diamond to the 2x2 plot centre instead of anchoring the canvas.
 	var ground_anchor_y := 1.70 + float(level - 1) * 0.35
@@ -255,8 +255,8 @@ func add_house_art_overlay() -> bool:
 		ground_anchor_y -= 0.40
 	elif level == 3:
 		# Move toward the visible lower/front corner of the isometric lot.
-		sprite.scale = Vector3.ONE * 0.8925
-		ground_anchor_y -= 0.30
+		sprite.scale = Vector3(1.0, 1.06, 1.0)
+		ground_anchor_y -= 0.75
 	sprite.position = Vector3(0, ground_anchor_y, 0.35)
 	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	sprite.modulate = Color("53657b") if night_state else Color.WHITE
@@ -278,7 +278,7 @@ func add_house_art_overlay() -> bool:
 func house(seed_value: int) -> void:
 	if visual_level == 3:
 		# Keep the fallback aligned with the lower/front lot corner too.
-		scale = Vector3.ONE * 0.8925
+		scale = Vector3.ONE
 		position.z = 0.35
 	var lift := (visual_level - 1) * 1.5
 	var creams := [Color("eee5ce"), Color("e6dfc7"), Color("e8dcc0"), Color("d9e1d2")]

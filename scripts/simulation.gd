@@ -3941,6 +3941,34 @@ func problem_candidates() -> Array[Dictionary]:
 		var kind := str(candidate.get("type", ""))
 		return kind != last_incident_type and float(incident_type_cooldowns.get(kind, 0.0)) <= 0.0)
 
+func create_traffic_jam_at(world_position: Vector3) -> bool:
+	# Logistics trucks can create a real incident when they remain blocked on the road.
+	# Tie it to the nearest residential plot so the marker, consequences and police
+	# dispatch all use the same incident system as other city problems.
+	if not empty_city_mode or active_problem_count() >= 1:
+		return false
+	var nearest_id := ""
+	var nearest_distance := INF
+	for entry: Dictionary in all_buildings():
+		var identifier := str(entry.get("instance_id", ""))
+		if identifier.is_empty() or entry.has("legacy_plot") or not is_residential_type(str(entry.get("type_id", ""))) or is_ruined(identifier):
+			continue
+		var active_for_home := false
+		for incident_value in incidents.values():
+			var incident: Dictionary = incident_value
+			if str(incident.get("state", "new")) != "resolved" and str(incident.get("target_id", "")) == identifier:
+				active_for_home = true
+				break
+		if active_for_home:
+			continue
+		var distance := building_world_for_id(identifier).distance_to(world_position)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest_id = identifier
+	if nearest_id.is_empty():
+		return false
+	return create_problem("traffic_jam", nearest_id)
+
 func create_problem(kind: String, target_id: String, forced: bool = false) -> bool:
 	if kind not in PROBLEM_TYPES or active_problem_count() >= 1:
 		return false

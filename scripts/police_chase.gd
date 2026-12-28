@@ -638,32 +638,6 @@ func build_statues(cube: Mesh, cylinder: Mesh, sphere: Mesh, prism: Mesh) -> voi
 	put("box", cube, back + Vector3(0.85, 3.7, 0), Vector3(1.6, 0.12, 0.6), white, 0.0)
 	put("prism", prism, back + Vector3(0, 3.95, 0.4), Vector3(0.3, 0.4, 0.4), Color("e8b84a"))
 
-func shop_front(root: Node3D, cube: Mesh, centre: Vector3, yaw: float, w: float, d: float, awning: Color, text: String) -> void:
-	var turn := Basis(Vector3.UP, yaw)
-	var front := d * 0.5 + 0.03
-	put("box", cube, centre + turn * Vector3(-w * 0.18, 1.6, front), Vector3(w * 0.5, 2.2, 0.12), Color("efe8d8"), yaw)
-	put("box", cube, centre + turn * Vector3(-w * 0.18, 1.6, front + 0.05), Vector3(w * 0.5 - 0.3, 1.9, 0.12), Color("9fc2d6"), yaw)
-	put("box", cube, centre + turn * Vector3(w * 0.28, 1.3, front), Vector3(1.4, 2.4, 0.12), Color("efe8d8"), yaw)
-	put("box", cube, centre + turn * Vector3(w * 0.28, 1.2, front + 0.05), Vector3(1.1, 2.1, 0.12), Color("3e6b64"), yaw)
-	# striped awning over the whole front
-	var stripes := 8
-	var stripe_w := (w - 0.6) / float(stripes)
-	for i in range(stripes):
-		var x := -w * 0.5 + 0.3 + stripe_w * (float(i) + 0.5)
-		put("box", cube, centre + turn * Vector3(x, 3.0, front + 0.75), Vector3(stripe_w, 0.12, 1.5), awning if i % 2 == 0 else Color("f4f1e8"), yaw)
-		put("box", cube, centre + turn * Vector3(x, 2.78, front + 1.45), Vector3(stripe_w, 0.34, 0.08), awning if i % 2 == 0 else Color("f4f1e8"), yaw)
-	put("box", cube, centre + turn * Vector3(0, 3.95, front + 0.05), Vector3(w * 0.7, 0.9, 0.16), Color("3a3f48"), yaw)
-	var label := Label3D.new()
-	label.text = text
-	label.font_size = 64
-	label.pixel_size = 0.022
-	label.modulate = Color("ffe9a3")
-	label.position = centre + turn * Vector3(0, 3.95, front + 0.16)
-	label.rotation.y = yaw
-	root.add_child(label)
-	for sx in [-1.0, 1.0]:
-		window_unit(cube, centre + turn * Vector3(sx * w * 0.28, 5.4, front + 0.02), yaw)
-
 func build_car() -> void:
 	car = Node3D.new()
 	car.name = "PoliceCar"

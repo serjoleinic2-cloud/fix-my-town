@@ -274,14 +274,10 @@ func build_world() -> void:
 					if face != "south":
 						half_x = 2.5
 						half_z = 3.0
-					var colour: Color = palette[(index * 3 + int(sx) + int(sz) * 5 + 40) % palette.size()]
-					var roof: Color = roofs[(index + int(sx) + 8) % roofs.size()]
-					var tall := 4.0 + float((index * 7 + int(sx) + 9) % 3)
 					var centre := Vector3(bx + sx * 4.2, 0.0, bz + sz * 4.2)
 					var turn := Basis(Vector3.UP, yaw)
 					tracking_house = houses.size()
-					put("box", cube, centre + Vector3(0, tall * 0.5 + 0.2, 0), Vector3(6.0, tall, 5.0), colour, yaw)
-					put("prism", prism, centre + Vector3(0, tall + 1.2, 0), Vector3(6.6, 2.4, 5.6), roof, yaw)
+					var tall := varied_house(root, cube, cylinder, sphere, prism, centre, yaw, index)
 					var edge_distance := 0.0
 					var stop := Vector3.ZERO
 					if face == "south":
@@ -294,7 +290,6 @@ func build_world() -> void:
 						edge_distance = (centre.x - 2.5) - (bx - BLOCK_HALF)
 						stop = Vector3(bx - BLOCK_HALF - 2.0, 0.0, centre.z)
 					put("box", cube, centre + turn * Vector3(0, 1.0, 2.5 + edge_distance * 0.5), Vector3(1.3, 0.05, edge_distance), Color("d9d3c2"), yaw)
-					house_facade(cube, centre, yaw, 6.0, 5.0, tall, index, roof)
 					houses.append({"id": houses.size(), "centre": centre, "stop": stop, "rect": Rect2(centre.x - half_x - 0.2, centre.z - half_z - 0.2, half_x * 2.0 + 0.4, half_z * 2.0 + 0.4), "infected": false, "age": 0.0, "node": null, "ring": null, "height": tall, "burnt": false})
 					tracking_house = -1
 					index += 1
@@ -696,6 +691,100 @@ func house_facade(cube: Mesh, centre: Vector3, yaw: float, w: float, d: float, t
 			window_unit(cube, centre + turn * Vector3(sx * (w * 0.5 + 0.02), 4.0, 0.0), yaw + PI * 0.5)
 	if index % 2 == 0:
 		put("box", cube, centre + turn * Vector3(w * 0.25, tall + 1.6, -d * 0.2), Vector3(0.7, 1.7, 0.7), Color("9c8f84"), yaw)
+
+func shop_front(root: Node3D, cube: Mesh, centre: Vector3, yaw: float, w: float, d: float, awning: Color, text: String) -> void:
+	var turn := Basis(Vector3.UP, yaw)
+	var front := d * 0.5 + 0.03
+	put("box", cube, centre + turn * Vector3(-w * 0.18, 1.6, front), Vector3(w * 0.5, 2.2, 0.12), Color("efe8d8"), yaw)
+	put("box", cube, centre + turn * Vector3(-w * 0.18, 1.6, front + 0.05), Vector3(w * 0.5 - 0.3, 1.9, 0.12), Color("9fc2d6"), yaw)
+	put("box", cube, centre + turn * Vector3(w * 0.28, 1.3, front), Vector3(1.4, 2.4, 0.12), Color("efe8d8"), yaw)
+	put("box", cube, centre + turn * Vector3(w * 0.28, 1.2, front + 0.05), Vector3(1.1, 2.1, 0.12), Color("3e6b64"), yaw)
+	# striped awning over the whole front
+	var stripes := 8
+	var stripe_w := (w - 0.6) / float(stripes)
+	for i in range(stripes):
+		var x := -w * 0.5 + 0.3 + stripe_w * (float(i) + 0.5)
+		put("box", cube, centre + turn * Vector3(x, 3.0, front + 0.75), Vector3(stripe_w, 0.12, 1.5), awning if i % 2 == 0 else Color("f4f1e8"), yaw)
+		put("box", cube, centre + turn * Vector3(x, 2.78, front + 1.45), Vector3(stripe_w, 0.34, 0.08), awning if i % 2 == 0 else Color("f4f1e8"), yaw)
+	put("box", cube, centre + turn * Vector3(0, 3.95, front + 0.05), Vector3(w * 0.7, 0.9, 0.16), Color("3a3f48"), yaw)
+	var label := Label3D.new()
+	label.text = text
+	label.font_size = 64
+	label.pixel_size = 0.022
+	label.modulate = Color("ffe9a3")
+	label.position = centre + turn * Vector3(0, 3.95, front + 0.16)
+	label.rotation.y = yaw
+	root.add_child(label)
+	for sx in [-1.0, 1.0]:
+		window_unit(cube, centre + turn * Vector3(sx * w * 0.28, 5.4, front + 0.02), yaw)
+
+const VARIED_WALLS := [Color("e3d2a8"), Color("d8bb9c"), Color("c9d4bf"), Color("b8cdd8"), Color("e8dfcd"), Color("d9c4b2"), Color("c5d3b9"), Color("e0c9c1"), Color("c7b5a0"), Color("cfd9a8")]
+const VARIED_ROOFS := [Color("9a5b4a"), Color("6f5a4f"), Color("586a85"), Color("7a4a4a"), Color("4e5d4a"), Color("3f4650")]
+const VARIED_HEIGHTS := [3.6, 4.4, 5.2, 6.4, 4.0, 8.4, 4.8, 7.4, 5.8, 3.8, 6.8, 4.2]
+const VARIED_SHOPS := ["GROCERY", "CAFE", "PHARMACY", "BAKERY", "FLOWERS", "BOOKS", "DINER", "HARDWARE"]
+
+# One house of the 6 x 5 lot with its own height, roof, colours and details.
+# Returns the wall height so the caller can place infection markers.
+func varied_house(root: Node3D, cube: Mesh, cylinder: Mesh, sphere: Mesh, prism: Mesh, centre: Vector3, yaw: float, n: int) -> float:
+	var w := 6.0
+	var d := 5.0
+	var turn := Basis(Vector3.UP, yaw)
+	var tall: float = VARIED_HEIGHTS[(n * 5 + n / 7) % VARIED_HEIGHTS.size()]
+	var kind := n % 4
+	if tall >= 7.4:
+		kind = 3
+	elif n % 9 == 4:
+		kind = 2
+		tall = maxf(tall, 5.4)
+	var wall: Color = VARIED_WALLS[(n * 3 + n / 5) % VARIED_WALLS.size()]
+	var roof: Color = VARIED_ROOFS[(n * 7 + n / 3) % VARIED_ROOFS.size()]
+	put("box", cube, centre + Vector3(0, tall * 0.5 + 0.2, 0), Vector3(w, tall, d), wall, yaw)
+	put("box", cube, centre + Vector3(0, 0.3, 0), Vector3(w + 0.3, 0.3, d + 0.3), Color("cfc8b6"), yaw)
+	if kind == 0 or (kind == 2 and n % 2 == 0):
+		if n % 2 == 0:
+			put("prism", prism, centre + Vector3(0, tall + 1.2, 0), Vector3(w + 0.6, 2.4, d + 0.6), roof, yaw)
+		else:
+			put("prism", prism, centre + Vector3(0, tall + 1.2, 0), Vector3(d + 0.6, 2.4, w + 0.6), roof, yaw + PI * 0.5)
+		if tall >= 5.0 and n % 2 == 0:
+			put("box", cube, centre + turn * Vector3(w * 0.22, tall + 0.9, d * 0.28), Vector3(1.4, 1.4, 1.1), wall, yaw)
+			put("prism", prism, centre + turn * Vector3(w * 0.22, tall + 1.9, d * 0.28), Vector3(1.7, 0.8, 1.3), roof, yaw)
+	else:
+		put("box", cube, centre + Vector3(0, tall + 0.45, 0), Vector3(w + 0.4, 0.5, d + 0.4), roof, yaw)
+		put("box", cube, centre + Vector3(0, tall + 0.85, 0), Vector3(w - 0.4, 0.3, d - 0.4), Color("8c8f94"), yaw)
+		if kind == 3:
+			put("box", cube, centre + turn * Vector3(w * 0.2, tall + 1.7, -d * 0.15), Vector3(1.5, 1.3, 1.3), Color("9a9ea4"), yaw)
+			put("pole", cylinder, centre + turn * Vector3(-w * 0.25, tall + 1.7, d * 0.1), Vector3(0.9, 1.3, 0.9), Color("a6a29a"))
+	if n % 3 == 0 and kind != 3:
+		put("box", cube, centre + turn * Vector3(w * 0.28, tall + 1.9, -d * 0.2), Vector3(0.7, 1.7, 0.7), Color("9c8f84"), yaw)
+	var front := d * 0.5 + 0.03
+	var floors := maxi(1, int((tall - 0.4) / 2.6))
+	var door_x := (-w * 0.25) if n % 2 == 0 else (w * 0.25)
+	if kind == 2:
+		shop_front(root, cube, centre, yaw, w, d, [Color("c8574b"), Color("4f8a6f"), Color("4b6fa8"), Color("d39b3c")][n % 4], VARIED_SHOPS[(n / 3) % VARIED_SHOPS.size()])
+	else:
+		put("box", cube, centre + turn * Vector3(door_x, 1.3, front), Vector3(1.45, 2.2, 0.1), Color("efe8d8"), yaw)
+		put("box", cube, centre + turn * Vector3(door_x, 1.2, front + 0.05), Vector3(1.1, 2.0, 0.1), [Color("7a4b3a"), Color("3e6b64"), Color("52647f"), Color("8a4a3c"), Color("5d5f3a")][n % 5], yaw)
+		put("box", cube, centre + turn * Vector3(door_x, 2.55, front + 0.5), Vector3(2.0, 0.14, 1.1), roof, yaw)
+		put("box", cube, centre + turn * Vector3(door_x, 0.3, front + 0.4), Vector3(1.7, 0.2, 0.8), Color("cfc8b6"), yaw)
+		for f in range(floors):
+			var y := 1.95 + float(f) * 2.7
+			for wx in [-w * 0.32, w * 0.32]:
+				if f == 0 and absf(wx - door_x) < 1.4:
+					continue
+				window_unit(cube, centre + turn * Vector3(wx, y, front + 0.02), yaw)
+			if f > 0 and kind == 3:
+				put("box", cube, centre + turn * Vector3(0, y - 0.7, front + 0.55), Vector3(w * 0.5, 0.15, 1.1), Color("b8b1a2"), yaw)
+				put("box", cube, centre + turn * Vector3(0, y - 0.25, front + 1.05), Vector3(w * 0.5, 0.5, 0.06), Color("8c8f94"), yaw)
+	if kind == 2:
+		for f in range(1, floors):
+			var y2 := 1.95 + float(f) * 2.7 + 0.8
+			for wx in [-w * 0.3, 0.0, w * 0.3]:
+				window_unit(cube, centre + turn * Vector3(wx, y2, front + 0.02), yaw)
+	for f in range(floors):
+		var ys := 1.95 + float(f) * 2.7
+		for sdir in [-1.0, 1.0]:
+			window_unit(cube, centre + turn * Vector3(sdir * (w * 0.5 + 0.02), ys, 0.0), yaw + PI * 0.5 * sdir)
+	return tall
 
 func road_sign(cube: Mesh, cylinder: Mesh, sphere: Mesh, at: Vector3, normal: Vector2, kind: int) -> void:
 	var yaw := atan2(normal.x, normal.y)

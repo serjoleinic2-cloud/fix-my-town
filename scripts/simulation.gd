@@ -2050,6 +2050,9 @@ func income() -> int:
 	var total := external_locations.total_income()
 	for entry: Dictionary in all_buildings():
 		total += record_income(entry)
+	var shortage_penalty := food_shortage_penalty()
+	if shortage_penalty > 0:
+		total = maxi(0, roundi(float(total) * (1.0 - minf(0.35, float(shortage_penalty) / 100.0))))
 	return total
 
 func can_offer_subsidy() -> bool:

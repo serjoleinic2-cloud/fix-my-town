@@ -252,7 +252,8 @@ func add_house_art_overlay() -> bool:
 		sprite.scale = Vector3(1.0, 1.06, 1.0)
 		ground_anchor_y -= 0.40
 	elif level == 3:
-		# Lower the third-level art by 3 mm toward the lower lot corner.
+		# Lower and enlarge the third-level art toward the lower lot corner.
+		sprite.scale = Vector3.ONE * 1.05
 		ground_anchor_y -= 0.30
 	sprite.position = Vector3(0, ground_anchor_y, 0)
 	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -261,6 +262,9 @@ func add_house_art_overlay() -> bool:
 	return true
 
 func house(seed_value: int) -> void:
+	if visual_level == 3:
+		# Keep the fallback visually consistent with the level-3 PNG scale.
+		scale = Vector3.ONE * 1.05
 	var lift := (visual_level - 1) * 1.5
 	var creams := [Color("eee5ce"), Color("e6dfc7"), Color("e8dcc0"), Color("d9e1d2")]
 	var color: Color = creams[seed_value % creams.size()]

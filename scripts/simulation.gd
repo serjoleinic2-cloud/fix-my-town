@@ -3837,6 +3837,15 @@ func advance_housing_neglect(minutes: int = 1) -> bool:
 func housing_neglect_percent(identifier: String) -> int:
 	return clampi(roundi(float(housing_neglect.get(identifier, 0.0))), 0, 100)
 
+func housing_neglect_rate(identifier: String) -> int:
+	for incident: Dictionary in incidents.values():
+		if str(incident.get("target_id", "")) != identifier or str(incident.get("state", "new")) != "overdue":
+			continue
+		match str(incident.get("type", "")):
+			"supply": return 5
+			"neglect", "disease", "electricity": return 4
+	return 0
+
 
 func incident_is_valid(incident: Dictionary) -> bool:
 	var kind := str(incident.get("type", ""))

@@ -21,6 +21,7 @@ var helicopter_departure_target := Vector3.ZERO
 var helicopter_pad := Vector3(-0.9, 3.95, -0.7)
 var delivery_cargo_height: float = 0.0
 var delivery_cab_height: float = 0.0
+var house_art_tween: Tween
 
 func _ready() -> void:
 	add_to_group("night_visuals")
@@ -976,7 +977,11 @@ func set_night(value: bool) -> void:
 	night_state = value
 	var house_art := get_node_or_null("HouseArtOverlay") as Sprite3D
 	if house_art != null:
-		house_art.modulate = Color("53657b") if value else Color.WHITE
+		var target_color := Color("53657b") if value else Color.WHITE
+		if house_art_tween != null:
+			house_art_tween.kill()
+		house_art_tween = create_tween()
+		house_art_tween.tween_property(house_art, "modulate", target_color, 1.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	set_serviced(serviced_state)
 
 func set_serviced(value: bool) -> void:

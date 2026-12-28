@@ -77,6 +77,7 @@ var rewarded_dialog: Control
 var campaign_dialog: Control
 var campaign_intro_dialog: Control
 var jam_notice_cooldown: float = 0.0
+var logistics_jam_reported: Dictionary = {}
 var signal_object: Node3D
 var leak_effect: Node3D
 var sunlight: DirectionalLight3D
@@ -5500,6 +5501,7 @@ func _process(delta: float) -> void:
 	scenery.traffic_controller.blocking_positions.clear()
 	_pt = Time.get_ticks_usec()
 	tick_logistics_vehicles(delta)
+	check_logistics_jam_notice()
 	pf("logistics", _pt)
 	_pt = Time.get_ticks_usec()
 	tick_road_police(delta)
@@ -5668,6 +5670,28 @@ func _process(delta: float) -> void:
 		game.save_game()
 		save_clock = 0
 	pf("process_total", _frame_start)
+
+func check_logistics_jam_notice() -> void:
+	if jam_notice_cooldown > 0.0 or not game.police_job.is_empty() or scenery == null:
+		return
+	for vehicle: Dictionary in logistics_vehicles:
+		var identifier := str(vehicle.get("id", ""))
+		var truck: Node3D = vehicle.get("object")
+		if identifier.is_empty() or truck == null or not is_instance_valid(truck) or not truck.visible:
+			continue
+		var stalled := float(vehicle.get("stalled_time", 0.0))
+		if stalled < 0.5:
+			logistics_jam_reported.erase(identifier)
+		if stalled < 2.5 or bool(logistics_jam_reported.get(identifier, false)):
+			continue
+		if game.create_traffic_jam_at(truck.position):
+			logistics_jam_reported[identifier] = true
+			fire_notice_left = 5.0
+			notice_portrait.texture = TownArt.art("police")
+			fire_notice_label.text = tr_text("Затор у логистического грузовика · Откройте уведомление и вызовите полицию.", "Logistics truck jam · Open the notice and call police.")
+			fire_notice.show()
+			jam_notice_cooldown = 5.0
+			return
 
 func check_traffic_jam_notice() -> void:
 	if jam_notice_cooldown > 0.0 or not game.police_job.is_empty() or scenery == null:

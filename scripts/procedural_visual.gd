@@ -988,7 +988,7 @@ func construction_vehicle() -> void:
 		beacon.material_override = Art.material(Color("ff8c24"))
 
 var serviced_state: bool = true
-var night_state: bool = false
+var night_state: bool = Art.night_on
 
 # Called by main.gd when day turns to night: serviced homes light their windows.
 func set_night(value: bool) -> void:

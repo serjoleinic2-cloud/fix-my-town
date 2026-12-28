@@ -6654,8 +6654,13 @@ func build_grid_house_sheet() -> void:
 		issue_label.add_theme_color_override("font_color", Color("b36b49"))
 	if bool(entry.get("shanty", false)):
 		label(20, sheet_column, tr_text("Лачуга: жители протестуют. Снесите её и постройте обычный дом заново.", "Shanty: residents are protesting. Demolish it and rebuild a regular home from the start.")).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	elif game.housing_neglect_percent(entry.instance_id) > 0:
-		label(18, sheet_column, tr_text("Износ от запущенности: %d%%", "Neglect: %d%%") % game.housing_neglect_percent(entry.instance_id)).add_theme_color_override("font_color", Color("b36b49"))
+	var neglect_percent := game.housing_neglect_percent(entry.instance_id)
+	var neglect_rate := game.housing_neglect_rate(entry.instance_id)
+	if neglect_percent > 0 or neglect_rate > 0:
+		var neglect_text := tr_text("Износ: %d%%", "Wear: %d%%") % neglect_percent
+		if neglect_rate > 0:
+			neglect_text += tr_text(" · +%d%% в минуту", " · +%d%% per minute") % neglect_rate
+		label(18, sheet_column, neglect_text).add_theme_color_override("font_color", Color("b36b49"))
 	if not data.transport:
 		var issue := label(20, sheet_column, tr_text("Нет транспорта — нужна остановка на полезном маршруте", "No transit — a stop on a useful route is needed"))
 		issue.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

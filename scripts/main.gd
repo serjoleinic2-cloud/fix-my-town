@@ -3056,7 +3056,7 @@ func update_city_problem_visuals() -> void:
 func city_problem_notice(kind: String) -> String:
 	match kind:
 		"leak": return tr_text("Диспетчер · Утечка у дома. Ремонтная бригада готова к вызову.", "Dispatch · Water leak at a home. A repair crew can be sent.")
-		"supply": return tr_text("Диспетчер · Жителям не хватает продовольствия. Нужна доступная торговля или доставка.", "Dispatch · Residents lack food. Add an accessible shop or delivery coverage.")
+		"supply": return tr_text("Диспетчер · Жителям не хватает продовольствия. Реагируйте сейчас: иначе упадут настроение и доход, затем начнутся болезни.", "Dispatch · Residents lack food. Act now: happiness and income will fall, followed by illness.")
 		"electricity": return tr_text("Диспетчер · Перегрузка электросети у жилого дома. Нужна коммунальная бригада.", "Dispatch · A residential power fault needs a maintenance crew.")
 		"disease": return tr_text("Диспетчер · В доме растёт заболеваемость. Нужна больница.", "Dispatch · Illness is rising in a home. A hospital is needed.")
 		"traffic_jam": return tr_text("Диспетчер · Перегружена улица у жилого квартала. Полиция может помочь потоку.", "Dispatch · A street near housing is congested. Police can assist traffic.")
@@ -8501,7 +8501,7 @@ func set_side_open(id: String, open_value: bool) -> void:
 func layout_side_notices() -> void:
 	if event_notice == null or mission == null:
 		return
-	var base_y: float = (mission.position.y if mission.visible else navbar.position.y) - 8.0
+	var base_y: float = (mission.position.y if mission.visible else navbar.position.y) - 32.0
 	var width: float = screen.size.x - safe_left - HUD_HANDLE_W - 4.0
 	var y: float = base_y
 	for id in ["event", "goal"]:

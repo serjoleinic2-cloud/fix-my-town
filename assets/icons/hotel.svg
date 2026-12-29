@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+<defs><linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#f8d7a1"/><stop offset="1" stop-color="#c97568"/></linearGradient><linearGradient id="roof" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#3c7287"/><stop offset="1" stop-color="#23475d"/></linearGradient></defs>
+<path d="M12 52 64 18l52 34v58H12Z" fill="url(#wall)" stroke="#4b3b37" stroke-width="4" stroke-linejoin="round"/>
+<path d="M7 54 64 10l57 44-7 9-50-38-50 38Z" fill="url(#roof)" stroke="#4b3b37" stroke-width="4" stroke-linejoin="round"/>
+<rect x="49" y="69" width="30" height="41" rx="3" fill="#6c4a43" stroke="#4b3b37" stroke-width="3"/>
+<path d="M54 82h20M54 94h20" stroke="#ffd77b" stroke-width="5"/>
+<g fill="#8ed1dc" stroke="#4b3b37" stroke-width="3"><rect x="22" y="64" width="18" height="14"/><rect x="88" y="64" width="18" height="14"/><rect x="22" y="86" width="18" height="14"/><rect x="88" y="86" width="18" height="14"/></g>
+<circle cx="64" cy="48" r="10" fill="#f3c45f" stroke="#4b3b37" stroke-width="3"/><path d="M64 42v12M59 47h10" stroke="#fff4d0" stroke-width="3"/>
+</svg>

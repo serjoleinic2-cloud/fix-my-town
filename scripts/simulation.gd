@@ -1922,6 +1922,7 @@ const HAPPINESS_LABELS := {
 	"blackout": ["Не хватает электричества: постройте станции", "Not enough electricity: build power stations"],
 	"cold": ["Зимой холодно: нужна теплостанция", "Cold winter: a heat plant is needed"],
 	"dark": ["Тёмная улица ночью: нужен фонарь рядом", "A dark street at night: a lamp is needed nearby"],
+	"traffic_jam": ["Пробка на дороге: вызовите полицию", "Traffic jam: call the police"],
 }
 const HAPPINESS_JOB_TYPES := ["supermarket", "cafe", "warehouse", "logistics_center", "business_tower", "depot", "fire_station", "police_station", "hospital"]
 var _happiness_report_cache: Dictionary = {"msec": -100000, "report": {}}
@@ -1974,6 +1975,10 @@ func house_happiness(entry: Dictionary) -> Dictionary:
 	var supply_problem := active_problem_for(identifier, "supply")
 	if not supply_problem.is_empty() and str(supply_problem.get("state", "new")) == "overdue":
 		penalties.supply = 8
+	var traffic_problem := active_problem_for(identifier, "traffic_jam")
+	if not traffic_problem.is_empty() and str(traffic_problem.get("state", "new")) != "resolved":
+		var jam_progress := clampf(float(traffic_problem.get("progress", 0.0)), 0.0, 1.0)
+		penalties.traffic_jam = 8 + roundi(jam_progress * 10.0)
 	if power_enabled() and entry.has("col"):
 		if power_ratio < 0.6:
 			penalties.blackout = 6

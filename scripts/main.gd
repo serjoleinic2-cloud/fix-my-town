@@ -6547,6 +6547,9 @@ func build_district_sheet() -> void:
 			sheet_column.add_child(post_progress)
 		else:
 			label(18, sheet_column, campaign_goal_text(game.campaign_stage))
+		var chronicle := label(18, sheet_column, game.time_achievement_status())
+		chronicle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		chronicle.add_theme_color_override("font_color", Color("6b5aa6"))
 		if game.campaign_crystal_need() > 0:
 			button(sheet_column, tr_text("Кристаллы: %d из %d  ›", "Crystals: %d of %d  ›") % [game.crystals, game.campaign_crystal_need()], open_orders_sheet)
 	button(sheet_column, t("catalog_title"), open_catalog)

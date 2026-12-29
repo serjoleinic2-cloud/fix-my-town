@@ -1790,7 +1790,9 @@ func near_bridge_zone(col: int, row: int) -> bool:
 	return false
 
 func draw_riverbank_edge(parent: Node3D, center: Vector3, col: int, row: int) -> void:
-	if not game.territory.bridge_built or row == game.territory.bridge_site.y or row in game.territory.extra_bridge_rows:
+	# The promenade is visible as soon as the river opens. Only the bridge
+	# crossing itself stays clear so future bridge construction has a clean gate.
+	if row == game.territory.bridge_site.y or row in game.territory.extra_bridge_rows:
 		return
 	var river_side := 0.0
 	if col == game.territory.river_cols.x - 1:

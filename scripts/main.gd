@@ -1443,7 +1443,7 @@ func make_marker(marker_name: String, point: Vector3) -> void:
 	var marker := Sprite3D.new()
 	marker.name = marker_name
 	marker.texture = load("res://assets/icons/problem_marker.svg")
-	marker.pixel_size = 0.035
+	marker.pixel_size = 0.0245
 	marker.position = point
 	marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	marker.no_depth_test = true
@@ -1503,7 +1503,7 @@ func update_fire_visuals() -> void:
 			flame.sprite_frames = flame_frames
 			flame.animation = "fire"
 			flame.position = Vector3(0, 5.4, 0.05)
-			flame.pixel_size = 0.038
+			flame.pixel_size = 0.0266
 			flame.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 			flame.no_depth_test = true
 			flame.render_priority = 80
@@ -1512,7 +1512,7 @@ func update_fire_visuals() -> void:
 			var badge := Sprite3D.new()
 			badge.name = "PremiumFireBadge"
 			badge.texture = load("res://assets/town_art/problems/problem_fire.png")
-			badge.pixel_size = 0.036
+			badge.pixel_size = 0.0252
 			badge.position = Vector3(0, 7.0, 0.08)
 			badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 			badge.no_depth_test = true
@@ -3027,7 +3027,7 @@ func update_city_problem_visuals() -> void:
 		if marker == null or not is_instance_valid(marker):
 			marker = Sprite3D.new()
 			marker.name = "CityProblem_" + str(problem_id)
-			marker.pixel_size = 0.036
+			marker.pixel_size = 0.0252
 			marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 			marker.no_depth_test = true
 			marker.render_priority = 80
@@ -4860,7 +4860,7 @@ func update_preview() -> void:
 			var candidate := Sprite3D.new()
 			candidate.name = "stop_candidate_%d_%d" % [cell.x, cell.y]
 			candidate.texture = load("res://assets/icons/bus_stop_candidate.svg")
-			candidate.pixel_size = 0.018
+			candidate.pixel_size = 0.0126
 			candidate.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 			candidate.no_depth_test = true
 			candidate.position = point + Vector3(0, 2.4, 0)
@@ -6411,7 +6411,7 @@ func update_hall_coin_marker(_delta: float) -> void:
 		hall_coin_marker.name = "HallCoinMarker"
 		hall_coin_marker.text = "$"
 		hall_coin_marker.font_size = 220
-		hall_coin_marker.pixel_size = 0.012
+		hall_coin_marker.pixel_size = 0.0084
 		hall_coin_marker.modulate = Color("ffc928")
 		hall_coin_marker.outline_modulate = Color("8a5a00")
 		hall_coin_marker.outline_size = 36
@@ -7225,7 +7225,7 @@ func redraw_transit() -> void:
 		var badge := Label3D.new()
 		badge.text = " · ".join(drawn[key].line_numbers.map(func(n): return str(n)))
 		badge.font_size = 120
-		badge.pixel_size = 0.012
+		badge.pixel_size = 0.0084
 		badge.outline_size = 24
 		badge.outline_modulate = Color("20303c")
 		badge.modulate = lines[int(drawn[key].line_numbers[0]) - 1].line_color().lightened(0.35)

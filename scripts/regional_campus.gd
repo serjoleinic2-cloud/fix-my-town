@@ -358,12 +358,12 @@ func build_link_marker() -> void:
 	blink(beacon, 2.4)
 	var text := Label3D.new()
 	text.text = "Проложите дорогу города сюда"
-	text.font_size = 48
-	text.pixel_size = 0.03
+	text.font_size = 28
+	text.pixel_size = 0.014
 	text.modulate = Color("ffe9a8")
-	text.outline_size = 10
+	text.outline_size = 5
 	text.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	text.position = Vector3(0, 4.6, 0)
+	text.position = Vector3(0, 3.8, 0)
 	link_marker.add_child(text)
 	update_port_leg()
 
@@ -403,13 +403,13 @@ func build_road_marker() -> void:
 	box(road_marker, Vector3(0, 0.45, z + 1.6), Vector3(8.0, 0.35, 0.5), Color("f2b84b"))
 	var label := Label3D.new()
 	label.text = "Нужна дорога"
-	label.font_size = 56
-	label.pixel_size = 0.03
+	label.font_size = 30
+	label.pixel_size = 0.014
 	label.modulate = Color("ffe9a8")
-	label.outline_size = 10
+	label.outline_size = 5
 	label.outline_modulate = Color("493a14")
 	label.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	label.position = Vector3(0, 3.4, z)
+	label.position = Vector3(0, 3.1, z)
 	road_marker.add_child(label)
 	dynamic(road_marker)
 	anims.append({"k": "pulse", "n": road_marker, "p": 0.0})

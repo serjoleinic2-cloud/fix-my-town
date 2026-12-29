@@ -179,7 +179,7 @@ static func light_pool(parent: Node3D, pos: Vector3, group: String) -> MeshInsta
 		pool_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		pool_material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 		pool_material.albedo_texture = pool_texture()
-		pool_material.albedo_color = Color(1.0, 0.86, 0.5, 1.0)
+		pool_material.albedo_color = Color(1.0, 0.86, 0.5, 0.52)
 	var item := MeshInstance3D.new()
 	item.add_to_group("perf_pools")
 	item.mesh = pool_mesh

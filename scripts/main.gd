@@ -4188,7 +4188,7 @@ func refresh() -> void:
 		mission_icon.texture = TownArt.art("star")
 	else:
 		var completed_steps := int(not leak_active) + int(not signal_active) + int(game.buildings.has("cafe") or game.buildings.has("park"))
-		objective.text = t("mission_done") if game.completed else (t("mission_water") if leak_active else (t("mission_signal") if signal_active else t("mission_build")))
+		objective.text = (tr_text("Режим развития · улучшайте город и внешние зоны", "Development mode · improve the city and regional zones") if game.post_campaign_available() else t("mission_done")) if game.completed else (t("mission_water") if leak_active else (t("mission_signal") if signal_active else t("mission_build")))
 		objective.get_parent().get_node("MissionCounter").text = "%d / 3" % completed_steps
 		progress_bar.max_value = 3
 		progress_bar.value = completed_steps
@@ -6530,7 +6530,13 @@ func build_district_sheet() -> void:
 	header(t("district_name"), "mayor")
 	if game.empty_city_mode:
 		label(20, sheet_column, tr_text("Этап %d · %s", "Stage %d · %s") % [game.campaign_stage, game.campaign_stage_title()], true)
-		label(18, sheet_column, campaign_goal_text(game.campaign_stage))
+		if game.post_campaign_available():
+			var prestige := game.refresh_city_prestige()
+			var prestige_label := label(21, sheet_column, tr_text("Престиж города: %d", "City prestige: %d") % prestige, true)
+			prestige_label.add_theme_color_override("font_color", Color("b27a1b"))
+			label(18, sheet_column, tr_text("Режим развития: улучшайте районы, службы и внешние зоны.", "Development mode: improve districts, services and regional zones."))
+		else:
+			label(18, sheet_column, campaign_goal_text(game.campaign_stage))
 		if game.campaign_crystal_need() > 0:
 			button(sheet_column, tr_text("Кристаллы: %d из %d  ›", "Crystals: %d of %d  ›") % [game.crystals, game.campaign_crystal_need()], open_orders_sheet)
 	button(sheet_column, t("catalog_title"), open_catalog)

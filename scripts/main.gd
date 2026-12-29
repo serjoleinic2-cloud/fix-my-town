@@ -6535,6 +6535,16 @@ func build_district_sheet() -> void:
 			var prestige_label := label(21, sheet_column, tr_text("Престиж города: %d", "City prestige: %d") % prestige, true)
 			prestige_label.add_theme_color_override("font_color", Color("b27a1b"))
 			label(18, sheet_column, tr_text("Режим развития: улучшайте районы, службы и внешние зоны.", "Development mode: improve districts, services and regional zones."))
+			var post_goal := label(19, sheet_column, game.post_campaign_goal_text())
+			post_goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			post_goal.add_theme_color_override("font_color", Color("337b52"))
+			var post_progress := ProgressBar.new()
+			post_progress.custom_minimum_size.y = 10
+			post_progress.max_value = 1.0
+			post_progress.value = game.post_campaign_goal_progress()
+			post_progress.show_percentage = false
+			post_progress.add_theme_stylebox_override("fill", style(Color("d49b29"), 5))
+			sheet_column.add_child(post_progress)
 		else:
 			label(18, sheet_column, campaign_goal_text(game.campaign_stage))
 		if game.campaign_crystal_need() > 0:

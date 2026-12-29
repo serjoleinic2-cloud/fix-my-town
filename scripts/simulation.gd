@@ -3572,6 +3572,10 @@ func tick(delta: float, movement_allowed: bool = true, movement_fraction: float 
 			if not campaign_complete_pending:
 				evaluate_campaign_stage()
 				changed = changed or campaign_complete_pending
+			if post_campaign_available():
+				refresh_city_prestige()
+				if claim_post_campaign_goal_if_ready():
+					changed = true
 		var region_event := external_locations.tick_events(delta)
 		if region_event != "":
 			region_event_log.append(region_event)

@@ -40,6 +40,13 @@ var city_prestige: int = 0
 var post_campaign_goal_target: int = 0
 var post_campaign_goal_reward: int = 2
 var post_campaign_goal_claimed: bool = false
+# Local long-term history. A day is counted only after a real session threshold.
+const ACTIVE_DAY_MIN_SECONDS := 60.0
+const TIME_ACHIEVEMENT_DAYS := [7, 30, 100, 365, 730, 1825]
+var active_play_seconds: float = 0.0
+var active_day_keys: Array[String] = []
+var active_day_key: String = ""
+var active_day_session_seconds: float = 0.0
 var renewal_credits: int = 0
 var subsidy_debt: int = 0
 var subsidy_threshold: int = 0
@@ -160,6 +167,10 @@ func start_empty_city() -> void:
 	post_campaign_goal_target = 0
 	post_campaign_goal_reward = 2
 	post_campaign_goal_claimed = false
+	active_play_seconds = 0.0
+	active_day_keys.clear()
+	active_day_key = ""
+	active_day_session_seconds = 0.0
 	renewal_credits = 0
 	subsidy_debt = 0
 	subsidy_threshold = 0
@@ -740,6 +751,43 @@ func ensure_post_campaign_goal() -> void:
 	post_campaign_goal_target = city_prestige + 100
 	post_campaign_goal_reward = clampi(2 + post_campaign_cycle, 2, 10)
 	post_campaign_goal_claimed = false
+
+func track_local_active_day(delta: float) -> void:
+	var today := Time.get_date_string_from_system()
+	if active_day_key != today:
+		active_day_key = today
+		active_day_session_seconds = 0.0
+	active_play_seconds += maxf(0.0, delta)
+	active_day_session_seconds += maxf(0.0, delta)
+	if active_day_session_seconds >= ACTIVE_DAY_MIN_SECONDS and today not in active_day_keys:
+		active_day_keys.append(today)
+		active_day_keys.sort()
+		save_game()
+
+func active_days_count() -> int:
+	return active_day_keys.size()
+
+func time_achievement_level() -> int:
+	var count := active_days_count()
+	var level := 0
+	for required in TIME_ACHIEVEMENT_DAYS:
+		if count >= required:
+			level += 1
+	return level
+
+func next_time_achievement_days() -> int:
+	var count := active_days_count()
+	for required in TIME_ACHIEVEMENT_DAYS:
+		if count < required:
+			return required
+	return TIME_ACHIEVEMENT_DAYS[-1]
+
+func time_achievement_status() -> String:
+	var level := time_achievement_level()
+	if level >= TIME_ACHIEVEMENT_DAYS.size():
+		return tr_text("Летопись города · максимальный уровень", "City Chronicle · maximum level")
+	var next_days := next_time_achievement_days()
+	return tr_text("Летопись города · %d/%d активных дней", "City Chronicle · %d/%d active days") % [active_days_count(), next_days]
 
 func post_campaign_goal_text() -> String:
 	if not post_campaign_available():
@@ -3550,6 +3598,8 @@ func tick(delta: float, movement_allowed: bool = true, movement_fraction: float 
 		if save_flush_clock >= 4.0:
 			flush_save()
 	if empty_city_mode:
+		if movement_allowed:
+			track_local_active_day(delta)
 		var previous_day_time := day_time
 		day_time = fposmod(day_time + delta / DAY_LENGTH_SECONDS, 1.0)
 		if day_time < previous_day_time:
@@ -4297,7 +4347,7 @@ func _save_game_inner() -> void:
 		encoded_police_job.vehicle = [police_position.x, police_position.y, police_position.z]
 	var data := {"version": 12, "levels": levels, "completed": completed, "empty_city_mode": empty_city_mode, "city_layout_version": city_layout_version,
 		"campaign_stage": campaign_stage, "campaign_elapsed_seconds": campaign_elapsed_seconds, "campaign_complete_pending": campaign_complete_pending,
-		"campaign_completed_stage": campaign_completed_stage, "campaign_star_rating": campaign_star_rating, "campaign_reward_granted_stage": campaign_reward_granted_stage, "campaign_finished": campaign_finished, "campaign_intro_acknowledged_stage": campaign_intro_acknowledged_stage, "post_campaign_mode": post_campaign_mode, "post_campaign_cycle": post_campaign_cycle, "city_prestige": city_prestige, "post_campaign_goal_target": post_campaign_goal_target, "post_campaign_goal_reward": post_campaign_goal_reward, "post_campaign_goal_claimed": post_campaign_goal_claimed, "renewal_credits": renewal_credits,
+		"campaign_completed_stage": campaign_completed_stage, "campaign_star_rating": campaign_star_rating, "campaign_reward_granted_stage": campaign_reward_granted_stage, "campaign_finished": campaign_finished, "campaign_intro_acknowledged_stage": campaign_intro_acknowledged_stage, "post_campaign_mode": post_campaign_mode, "post_campaign_cycle": post_campaign_cycle, "city_prestige": city_prestige, "post_campaign_goal_target": post_campaign_goal_target, "post_campaign_goal_reward": post_campaign_goal_reward, "post_campaign_goal_claimed": post_campaign_goal_claimed, "active_play_seconds": active_play_seconds, "active_day_keys": active_day_keys, "renewal_credits": renewal_credits,
 		"subsidy_debt": subsidy_debt, "subsidy_threshold": subsidy_threshold, "subsidy_installment": subsidy_installment, "subsidy_income_accumulated": subsidy_income_accumulated,
 		"city_id": "fix_my_town", "districts": {"pine_district": territory.data()}, "vehicle_type_id": "fire_engine" if job == "fire" else "repair_van", "target_type_id": target_type_id(), "budget": budget, "language": language, "leak_fixed": leak_fixed,
 		"signal_fixed": signal_fixed, "buildings": buildings, "job": job, "job_phase": job_phase, "route": points, "target_instance_id": target_instance_id, "depot_instance_id": depot_instance_id,
@@ -4705,6 +4755,14 @@ func load_game() -> bool:
 	post_campaign_goal_target = clampi(int(data.get("post_campaign_goal_target", 0)), 0, 1000000)
 	post_campaign_goal_reward = clampi(int(data.get("post_campaign_goal_reward", 2)), 2, 10)
 	post_campaign_goal_claimed = bool(data.get("post_campaign_goal_claimed", false))
+	active_play_seconds = maxf(0.0, float(data.get("active_play_seconds", 0.0)))
+	active_day_keys = []
+	for day_key in data.get("active_day_keys", []):
+		if day_key is String and not str(day_key).is_empty() and str(day_key) not in active_day_keys:
+			active_day_keys.append(str(day_key))
+	active_day_keys.sort()
+	active_day_key = Time.get_date_string_from_system()
+	active_day_session_seconds = 0.0
 	campaign_intro_acknowledged_stage = clampi(int(data.get("campaign_intro_acknowledged_stage", maxi(0, campaign_stage - 1))), 0, MAX_CAMPAIGN_STAGE)
 	# Saves created when stage 10 was the finale reopen that completion and can
 	# continue to the river chapter without changing the existing city.

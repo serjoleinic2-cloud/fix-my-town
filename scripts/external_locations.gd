@@ -38,7 +38,7 @@ const DEFINITIONS := {
 		"side": "bottom",
 		"activation_level": 12,
 		"modules": ["fields", "storage", "animals", "processing"],
-		"position": Vector3(95, 0, 112),
+		"position": Vector3(125, 0, 112),
 		"footprint": Vector2(57.6, 43.2)
 	},
 	"port": {

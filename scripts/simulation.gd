@@ -33,6 +33,10 @@ var campaign_star_rating: int = 0
 var campaign_reward_granted_stage: int = 0
 var campaign_finished: bool = false
 var campaign_intro_acknowledged_stage: int = 0
+# Persistent post-campaign progression. It never removes buildings or resets the city.
+var post_campaign_mode: bool = false
+var post_campaign_cycle: int = 0
+var city_prestige: int = 0
 var renewal_credits: int = 0
 var subsidy_debt: int = 0
 var subsidy_threshold: int = 0
@@ -147,6 +151,9 @@ func start_empty_city() -> void:
 	campaign_reward_granted_stage = 0
 	campaign_finished = false
 	campaign_intro_acknowledged_stage = 0
+	post_campaign_mode = false
+	post_campaign_cycle = 0
+	city_prestige = 0
 	renewal_credits = 0
 	subsidy_debt = 0
 	subsidy_threshold = 0
@@ -700,12 +707,28 @@ func continue_campaign() -> void:
 	grant_campaign_stage_reward(campaign_completed_stage)
 	if campaign_completed_stage >= MAX_CAMPAIGN_STAGE:
 		campaign_finished = true
+		post_campaign_mode = true
+		post_campaign_cycle += 1
+		refresh_city_prestige()
 	else:
 		campaign_stage = campaign_completed_stage + 1
 	campaign_elapsed_seconds = 0.0
 	campaign_complete_pending = false
 	territory.set_expansion_level(campaign_stage)
 	save_game()
+
+# Post-campaign progression is deliberately additive: it rewards a healthy,
+# developed city while keeping the main campaign and existing buildings intact.
+func refresh_city_prestige() -> int:
+	var happiness_score := maxi(0, campaign_mood())
+	var quality_score := maxi(0, int(round(district_quality())))
+	var buildings_score := mini(100, all_buildings().size() * 2)
+	var solved_score := mini(100, maxi(0, 100 - active_problem_count() * 10))
+	city_prestige = clampi(happiness_score * 2 + quality_score + buildings_score + solved_score + post_campaign_cycle * 25, 0, 10000)
+	return city_prestige
+
+func post_campaign_available() -> bool:
+	return post_campaign_mode or campaign_finished
 
 func acknowledge_campaign_intro() -> void:
 	if campaign_intro_acknowledged_stage >= campaign_stage:
@@ -4227,7 +4250,7 @@ func _save_game_inner() -> void:
 		encoded_police_job.vehicle = [police_position.x, police_position.y, police_position.z]
 	var data := {"version": 12, "levels": levels, "completed": completed, "empty_city_mode": empty_city_mode, "city_layout_version": city_layout_version,
 		"campaign_stage": campaign_stage, "campaign_elapsed_seconds": campaign_elapsed_seconds, "campaign_complete_pending": campaign_complete_pending,
-		"campaign_completed_stage": campaign_completed_stage, "campaign_star_rating": campaign_star_rating, "campaign_reward_granted_stage": campaign_reward_granted_stage, "campaign_finished": campaign_finished, "campaign_intro_acknowledged_stage": campaign_intro_acknowledged_stage, "renewal_credits": renewal_credits,
+		"campaign_completed_stage": campaign_completed_stage, "campaign_star_rating": campaign_star_rating, "campaign_reward_granted_stage": campaign_reward_granted_stage, "campaign_finished": campaign_finished, "campaign_intro_acknowledged_stage": campaign_intro_acknowledged_stage, "post_campaign_mode": post_campaign_mode, "post_campaign_cycle": post_campaign_cycle, "city_prestige": city_prestige, "renewal_credits": renewal_credits,
 		"subsidy_debt": subsidy_debt, "subsidy_threshold": subsidy_threshold, "subsidy_installment": subsidy_installment, "subsidy_income_accumulated": subsidy_income_accumulated,
 		"city_id": "fix_my_town", "districts": {"pine_district": territory.data()}, "vehicle_type_id": "fire_engine" if job == "fire" else "repair_van", "target_type_id": target_type_id(), "budget": budget, "language": language, "leak_fixed": leak_fixed,
 		"signal_fixed": signal_fixed, "buildings": buildings, "job": job, "job_phase": job_phase, "route": points, "target_instance_id": target_instance_id, "depot_instance_id": depot_instance_id,
@@ -4629,6 +4652,9 @@ func load_game() -> bool:
 	campaign_star_rating = clampi(int(data.get("campaign_star_rating", 0)), 0, 3)
 	campaign_reward_granted_stage = clampi(int(data.get("campaign_reward_granted_stage", 0)), 0, MAX_CAMPAIGN_STAGE)
 	campaign_finished = bool(data.get("campaign_finished", false))
+	post_campaign_mode = bool(data.get("post_campaign_mode", campaign_finished))
+	post_campaign_cycle = clampi(int(data.get("post_campaign_cycle", 0)), 0, 1000000)
+	city_prestige = clampi(int(data.get("city_prestige", 0)), 0, 10000)
 	campaign_intro_acknowledged_stage = clampi(int(data.get("campaign_intro_acknowledged_stage", maxi(0, campaign_stage - 1))), 0, MAX_CAMPAIGN_STAGE)
 	# Saves created when stage 10 was the finale reopen that completion and can
 	# continue to the river chapter without changing the existing city.

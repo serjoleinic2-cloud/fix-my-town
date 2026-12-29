@@ -5987,7 +5987,11 @@ func confirm_reset() -> void:
 		game.defer_saves = DisplayServer.get_name() != "headless"
 		game.start_empty_city()
 		game.language = previous_language
-		game.save_game()
+		# Persist the clean city before reloading; deferred autosave would restore
+		# the previous city on the next _ready().
+		game.save_pending = false
+		game.save_flush_clock = 0.0
+		game.save_game_now()
 		get_tree().reload_current_scene())
 	dialog.close_requested.connect(dialog.queue_free)
 	dialog.canceled.connect(func():

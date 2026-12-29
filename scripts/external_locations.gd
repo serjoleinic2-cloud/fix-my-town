@@ -20,7 +20,7 @@ const DEFINITIONS := {
 		"side": "right",
 		"activation_level": 9,
 		"modules": ["platform", "freight", "signals", "maintenance"],
-		"position": Vector3(100, 0, -28),
+		"position": Vector3(118, 0, -28),
 		"footprint": Vector2(43.2, 43.2)
 	},
 	"airport": {

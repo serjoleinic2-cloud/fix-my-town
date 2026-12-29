@@ -3244,6 +3244,24 @@ func close_sheet() -> void:
 	catalog_grid_target = Vector2i(-1, -1)
 	active_tab = "district"
 	refresh()
+	restore_hud_after_sheet()
+
+# A full-screen building card hides the HUD. Re-apply the canonical top HUD
+# state when it closes so buttons never inherit stale visibility or geometry
+# from the card's layout pass (notably after opening City Hall).
+func restore_hud_after_sheet() -> void:
+	if screen == null or hud == null or hud_toggle_button == null:
+		return
+	hud_was_shown = false
+	boosts_settle_frames = 0
+	boosts_button.modulate.a = 1.0
+	if not hud_collapsed:
+		hud.visible = true
+	hud_toggle_button.visible = true
+	boosts_button.visible = not hud_collapsed
+	region_overview_button.visible = true
+	call_deferred("update_layout")
+	call_deferred("align_hud_toggle")
 
 func open_land_cell(cell: Vector2i) -> void:
 	territory_cell = cell

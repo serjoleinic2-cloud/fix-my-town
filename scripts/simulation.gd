@@ -2521,7 +2521,12 @@ func _finish_construction() -> bool:
 		save_game()
 		return false
 	evaluate_campaign_stage()
-	return _begin_departure(task)
+	var departure_started := _begin_departure(task)
+	# Construction completion is a durable state transition. Write it immediately
+	# even when runtime autosaves are deferred, so a crash during vehicle departure
+	# cannot restore the previous empty plot.
+	save_game_now()
+	return departure_started
 
 func _apply_construction(task: Dictionary) -> bool:
 	var kind := str(task.get("completed_kind", task.get("kind", "")))
@@ -3549,6 +3554,7 @@ func tick(delta: float, movement_allowed: bool = true, movement_fraction: float 
 			if _apply_construction(pending):
 				parallel_finished.append(pending)
 				evaluate_campaign_stage()
+				save_game_now()
 			else:
 				budget += int(pending.get("cost", 0))
 			save_game()

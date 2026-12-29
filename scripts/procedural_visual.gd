@@ -261,28 +261,8 @@ func add_house_art_overlay() -> bool:
 	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	sprite.modulate = Color("53657b") if night_state else Color.WHITE
 	add_child(sprite)
-	# PNG houses need their own emissive windows: the image itself cannot react to
-	# the day/night system, so these lightweight meshes provide a real warm glow.
-	var art_windows := Art.night_windows(self, [
-		{"center": Vector3(0, 2.45, 2.72), "size": Vector3(4.8, 3.2, 0.18), "floors": 2},
-		{"center": Vector3(-2.45, 2.15, 0.0), "size": Vector3(0.18, 2.6, 3.6), "floors": 1}
-	], 4, absi(str(get_parent().get_parent().get("instance_id")).hash()), 0.68, Color("ffd889"))
-	if art_windows != null:
-		windows.append(art_windows)
 	# A soft lamp on the front corner fills the gap between neighboring homes.
 	Art.lamp(self, Vector3(-3.75, 0.05, 3.55), 4.4, PI / 2.0, "night_lamps", true)
-	# Warm local lighting keeps residential streets readable at night.
-	for light_x in [-2.2, 2.2]:
-		var house_light := OmniLight3D.new()
-		house_light.name = "HouseWarmLight%d" % int(light_x)
-		house_light.position = Vector3(light_x, 2.4, 3.9)
-		house_light.light_color = Color("ffdca0")
-		house_light.light_energy = 0.65
-		house_light.omni_range = 5.5
-		house_light.shadow_enabled = false
-		house_light.visible = night_state
-		house_light.add_to_group("night_glow")
-		add_child(house_light)
 	return true
 
 func house(seed_value: int) -> void:

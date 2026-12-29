@@ -4563,6 +4563,8 @@ func build_sheet() -> void:
 		build_upgrade_sheet()
 	elif selection_kind == "district_status":
 		build_district_sheet()
+	elif selection_kind == "achievement_gallery":
+		build_achievement_gallery_sheet()
 	elif selection_kind == "orders":
 		build_orders_sheet()
 	elif selection_kind == "boosts":
@@ -6525,6 +6527,47 @@ func build_orders_sheet() -> void:
 		var line := label(19, sheet_column, "%s · %s" % [names[kind][0], state_text])
 		line.add_theme_color_override("font_color", Color("337b52") if unlocked and wait <= 0 else (INK if unlocked else Color("9b6259")))
 
+func open_achievement_gallery() -> void:
+	selection_kind = "achievement_gallery"
+	selected = -1
+	active_tab = "district"
+	refresh()
+
+func build_achievement_gallery_sheet() -> void:
+	action_height = 0
+	header(tr_text("Галерея достижений", "Achievement gallery"), "star")
+	var intro := label(18, sheet_column, tr_text("Локальная коллекция. После подключения аккаунта редкие ачивки получат подтверждённый серийный номер.", "Local collection. After account sync, rare achievements receive a verified serial number."))
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	intro.add_theme_color_override("font_color", Color("506477"))
+	var requirements := [7, 30, 100, 365, 730, 1825]
+	var names_ru := ["Первый житель", "Город укоренился", "Опытный мэр", "Год развития", "Городская хроника", "Основатель города"]
+	var names_en := ["First resident", "The city takes root", "Experienced mayor", "One year of growth", "City chronicle", "City founder"]
+	var tiers := ["Bronze", "Silver", "Gold", "Epic", "Epic+", "Legendary"]
+	var colors := [Color("a96d45"), Color("8c9aa8"), Color("d49b29"), Color("9b62c4"), Color("6b5aa6"), Color("d94c72")]
+	var days := game.active_days_count()
+	for index in requirements.size():
+		var unlocked := days >= requirements[index]
+		var card_panel := PanelContainer.new()
+		card_panel.add_theme_stylebox_override("panel", style(colors[index].darkened(0.55) if unlocked else Color("eef2f5"), 16, colors[index] if unlocked else Color("cbd4da")))
+		sheet_column.add_child(card_panel)
+		var margin := MarginContainer.new()
+		for side in ["left", "right", "top", "bottom"]:
+			margin.add_theme_constant_override("margin_" + side, 12)
+		card_panel.add_child(margin)
+		var row := hbox(margin, 10)
+		var badge := label(30, row, "★" if unlocked else "◇", true)
+		badge.custom_minimum_size.x = 42
+		badge.add_theme_color_override("font_color", colors[index] if unlocked else Color("aab4bc"))
+		var text_column := VBoxContainer.new()
+		text_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(text_column)
+		var title := label(19, text_column, "%s · %s" % [names_ru[index] if game.language == "ru" else names_en[index], tiers[index]], true)
+		var detail := label(16, text_column, tr_text("%d активных дней · %s", "%d active days · %s") % [requirements[index], tr_text("получено", "unlocked") if unlocked else tr_text("впереди", "upcoming")])
+		detail.add_theme_color_override("font_color", Color("337b52") if unlocked else Color("6c7882"))
+		var serial := label(14, text_column, tr_text("Локальная запись · синхронизация позже", "Local record · sync later"))
+		serial.add_theme_color_override("font_color", Color("8b6a99"))
+	button(sheet_column, t("cancel"), close_sheet).name = "CloseAchievementGallery"
+
 func build_district_sheet() -> void:
 	action_height = 420
 	header(t("district_name"), "mayor")
@@ -6550,6 +6593,7 @@ func build_district_sheet() -> void:
 		var chronicle := label(18, sheet_column, game.time_achievement_status())
 		chronicle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		chronicle.add_theme_color_override("font_color", Color("6b5aa6"))
+		button(sheet_column, tr_text("Открыть галерею достижений", "Open achievement gallery"), open_achievement_gallery, true).name = "AchievementGalleryButton"
 		if game.campaign_crystal_need() > 0:
 			button(sheet_column, tr_text("Кристаллы: %d из %d  ›", "Crystals: %d of %d  ›") % [game.crystals, game.campaign_crystal_need()], open_orders_sheet)
 	button(sheet_column, t("catalog_title"), open_catalog)

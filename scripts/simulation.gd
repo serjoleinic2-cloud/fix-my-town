@@ -2254,6 +2254,7 @@ const BOOST_IDS := ["queue_day", "queue_forever", "speed_day", "fire_shield", "i
 var boosts: Dictionary = {}
 # Permanent visual collections purchased with crystals.
 var crystal_art_unlocks: Dictionary = {}
+var crystal_art_active: Dictionary = {}
 const CRYSTAL_ART_IDS := ["house_set_01", "hotel_set_01", "business_set_01", "landscape_set_01"]
 var parallel_finished: Array[Dictionary] = []
 
@@ -2322,6 +2323,17 @@ func finish_quest(success: bool, played_seconds: float = 0.0) -> Dictionary:
 
 func crystal_art_owned(id: String) -> bool:
 	return bool(crystal_art_unlocks.get(id, false))
+
+func crystal_art_is_active(id: String) -> bool:
+	return bool(crystal_art_active.get(id, false))
+
+func activate_crystal_art(id: String) -> bool:
+	if id not in CRYSTAL_ART_IDS or not crystal_art_owned(id):
+		return false
+	crystal_art_active.clear()
+	crystal_art_active[id] = true
+	save_game()
+	return true
 
 func unlock_crystal_art(id: String, price: int) -> bool:
 	if id not in CRYSTAL_ART_IDS or crystal_art_owned(id):
@@ -4374,7 +4386,7 @@ func _save_game_inner() -> void:
 		"signal_fixed": signal_fixed, "buildings": buildings, "job": job, "job_phase": job_phase, "route": points, "target_instance_id": target_instance_id, "depot_instance_id": depot_instance_id,
 		"route_index": route_index, "vehicle": [vehicle.x, vehicle.y, vehicle.z],
 		"repair_left": repair_left, "job_problem_id": job_problem_id, "income_clock": income_clock, "service_neglect_clock": service_neglect_clock, "housing_neglect_clock": housing_neglect_clock, "housing_neglect": housing_neglect, "public_discontent_clock": public_discontent_clock, "transit": transit.data(), "transit_extra": extra_lines.map(func(line): return line.data()), "fire_triggered": fire_triggered, "fires": active_fires, "fire_damage": fire_damage, "power_faults": power_faults,
-		"fire_ruins": fire_ruins, "fire_jobs": encoded_fire_jobs, "job_vehicle_id": job_vehicle_id, "jam_cleared": jam_cleared, "police_job": encoded_police_job, "heli_job": encoded_heli_job, "construction_job": construction_job, "parallel_construction_jobs": parallel_construction_jobs, "boosts": boosts, "crystal_art_unlocks": crystal_art_unlocks, "quest_ready": quest_ready, "quest_serial": quest_serial, "crystals": crystals, "quest_ambulance_only": true,
+		"fire_ruins": fire_ruins, "fire_jobs": encoded_fire_jobs, "job_vehicle_id": job_vehicle_id, "jam_cleared": jam_cleared, "police_job": encoded_police_job, "heli_job": encoded_heli_job, "construction_job": construction_job, "parallel_construction_jobs": parallel_construction_jobs, "boosts": boosts, "crystal_art_unlocks": crystal_art_unlocks, "crystal_art_active": crystal_art_active, "quest_ready": quest_ready, "quest_serial": quest_serial, "crystals": crystals, "quest_ambulance_only": true,
 		"incident_seed": incident_seed, "incident_rng_state": str(incident_rng.state), "incident_clock": incident_clock, "incidents": incidents,
 		"last_incident_type": last_incident_type, "incident_type_cooldowns": incident_type_cooldowns, "fire_cooldown_left": fire_cooldown_left, "farm_stock": farm_stock, "day_time": day_time, "battery_charge": battery_charge, "farm_grain": farm_grain, "farm_flour": farm_flour, "farm_blueprint": farm_blueprint, "season_days": season_days, "market_order_amount": market_order_amount, "market_order_reward": market_order_reward, "market_order_days_left": market_order_days_left, "market_order_fresh": market_order_fresh, "market_order_id": market_order_id, "market_order_serial": market_order_serial, "market_order_history": market_order_history, "notification_history": notification_history,
 		"district_house_limit": district_house_limit, "district_tasks": district_tasks, "external_locations": external_locations.data()}
@@ -4867,6 +4879,12 @@ func load_game() -> bool:
 	quest_serial = int(data.get("quest_serial", 0))
 	boosts.clear()
 	crystal_art_unlocks.clear()
+	crystal_art_active.clear()
+	var raw_art_active: Variant = data.get("crystal_art_active", {})
+	if raw_art_active is Dictionary:
+		for art_kind in raw_art_active:
+			if str(art_kind) in CRYSTAL_ART_IDS and bool(raw_art_active[art_kind]):
+				crystal_art_active[str(art_kind)] = true
 	var raw_art_unlocks: Variant = data.get("crystal_art_unlocks", {})
 	if raw_art_unlocks is Dictionary:
 		for art_key in raw_art_unlocks:

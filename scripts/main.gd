@@ -932,6 +932,7 @@ func update_layout() -> void:
 	# outside the panel so it survives a collapsed HUD. Its final position is
 	# aligned from the laid-out menu rectangle below.
 	hud_toggle_button.text = "‹" if hud_collapsed else "›"
+	call_deferred("normalize_hud_button_sizes")
 	call_deferred("align_hud_toggle")
 	# Right-hand column of round tools: region map. Boosts replaced the collapse
 	# button in the HUD grid; the collapse handle is a thin strip on the edge.
@@ -3324,6 +3325,7 @@ func restore_hud_after_sheet() -> void:
 	boosts_button.visible = not hud_collapsed
 	region_overview_button.visible = true
 	call_deferred("update_layout")
+	call_deferred("normalize_hud_button_sizes")
 	call_deferred("align_hud_toggle")
 
 func open_land_cell(cell: Vector2i) -> void:
@@ -6525,6 +6527,17 @@ func update_hall_coin_marker(_delta: float) -> void:
 
 var boosts_settle_frames: int = 0
 var hud_was_shown: bool = false
+
+func normalize_hud_button_sizes() -> void:
+	if audio_button == null or boosts_button == null:
+		return
+	var cell := Vector2(68, 62)
+	for item in [audio_button, state_button, orders_button, boosts_button]:
+		if item != null:
+			item.custom_minimum_size = cell
+			item.size = cell
+			item.size_flags_horizontal = Control.SIZE_FILL
+			item.size_flags_vertical = Control.SIZE_FILL
 
 func align_hud_toggle() -> void:
 	if hud_toggle_button == null:

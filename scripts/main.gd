@@ -1000,7 +1000,7 @@ func update_layout() -> void:
 	# A fire card must not lock the player out of normal navigation. The player
 	# may inspect or build elsewhere while firefighters handle the call.
 	var service_mode: bool = selection_kind in ["signal", "leak"]
-	var fullscreen_menu: bool = selection_kind in ["catalog", "catalog_detail", "catalog_legacy_placement", "land_cell", "grid_house", "grid_upgrade", "grid_road", "district_status", "achievement_gallery", "crystal_info", "crystal_shop", "boosts"]
+	var fullscreen_menu: bool = selection_kind in ["catalog", "catalog_detail", "catalog_legacy_placement", "land_cell", "grid_house", "grid_upgrade", "grid_road", "district_status", "achievement_gallery", "crystal_info", "art_collection", "crystal_shop", "boosts"]
 	region_overview_button.visible = not fullscreen_menu
 	boosts_button.visible = not fullscreen_menu and selection_kind != "boosts"
 	navbar.hide()
@@ -3148,6 +3148,12 @@ func open_crystal_info() -> void:
 	selected = -1
 	refresh()
 
+func open_art_collection() -> void:
+	active_tab = "district"
+	selection_kind = "art_collection"
+	selected = -1
+	refresh()
+
 func open_crystal_shop() -> void:
 	active_tab = "build_tab"
 	selection_kind = "crystal_shop"
@@ -3191,6 +3197,29 @@ func buy_crystal_art(id: String, price: int) -> void:
 		audio.play_ui("success")
 	refresh()
 
+func build_art_collection_sheet() -> void:
+	action_height = 640
+	header(tr_text("Коллекция оформления", "Art collection"), "crown")
+	var intro := label(18, sheet_column, tr_text("Здесь хранятся купленные арт-сеты. Выбранный набор будет использоваться как оформление соответствующего типа здания.", "Purchased art sets are stored here. The selected set becomes the style for its building type."), true)
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var any_owned := false
+	for entry: Dictionary in CRYSTAL_SHOP_CATALOG:
+		var id := str(entry.id)
+		if not game.crystal_art_owned(id):
+			continue
+		any_owned = true
+		var row := hbox(card(sheet_column, Color("f3effa")), 8)
+		TownArt.picture(row, TownArt.art({"house_set_01":"house", "hotel_set_01":"business_tower", "business_set_01":"business_tower", "landscape_set_01":"park"}[id]), 46)
+		var title := label(18, row, tr_text(str(entry.ru), str(entry.en)), true)
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var active := game.crystal_art_is_active(id)
+		var choose := button(row, tr_text("Используется", "Active") if active else tr_text("Выбрать", "Use"), activate_crystal_art.bind(id), true)
+		choose.disabled = active
+	if not any_owned:
+		label(18, sheet_column, tr_text("Коллекция пока пуста. Откройте первый арт-сет в магазине за кристаллы.", "Your collection is empty. Unlock an art set in the crystal shop."), true)
+	button(sheet_column, tr_text("Магазин за кристаллы", "Crystal shop"), open_crystal_shop, true)
+	button(sheet_column, tr_text("Закрыть", "Close"), close_sheet).name = "CloseArtCollection"
+
 func build_crystal_info_sheet() -> void:
 	action_height = 520
 	header(tr_text("Кристаллы", "Crystals"), "crystal")
@@ -3205,6 +3234,7 @@ func build_crystal_info_sheet() -> void:
 	label(17, uses_column, tr_text("• арт-сеты зданий и гостиниц\\n• особые визуальные бусты и декор\\n• коллекционные наборы артов\\n• редкое озеленение и декоративные объекты", "• building and hotel art sets\\n• special visual collections and decor\\n• collectible art sets\\n• rare landscaping and decorations"))
 	var shop := button(sheet_column, tr_text("Открыть магазин за кристаллы", "Open crystal shop"), open_crystal_shop, true)
 	shop.name = "OpenCrystalShopFromInfo"
+	button(sheet_column, tr_text("Моя коллекция оформления", "My art collection"), open_art_collection, true).name = "OpenArtCollectionFromInfo"
 	button(sheet_column, tr_text("Закрыть", "Close"), close_sheet).name = "CloseCrystalInfo"
 
 func build_crystal_shop_sheet() -> void:
@@ -4644,6 +4674,8 @@ func build_sheet() -> void:
 		build_boosts_sheet()
 	elif selection_kind == "crystal_info":
 		build_crystal_info_sheet()
+	elif selection_kind == "art_collection":
+		build_art_collection_sheet()
 	elif selection_kind == "crystal_shop":
 		build_crystal_shop_sheet()
 	elif selection_kind == "region":
@@ -5929,6 +5961,11 @@ func open_settings() -> void:
 	button(zoom_row, "+", change_zoom.bind(-7.0))
 	button(column, tr_text("Копия сохранения…", "Save backup…"), open_save_transfer)
 	if OS.is_debug_build():
+		button(column, "Тест: +200 кристаллов", func():
+			game.add_crystals(200)
+			game.save_game_now()
+			show_short_notice("Добавлено 200 ◆", 2.0)
+		).name = "DebugAddCrystals"
 		var perf_row := VBoxContainer.new()
 		perf_row.name = "PerfToggles"
 		perf_row.add_theme_constant_override("separation", 6)

@@ -797,9 +797,9 @@ func build_ui() -> void:
 	energy_panel.reparent(hud_grid)
 	state_button.reparent(hud_grid)
 	orders_button.reparent(hud_grid)
-	boosts_button.reparent(screen)
-	boosts_button.custom_minimum_size = Vector2(76, 62)
-	boosts_button.size = Vector2(76, 62)
+	boosts_button.reparent(hud_grid)
+	boosts_button.custom_minimum_size = Vector2(68, 62)
+	boosts_button.size = Vector2(68, 62)
 	boosts_button.add_theme_font_size_override("font_size", 28)
 	top_row.hide()
 	energy_bottom_row.hide()
@@ -6517,28 +6517,18 @@ var boosts_settle_frames: int = 0
 var hud_was_shown: bool = false
 
 func align_hud_toggle() -> void:
-	if hud_toggle_button == null or boosts_button == null:
-		return
-	# Keep the crown button in a deterministic screen position. The previous
-	# implementation copied a nested GridContainer global rect while the HUD
-	# was rebuilding, which caused visible jumps after closing a sheet.
-	boosts_button.modulate.a = 1.0
-	var hud_shown: bool = hud.is_visible_in_tree()
-	if not hud_collapsed and not hud_shown:
+	if hud_toggle_button == null:
 		return
 	var edge_x: float = screen.size.x - HUD_HANDLE_W
 	if hud_collapsed:
 		hud_toggle_button.position = Vector2(edge_x, safe_top + 8.0)
 		hud_toggle_button.size = Vector2(HUD_HANDLE_W, 62)
-		boosts_button.position = Vector2(edge_x - 4.0 - boosts_button.size.x, safe_top + 8.0)
 		return
+	# The crown is a regular cell in HudGrid. Only the edge handle is positioned
+	# manually, so the crown cannot drift below the Region button.
 	hud_toggle_button.position = Vector2(edge_x, hud.position.y)
 	hud_toggle_button.size = Vector2(HUD_HANDLE_W, hud.size.y)
-	if not hud_collapsed:
-		var hud_width: float = hud.size.x
-		var hud_height: float = maxf(hud.size.y, hud.get_combined_minimum_size().y)
-		boosts_button.size = Vector2(76, 62)
-		boosts_button.position = Vector2(hud.position.x + hud_width - boosts_button.size.x, hud.position.y + hud_height + 4.0)
+
 
 func order_status_text(status: String) -> String:
 	match status:

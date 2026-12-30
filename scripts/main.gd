@@ -3204,7 +3204,7 @@ func build_crystal_shop_sheet() -> void:
 		var column := VBoxContainer.new()
 		card_box.add_child(column)
 		var heading := hbox(column, 8)
-		TownArt.picture(heading, TownArt.art({"house_set_01":"build", "hotel_set_01":"hotel", "business_set_01":"business", "landscape_set_01":"park"}[id]), 52)
+		TownArt.picture(heading, TownArt.art({"house_set_01":"house", "hotel_set_01":"business_tower", "business_set_01":"business_tower", "landscape_set_01":"park"}[id]), 52)
 		var title := label(20, heading, text, true)
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

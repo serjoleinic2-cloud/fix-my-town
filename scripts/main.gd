@@ -1060,6 +1060,8 @@ func build_world() -> void:
 	camera.size = 210.0 if region_overview_active else (52 if game.empty_city_mode else 76)
 	camera.far = 2400
 	world.add_child(camera)
+	camera.current = true
+	camera.make_current()
 	set_camera_focus(focus_point)
 	sunlight = DirectionalLight3D.new()
 	sunlight.rotation_degrees = Vector3(-48, -33, 0)
@@ -1117,6 +1119,9 @@ func build_world() -> void:
 	build_regional_horizon_fog()
 	# All campuses share the campaign unlock policy with the map fog.
 	build_external_location_placeholders()
+	# Prime the fog texture before the first frame; otherwise an exported APK can
+	# briefly show the uninitialized opaque fog layer as a white screen.
+	update_fog_overlay()
 	if game.empty_city_mode and not game.has_city_hall():
 		create_city_hall_site_guide()
 	construction_root = Node3D.new()

@@ -991,7 +991,7 @@ func update_layout() -> void:
 	# A fire card must not lock the player out of normal navigation. The player
 	# may inspect or build elsewhere while firefighters handle the call.
 	var service_mode: bool = selection_kind in ["signal", "leak"]
-	var fullscreen_menu: bool = selection_kind in ["catalog", "catalog_detail", "catalog_legacy_placement", "land_cell", "grid_house", "grid_upgrade", "grid_road", "district_status", "boosts"]
+	var fullscreen_menu: bool = selection_kind in ["catalog", "catalog_detail", "catalog_legacy_placement", "land_cell", "grid_house", "grid_upgrade", "grid_road", "district_status", "achievement_gallery", "crystal_shop", "boosts"]
 	region_overview_button.visible = not fullscreen_menu
 	boosts_button.visible = not fullscreen_menu and selection_kind != "boosts"
 	navbar.hide()
@@ -6581,7 +6581,7 @@ func show_achievement_details(title_text: String, description_text: String, tier
 	popup_safe_dialog(dialog, Vector2i(470, 390))
 
 func build_achievement_gallery_sheet() -> void:
-	action_height = 0
+	action_height = 720
 	header(tr_text("Галерея достижений", "Achievement gallery"), "star")
 	var intro := label(18, sheet_column, tr_text("Локальная коллекция. После подключения аккаунта редкие ачивки получат подтверждённый серийный номер.", "Local collection. After account sync, rare achievements receive a verified serial number."))
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

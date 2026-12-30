@@ -3232,9 +3232,11 @@ func build_crystal_shop_sheet() -> void:
 		var description := label(16, column, detail)
 		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var price := int(entry.get("crystal_price", 0))
-		var buy_text := tr_text("Открыто", "Owned") if owned else tr_text("Открыть · %d ◆", "Unlock · %d ◆") % price
-		var buy := button(column, buy_text, buy_crystal_art.bind(id, price), true)
-		buy.disabled = owned or game.crystals < price
+		var active := game.crystal_art_is_active(id)
+		var buy_text := tr_text("Используется", "Active") if active else (tr_text("Использовать", "Use") if owned else tr_text("Открыть · %d ◆", "Unlock · %d ◆") % price)
+		var buy_action := activate_crystal_art.bind(id) if owned else buy_crystal_art.bind(id, price)
+		var buy := button(column, buy_text, buy_action, true)
+		buy.disabled = active or (not owned and game.crystals < price)
 	button(sheet_column, tr_text("Закрыть магазин", "Close shop"), close_sheet).name = "CloseCrystalShop"
 
 func build_boosts_sheet() -> void:

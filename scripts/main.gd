@@ -6513,18 +6513,11 @@ var hud_was_shown: bool = false
 func align_hud_toggle() -> void:
 	if hud_toggle_button == null or boosts_button == null:
 		return
-	# After the HUD reappears (a full-screen menu closed, collapse toggled) its
-	# containers need a couple of frames to lay out. Hold the boost button back
-	# until then, otherwise it flies in from a stale position.
-	var hud_shown: bool = hud.is_visible_in_tree()
-	if hud_shown and not hud_was_shown and not hud_collapsed:
-		boosts_settle_frames = 3
-	hud_was_shown = hud_shown
-	if boosts_settle_frames > 0:
-		boosts_settle_frames -= 1
-		boosts_button.modulate.a = 0.0
-		return
+	# Keep the crown button in a deterministic screen position. The previous
+	# implementation copied a nested GridContainer global rect while the HUD
+	# was rebuilding, which caused visible jumps after closing a sheet.
 	boosts_button.modulate.a = 1.0
+	var hud_shown: bool = hud.is_visible_in_tree()
 	if not hud_collapsed and not hud_shown:
 		return
 	var edge_x: float = screen.size.x - HUD_HANDLE_W
@@ -6535,11 +6528,11 @@ func align_hud_toggle() -> void:
 		return
 	hud_toggle_button.position = Vector2(edge_x, hud.position.y)
 	hud_toggle_button.size = Vector2(HUD_HANDLE_W, hud.size.y)
-	if audio_button != null and is_instance_valid(audio_button):
-		var menu_rect := audio_button.get_global_rect()
-		if menu_rect.size.x > 1.0:
-			boosts_button.size = menu_rect.size
-			boosts_button.position = Vector2(menu_rect.position.x, menu_rect.end.y + 4.0)
+	if not hud_collapsed:
+		var hud_width: float = hud.size.x
+		var hud_height: float = maxf(hud.size.y, hud.get_combined_minimum_size().y)
+		boosts_button.size = Vector2(76, 62)
+		boosts_button.position = Vector2(hud.position.x + hud_width - boosts_button.size.x, hud.position.y + hud_height + 4.0)
 
 func order_status_text(status: String) -> String:
 	match status:

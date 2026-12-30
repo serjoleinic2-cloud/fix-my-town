@@ -3123,6 +3123,10 @@ const CRYSTAL_SHOP_CATALOG := [
 # Crown-only offers are paid-money products. They never spend crystals.
 const BOOST_CATALOG := [
 	{"id": "income_day", "icon": "💰", "ru": "Доход ×2 · 24 ч", "en": "Income ×2 · 24 h", "ru_d": "Здания приносят вдвое больше денег сутки.", "en_d": "Buildings earn twice as much for a day.", "price": "$1.99", "crystal_price": 0, "seconds": 86400},
+	{"id": "queue_day", "icon": "🏗️", "ru": "Вторая очередь · 24 ч", "en": "Second queue · 24 h", "ru_d": "Две стройки одновременно на сутки.", "en_d": "Two builds at once for a day.", "price": "$1.99", "crystal_price": 0, "seconds": 86400},
+	{"id": "queue_forever", "icon": "🏗️", "ru": "Вторая очередь · навсегда", "en": "Second queue · forever", "ru_d": "Вторая бригада строителей — навсегда.", "en_d": "A second crew, permanently.", "price": "$4.99", "crystal_price": 0, "seconds": 0},
+	{"id": "speed_day", "icon": "⏩", "ru": "Ускорение ×2 · 24 ч", "en": "Speed ×2 · 24 h", "ru_d": "Стройка идёт вдвое быстрее сутки.", "en_d": "Construction twice as fast for a day.", "price": "$1.99", "crystal_price": 0, "seconds": 86400},
+	{"id": "fire_shield", "icon": "🔥", "ru": "Огнестойкость · 24 ч", "en": "Fireproofing · 24 h", "ru_d": "Пожар не сожжёт здание дотла, пока буст активен.", "en_d": "Fires cannot burn a building to the ground while active.", "price": "$1.99", "crystal_price": 0, "seconds": 86400},
 ]
 
 func open_boosts_sheet() -> void:
@@ -3247,9 +3251,10 @@ func build_boosts_sheet() -> void:
 		var description := label(16, column, detail)
 		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var crystal_price := int(entry.get("crystal_price", 0))
-		var action_text := tr_text("Активен", "Active") if (active and forever) else tr_text("Скоро · ", "Soon · ") + str(entry.price)
+		var test_mode := OS.is_debug_build()
+		var action_text := tr_text("Активен", "Active") if (active and forever) else (tr_text("Активировать · тест", "Activate · test") if test_mode else tr_text("Скоро · ", "Soon · ") + str(entry.price))
 		var buy := button(column, action_text, buy_boost.bind(id, int(entry.seconds), crystal_price), not active)
-		buy.disabled = true if crystal_price == 0 else ((active and forever) or game.crystals < crystal_price)
+		buy.disabled = (active and forever) or (not test_mode and crystal_price == 0)
 	button(sheet_column, tr_text("Закрыть", "Close"), close_sheet).name = "CloseBoosts"
 
 func open_orders_sheet() -> void:

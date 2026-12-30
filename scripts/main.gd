@@ -3181,7 +3181,7 @@ func build_crystal_info_sheet() -> void:
 	var uses_column := VBoxContainer.new()
 	uses.add_child(uses_column)
 	label(20, uses_column, tr_text("На что их можно потратить", "What you can spend them on"), true)
-	label(17, uses_column, tr_text("• кристальные бусты развития и защиты\\n• особые здания и гостиницы\\n• коллекционные наборы артов\\n• редкое озеленение и декоративные объекты", "• crystal boosts for growth and protection\\n• special buildings and hotels\\n• collectible art sets\\n• rare landscaping and decorations"))
+	label(17, uses_column, tr_text("• арт-сеты зданий и гостиниц\\n• особые визуальные бусты и декор\\n• коллекционные наборы артов\\n• редкое озеленение и декоративные объекты", "• building and hotel art sets\\n• special visual collections and decor\\n• collectible art sets\\n• rare landscaping and decorations"))
 	var shop := button(sheet_column, tr_text("Открыть магазин за кристаллы", "Open crystal shop"), open_crystal_shop, true)
 	shop.name = "OpenCrystalShopFromInfo"
 	button(sheet_column, tr_text("Закрыть", "Close"), close_sheet).name = "CloseCrystalInfo"
@@ -3219,7 +3219,7 @@ func build_crystal_shop_sheet() -> void:
 func build_boosts_sheet() -> void:
 	action_height = 640
 	header(tr_text("Бусты", "Boosts"), "crown")
-	var intro := label(17, sheet_column, tr_text("Все бусты доступны из этой панели: платные и кристальные. Покупка кристальных открывается отдельным магазином.", "All boosts are listed here: paid and crystal. Crystal purchases open in a separate shop."))
+	var intro := label(17, sheet_column, tr_text("Бусты в этой панели покупаются за реальные деньги. Кристаллы и арт-сеты находятся отдельно.", "Boosts here are purchased with real money. Crystals and art sets are separate."))
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for entry: Dictionary in BOOST_CATALOG:
 		var id := str(entry.id)
@@ -3243,17 +3243,6 @@ func build_boosts_sheet() -> void:
 		var action_text := tr_text("Активен", "Active") if (active and forever) else tr_text("Скоро · ", "Soon · ") + str(entry.price)
 		var buy := button(column, action_text, buy_boost.bind(id, int(entry.seconds), crystal_price), not active)
 		buy.disabled = true if crystal_price == 0 else ((active and forever) or game.crystals < crystal_price)
-	var crystal_heading := label(21, sheet_column, tr_text("Кристальные бусты", "Crystal boosts"), true)
-	crystal_heading.add_theme_color_override("font_color", Color("6b48a8"))
-	var crystal_hint := label(16, sheet_column, tr_text("Эти бусты не пропали: они покупаются отдельно за ◆.", "These boosts are still available: they are purchased separately with ◆."))
-	crystal_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	for entry: Dictionary in CRYSTAL_SHOP_CATALOG:
-		var crystal_row := hbox(card(sheet_column, Color("f3effa")), 8)
-		TownArt.picture(crystal_row, TownArt.art({"queue_day":"build", "queue_forever":"architect", "speed_day":"energy", "fire_shield":"fire"}[str(entry.id)]), 38)
-		var crystal_title := label(17, crystal_row, tr_text(str(entry.ru), str(entry.en)), true)
-		crystal_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var open_crystal := button(crystal_row, tr_text("Открыть", "Open"), open_crystal_shop, true)
-		open_crystal.custom_minimum_size.x = 96
 	button(sheet_column, tr_text("Закрыть", "Close"), close_sheet).name = "CloseBoosts"
 
 func open_orders_sheet() -> void:

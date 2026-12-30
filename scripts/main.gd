@@ -128,6 +128,7 @@ var mission_handle: Button
 var event_handle: Button
 var goal_handle: Button
 const HUD_HANDLE_W := 40.0
+const HUD_HANDLE_GAP := 8.0
 const SIDE_NOTICE_H := 64.0
 # Collapsible side notices: id -> {open, slide, key, unread}
 var side_state := {"event": {"open": false, "slide": 1.0, "key": "", "unread": false}, "goal": {"open": false, "slide": 1.0, "key": "", "unread": false}}
@@ -924,7 +925,7 @@ func update_layout() -> void:
 			safe_left = maxf(safe_left, safe.position.x * ratio + 8)
 			safe_right = maxf(safe_right, (physical.x - safe.end.x) * ratio + 8)
 	hud.position = Vector2(safe_left, safe_top + 10)
-	hud.size = Vector2(minf(size_value.x - safe_left - HUD_HANDLE_W - 6.0, 500.0), 132)
+	hud.size = Vector2(minf(size_value.x - safe_left - safe_right - HUD_HANDLE_W - HUD_HANDLE_GAP, 500.0), 132)
 	# Compact cards stay close to their content while the time/energy pair gets
 	# the remaining width on wider portrait screens.
 	var compact_width := hud.size.x
@@ -942,7 +943,7 @@ func update_layout() -> void:
 	call_deferred("align_hud_toggle")
 	# Right-hand column of round tools: region map. Boosts replaced the collapse
 	# button in the HUD grid; the collapse handle is a thin strip on the edge.
-	var edge_x := size_value.x - HUD_HANDLE_W
+	var edge_x := size_value.x - safe_right - HUD_HANDLE_W
 	var tool_y := safe_top + 78.0 if hud_collapsed else hud.position.y + hud_h + 8.0
 	var tool_w := float(HUD_HANDLE_W) if region_overview_active else 92.0
 	region_overview_button.add_theme_font_size_override("font_size", 23 if region_overview_active else 15)
@@ -6587,7 +6588,7 @@ func normalize_hud_button_sizes() -> void:
 func align_hud_toggle() -> void:
 	if hud_toggle_button == null:
 		return
-	var edge_x: float = screen.size.x - HUD_HANDLE_W
+	var edge_x: float = screen.size.x - safe_right - HUD_HANDLE_W
 	if hud_collapsed:
 		hud_toggle_button.position = Vector2(edge_x, safe_top + 8.0)
 		hud_toggle_button.size = Vector2(HUD_HANDLE_W, 62)

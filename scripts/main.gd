@@ -624,13 +624,13 @@ func build_ui() -> void:
 	audio_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	audio_button.add_theme_constant_override("icon_max_width", 40)
 	state_button = button(controls_row, "", toggle_quality)
-	orders_button = button(controls_row, "", open_orders_sheet)
-	orders_button.name = "OrdersButton"
+	orders_button = button(controls_row, "", open_crystal_shop)
+	orders_button.name = "CrystalShopButton"
 	orders_button.icon = TownArt.art("crystal")
 	orders_button.expand_icon = true
 	orders_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	orders_button.add_theme_constant_override("icon_max_width", 40)
-	orders_button.tooltip_text = tr_text("Кристаллы", "Crystals")
+	orders_button.tooltip_text = tr_text("Магазин за кристаллы", "Crystal shop")
 	boosts_button = button(controls_row, "", open_boosts_sheet)
 	boosts_button.icon = TownArt.art("crown")
 	boosts_button.expand_icon = true
@@ -3096,12 +3096,16 @@ func update_orders_badge() -> void:
 	orders_button.text = ""
 	orders_button.tooltip_text = tr_text("Кристаллы", "Crystals")
 
-const BOOST_CATALOG := [
+const CRYSTAL_SHOP_CATALOG := [
 	{"id": "queue_day", "icon": "🏠", "ru": "Вторая очередь · 24 ч", "en": "Second queue · 24 h", "ru_d": "Две стройки одновременно на сутки.", "en_d": "Two builds at once for a day.", "price": "8 ◆", "crystal_price": 8, "seconds": 86400},
 	{"id": "queue_forever", "icon": "🏠", "ru": "Вторая очередь · навсегда", "en": "Second queue · forever", "ru_d": "Вторая бригада строителей — навсегда.", "en_d": "A second crew, permanently.", "price": "30 ◆", "crystal_price": 30, "seconds": 0},
 	{"id": "speed_day", "icon": "⏩", "ru": "Ускорение ×2 · 24 ч", "en": "Speed ×2 · 24 h", "ru_d": "Стройка идёт вдвое быстрее сутки.", "en_d": "Construction twice as fast for a day.", "price": "12 ◆", "crystal_price": 12, "seconds": 86400},
 	{"id": "fire_shield", "icon": "🔥", "ru": "Огнестойкость · 24 ч", "en": "Fireproofing · 24 h", "ru_d": "Пожар не сожжёт здание дотла, пока буст активен.", "en_d": "Fires cannot burn a building to the ground while active.", "price": "10 ◆", "crystal_price": 10, "seconds": 86400},
-	{"id": "income_day", "icon": "💰", "ru": "Доход ×2 · 24 ч", "en": "Income ×2 · 24 h", "ru_d": "Здания приносят вдвое больше денег сутки.", "en_d": "Buildings earn twice as much for a day.", "price": "$1.99", "seconds": 86400},
+]
+
+# Crown-only offers are paid-money products. They never spend crystals.
+const BOOST_CATALOG := [
+	{"id": "income_day", "icon": "💰", "ru": "Доход ×2 · 24 ч", "en": "Income ×2 · 24 h", "ru_d": "Здания приносят вдвое больше денег сутки.", "en_d": "Buildings earn twice as much for a day.", "price": "$1.99", "crystal_price": 0, "seconds": 86400},
 ]
 
 func open_boosts_sheet() -> void:
@@ -3144,7 +3148,7 @@ func build_crystal_shop_sheet() -> void:
 	balance.add_theme_color_override("font_color", Color("6b48a8"))
 	var intro := label(17, sheet_column, tr_text("Постоянные товары города: ускоряют развитие и защищают здания. Покупка списывает только кристаллы.", "Permanent city products: speed up growth and protect buildings. Purchases use crystals only."))
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	for entry: Dictionary in BOOST_CATALOG:
+	for entry: Dictionary in CRYSTAL_SHOP_CATALOG:
 		var id := str(entry.id)
 		var active: bool = game.boost_active(id)
 		var forever := int(entry.seconds) == 0
@@ -3156,7 +3160,7 @@ func build_crystal_shop_sheet() -> void:
 		var column := VBoxContainer.new()
 		card_box.add_child(column)
 		var heading := hbox(column, 8)
-		TownArt.picture(heading, TownArt.art({"queue_day":"build", "queue_forever":"architect", "speed_day":"energy", "fire_shield":"fire", "income_day":"coin"}[id]), 52)
+		TownArt.picture(heading, TownArt.art({"queue_day":"build", "queue_forever":"architect", "speed_day":"energy", "fire_shield":"fire"}[id]), 52)
 		var title := label(20, heading, text, true)
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -3171,7 +3175,7 @@ func build_crystal_shop_sheet() -> void:
 func build_boosts_sheet() -> void:
 	action_height = 640
 	header(tr_text("Бусты", "Boosts"), "crown")
-	var intro := label(17, sheet_column, tr_text("Ускорители для вашего города. Действуют, даже когда игра закрыта.", "Accelerators for your city. They keep ticking while the game is closed."))
+	var intro := label(17, sheet_column, tr_text("Бусты за реальные деньги. Кристаллы здесь не используются.", "Real-money boosts. Crystals are not used here."))
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for entry: Dictionary in BOOST_CATALOG:
 		var id := str(entry.id)

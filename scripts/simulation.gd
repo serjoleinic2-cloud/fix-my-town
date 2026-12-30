@@ -2561,7 +2561,9 @@ func _start_construction(fields: Dictionary) -> bool:
 		construction_job = data
 	else:
 		parallel_construction_jobs.append(data)
-	save_game()
+	# Persist the construction job immediately. A phone can be killed while the
+	# first truck is still leaving; losing the job would make the plot look reset.
+	save_game_now()
 	return true
 
 func _construction_position(data: Dictionary) -> Array:
@@ -3614,7 +3616,7 @@ func tick(delta: float, movement_allowed: bool = true, movement_fraction: float 
 	var changed := false
 	if save_pending:
 		save_flush_clock += delta
-		if save_flush_clock >= 4.0:
+		if save_flush_clock >= 1.0:
 			flush_save()
 	if empty_city_mode:
 		if movement_allowed:

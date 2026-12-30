@@ -994,7 +994,7 @@ func update_layout() -> void:
 	# A fire card must not lock the player out of normal navigation. The player
 	# may inspect or build elsewhere while firefighters handle the call.
 	var service_mode: bool = selection_kind in ["signal", "leak"]
-	var fullscreen_menu: bool = selection_kind in ["catalog", "catalog_detail", "catalog_legacy_placement", "land_cell", "grid_house", "grid_upgrade", "grid_road", "district_status", "achievement_gallery", "crystal_shop", "boosts"]
+	var fullscreen_menu: bool = selection_kind in ["catalog", "catalog_detail", "catalog_legacy_placement", "land_cell", "grid_house", "grid_upgrade", "grid_road", "district_status", "achievement_gallery", "crystal_info", "crystal_shop", "boosts"]
 	region_overview_button.visible = not fullscreen_menu
 	boosts_button.visible = not fullscreen_menu and selection_kind != "boosts"
 	navbar.hide()

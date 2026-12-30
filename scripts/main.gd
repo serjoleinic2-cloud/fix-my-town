@@ -3094,7 +3094,7 @@ func update_orders_badge() -> void:
 	if orders_button == null:
 		return
 	orders_button.text = ""
-	orders_button.tooltip_text = tr_text("Кристаллы", "Crystals")
+	orders_button.tooltip_text = tr_text("Магазин за кристаллы", "Crystal shop")
 
 const CRYSTAL_SHOP_CATALOG := [
 	{"id": "queue_day", "icon": "🏠", "ru": "Вторая очередь · 24 ч", "en": "Second queue · 24 h", "ru_d": "Две стройки одновременно на сутки.", "en_d": "Two builds at once for a day.", "price": "8 ◆", "crystal_price": 8, "seconds": 86400},
@@ -3136,7 +3136,8 @@ func buy_boost(id: String, seconds: int, crystal_price: int = 0) -> void:
 		game.crystals -= crystal_price
 		game.grant_boost(id, seconds)
 	else:
-		show_region_celebration("", tr_text("Магазин", "Shop"), tr_text("Выберите товар за кристаллы.", "Choose a crystal product."), false)
+		show_short_notice(tr_text("Покупки за реальные деньги подключаются отдельно.", "Real-money purchases will be connected separately."), 4.0)
+		return
 	if audio != null:
 		audio.play_ui("success")
 	refresh()
@@ -3196,9 +3197,9 @@ func build_boosts_sheet() -> void:
 		var description := label(16, column, detail)
 		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var crystal_price := int(entry.get("crystal_price", 0))
-		var action_text := tr_text("Активен", "Active") if (active and forever) else (tr_text("Продлить · ", "Extend · ") if active else tr_text("Купить · ", "Buy · ")) + str(entry.price)
+		var action_text := tr_text("Активен", "Active") if (active and forever) else tr_text("Скоро · ", "Soon · ") + str(entry.price)
 		var buy := button(column, action_text, buy_boost.bind(id, int(entry.seconds), crystal_price), not active)
-		buy.disabled = (active and forever) or (crystal_price > 0 and game.crystals < crystal_price)
+		buy.disabled = true if crystal_price == 0 else ((active and forever) or game.crystals < crystal_price)
 	button(sheet_column, tr_text("Закрыть", "Close"), close_sheet).name = "CloseBoosts"
 
 func open_orders_sheet() -> void:

@@ -3185,7 +3185,7 @@ func build_crystal_shop_sheet() -> void:
 func build_boosts_sheet() -> void:
 	action_height = 640
 	header(tr_text("Бусты", "Boosts"), "crown")
-	var intro := label(17, sheet_column, tr_text("Бусты за реальные деньги. Кристаллы здесь не используются.", "Real-money boosts. Crystals are not used here."))
+	var intro := label(17, sheet_column, tr_text("Бусты за реальные деньги. Кристальные бусты доступны отдельным магазином.", "Real-money boosts. Crystal boosts are available in a separate shop."))
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for entry: Dictionary in BOOST_CATALOG:
 		var id := str(entry.id)
@@ -3209,6 +3209,17 @@ func build_boosts_sheet() -> void:
 		var action_text := tr_text("Активен", "Active") if (active and forever) else tr_text("Скоро · ", "Soon · ") + str(entry.price)
 		var buy := button(column, action_text, buy_boost.bind(id, int(entry.seconds), crystal_price), not active)
 		buy.disabled = true if crystal_price == 0 else ((active and forever) or game.crystals < crystal_price)
+	var crystal_heading := label(21, sheet_column, tr_text("Кристальные бусты", "Crystal boosts"), true)
+	crystal_heading.add_theme_color_override("font_color", Color("6b48a8"))
+	var crystal_hint := label(16, sheet_column, tr_text("Эти бусты не пропали: они покупаются отдельно за ◆.", "These boosts are still available: they are purchased separately with ◆."))
+	crystal_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for entry: Dictionary in CRYSTAL_SHOP_CATALOG:
+		var crystal_row := hbox(card(sheet_column, Color("f3effa")), 8)
+		TownArt.picture(crystal_row, TownArt.art({"queue_day":"build", "queue_forever":"architect", "speed_day":"energy", "fire_shield":"fire"}[str(entry.id)]), 38)
+		var crystal_title := label(17, crystal_row, tr_text(str(entry.ru), str(entry.en)), true)
+		crystal_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var open_crystal := button(crystal_row, tr_text("Открыть", "Open"), open_crystal_shop, true)
+		open_crystal.custom_minimum_size.x = 96
 	button(sheet_column, tr_text("Закрыть", "Close"), close_sheet).name = "CloseBoosts"
 
 func open_orders_sheet() -> void:

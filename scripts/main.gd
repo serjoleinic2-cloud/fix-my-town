@@ -3105,11 +3105,12 @@ func update_orders_badge() -> void:
 	orders_button.text = ""
 	orders_button.tooltip_text = tr_text("Магазин за кристаллы", "Crystal shop")
 
+# Crystal shop: collectible visual sets, not gameplay boosts.
 const CRYSTAL_SHOP_CATALOG := [
-	{"id": "queue_day", "icon": "🏠", "ru": "Вторая очередь · 24 ч", "en": "Second queue · 24 h", "ru_d": "Две стройки одновременно на сутки.", "en_d": "Two builds at once for a day.", "price": "8 ◆", "crystal_price": 8, "seconds": 86400},
-	{"id": "queue_forever", "icon": "🏠", "ru": "Вторая очередь · навсегда", "en": "Second queue · forever", "ru_d": "Вторая бригада строителей — навсегда.", "en_d": "A second crew, permanently.", "price": "30 ◆", "crystal_price": 30, "seconds": 0},
-	{"id": "speed_day", "icon": "⏩", "ru": "Ускорение ×2 · 24 ч", "en": "Speed ×2 · 24 h", "ru_d": "Стройка идёт вдвое быстрее сутки.", "en_d": "Construction twice as fast for a day.", "price": "12 ◆", "crystal_price": 12, "seconds": 86400},
-	{"id": "fire_shield", "icon": "🔥", "ru": "Огнестойкость · 24 ч", "en": "Fireproofing · 24 h", "ru_d": "Пожар не сожжёт здание дотла, пока буст активен.", "en_d": "Fires cannot burn a building to the ground while active.", "price": "10 ◆", "crystal_price": 10, "seconds": 86400},
+	{"id": "house_set_01", "icon": "🏠", "ru": "Дома · набор «Семейный»", "en": "Homes · Family set", "ru_d": "Три визуальных варианта дома, по три уровня развития.", "en_d": "Three visual home variants, each with three upgrade levels.", "crystal_price": 60, "art_kind": "house"},
+	{"id": "hotel_set_01", "icon": "🏨", "ru": "Гостиницы · набор «Премиум»", "en": "Hotels · Premium set", "ru_d": "Уникальный арт гостиницы с тремя уровнями развития.", "en_d": "Unique hotel art with three upgrade levels.", "crystal_price": 80, "art_kind": "hotel"},
+	{"id": "business_set_01", "icon": "🏢", "ru": "Деловые центры · набор «Сити»", "en": "Business centers · City set", "ru_d": "Три визуальных варианта делового центра.", "en_d": "Three visual business-center variants.", "crystal_price": 90, "art_kind": "business"},
+	{"id": "landscape_set_01", "icon": "🌳", "ru": "Озеленение · набор «Парк»", "en": "Landscaping · Park set", "ru_d": "Редкие деревья, клумбы и декоративные объекты.", "en_d": "Rare trees, flower beds and decorative objects.", "crystal_price": 35, "art_kind": "landscaping"},
 ]
 
 # Crown-only offers are paid-money products. They never spend crystals.
@@ -3157,6 +3158,18 @@ func buy_boost(id: String, seconds: int, crystal_price: int = 0) -> void:
 		audio.play_ui("success")
 	refresh()
 
+func buy_crystal_art(id: String, price: int) -> void:
+	if game.crystal_art_owned(id):
+		return
+	if game.crystals < price:
+		show_short_notice(tr_text("Нужно %d кристаллов.", "Need %d crystals.") % price, 3.0)
+		return
+	if not game.unlock_crystal_art(id, price):
+		return
+	if audio != null:
+		audio.play_ui("success")
+	refresh()
+
 func build_crystal_info_sheet() -> void:
 	action_height = 520
 	header(tr_text("Кристаллы", "Crystals"), "crystal")
@@ -3178,30 +3191,29 @@ func build_crystal_shop_sheet() -> void:
 	header(tr_text("Магазин за кристаллы", "Crystal shop"), "crystal")
 	var balance := label(19, sheet_column, tr_text("Баланс: %d ◆", "Balance: %d ◆") % game.crystals, true)
 	balance.add_theme_color_override("font_color", Color("6b48a8"))
-	var intro := label(17, sheet_column, tr_text("Постоянные товары города: ускоряют развитие и защищают здания. Покупка списывает только кристаллы.", "Permanent city products: speed up growth and protect buildings. Purchases use crystals only."))
+	var intro := label(17, sheet_column, tr_text("Коллекционные арт-сеты для зданий и благоустройства. Они не ускоряют игру и не заменяют денежные бусты.", "Collectible art sets for buildings and landscaping. They do not speed up the game and never replace paid boosts."))
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for entry: Dictionary in CRYSTAL_SHOP_CATALOG:
 		var id := str(entry.id)
-		var active: bool = game.boost_active(id)
-		var forever := int(entry.seconds) == 0
+		var owned: bool = game.crystal_art_owned(id)
 		var text := tr_text(str(entry.ru), str(entry.en))
 		var detail := tr_text(str(entry.ru_d), str(entry.en_d))
-		if active:
-			detail += " · " + boost_left_text(id)
+		if owned:
+			detail += " · " + tr_text("Открыто", "Owned")
 		var card_box := card(sheet_column)
 		var column := VBoxContainer.new()
 		card_box.add_child(column)
 		var heading := hbox(column, 8)
-		TownArt.picture(heading, TownArt.art({"queue_day":"build", "queue_forever":"architect", "speed_day":"energy", "fire_shield":"fire"}[id]), 52)
+		TownArt.picture(heading, TownArt.art({"house_set_01":"build", "hotel_set_01":"hotel", "business_set_01":"business", "landscape_set_01":"park"}[id]), 52)
 		var title := label(20, heading, text, true)
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var description := label(16, column, detail)
 		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var price := int(entry.get("crystal_price", 0))
-		var buy_text := tr_text("Купить · %d ◆", "Buy · %d ◆") % price
-		var buy := button(column, tr_text("Активен", "Active") if (active and forever) else buy_text, buy_boost.bind(id, int(entry.seconds), price), true)
-		buy.disabled = (active and forever) or game.crystals < price
+		var buy_text := tr_text("Открыто", "Owned") if owned else tr_text("Открыть · %d ◆", "Unlock · %d ◆") % price
+		var buy := button(column, buy_text, buy_crystal_art.bind(id, price), true)
+		buy.disabled = owned or game.crystals < price
 	button(sheet_column, tr_text("Закрыть магазин", "Close shop"), close_sheet).name = "CloseCrystalShop"
 
 func build_boosts_sheet() -> void:

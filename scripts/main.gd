@@ -632,7 +632,7 @@ func build_ui() -> void:
 	audio_button.expand_icon = true
 	audio_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	audio_button.add_theme_constant_override("icon_max_width", 40)
-	state_button = button(controls_row, "", toggle_quality)
+	state_button = button(controls_row, "", open_district_status)
 	orders_button = button(controls_row, "", open_crystal_shop)
 	orders_button.name = "CrystalShopButton"
 	orders_button.icon = TownArt.art("crystal")
@@ -4149,7 +4149,7 @@ func refresh() -> void:
 	if last_quality >= 0 and not is_equal_approx(current_quality, last_quality):
 		quality_trend = "↑" if current_quality > last_quality else "↓"
 	last_quality = current_quality
-	state_button.text = tr_text("Состояние", "Condition")
+	state_button.text = tr_text("Район", "District")
 	state_button.add_theme_stylebox_override("normal", style(Color("d6eafa") if quality_mode else PAPER))
 	update_orders_badge()
 	quality_legend.visible = quality_mode
@@ -6175,6 +6175,12 @@ func quality_name(score: float) -> String:
 
 func quality_color(score: float) -> Color:
 	return QUALITY_COLORS[Simulation.quality_band(score)]
+
+func open_district_status() -> void:
+	selection_kind = "district_status"
+	selected = -1
+	active_tab = "district"
+	refresh()
 
 func toggle_quality() -> void:
 	close_sheet()

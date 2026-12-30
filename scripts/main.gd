@@ -245,6 +245,15 @@ var quality_trend: String = "→"
 const QUALITY_COLORS = [Color("df6356"), Color("e9994f"), Color("d8bd57"), Color("9fc76e"), Color("59a675")]
 const QUALITY_NAMES = [["Критическое", "Неблагополучное", "Удовлетворительное", "Благополучное", "Отличное"], ["Critical", "Struggling", "Satisfactory", "Good", "Excellent"]]
 const CATALOG_CATEGORIES := ["crystal_shop", "residential", "commercial", "infrastructure", "services", "leisure", "energy", "landscaping"]
+const STAGE_ACHIEVEMENTS := [
+	{"id": "stage_1_foundation", "stage": 1, "ru": "Первый фундамент", "en": "First foundation", "ru_d": "Начните развитие города с мэрии и первого жилого дома.", "en_d": "Begin the city with City Hall and the first home.", "tier": "Bronze"},
+	{"id": "stage_3_services", "stage": 3, "ru": "Город под защитой", "en": "City under protection", "ru_d": "Откройте первые городские службы и третий этап.", "en_d": "Unlock the first city services and stage three.", "tier": "Silver"},
+	{"id": "stage_5_horizon", "stage": 5, "ru": "Новый горизонт", "en": "New horizon", "ru_d": "Постройте первую деловую башню.", "en_d": "Build the first business tower.", "tier": "Gold"},
+	{"id": "stage_11_bridge", "stage": 11, "ru": "За рекой", "en": "Across the river", "ru_d": "Откройте реку и соедините берега мостом.", "en_d": "Open the river and connect both banks with a bridge.", "tier": "Epic"},
+	{"id": "stage_15_farm", "stage": 15, "ru": "Фермерская логистика", "en": "Farm logistics", "ru_d": "Разверните фермерскую цепочку и склад.", "en_d": "Build the farm chain and logistics warehouse.", "tier": "Epic"},
+	{"id": "stage_20_future", "stage": 20, "ru": "Город будущего", "en": "City of the future", "ru_d": "Завершите основную кампанию и откройте режим развития.", "en_d": "Complete the main campaign and unlock development mode.", "tier": "Legendary"},
+]
+
 const CATALOG_ITEMS := {
 	"residential": ["house", "elite_residence"],
 	"commercial": ["cafe", "supermarket", "park", "business_tower", "hotel"],
@@ -6544,6 +6553,33 @@ func build_achievement_gallery_sheet() -> void:
 	var intro := label(18, sheet_column, tr_text("Локальная коллекция. После подключения аккаунта редкие ачивки получат подтверждённый серийный номер.", "Local collection. After account sync, rare achievements receive a verified serial number."))
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	intro.add_theme_color_override("font_color", Color("506477"))
+	var stage_heading := label(21, sheet_column, tr_text("Ачивки по этапам", "Stage achievements"), true)
+	stage_heading.add_theme_color_override("font_color", Color("b27a1b"))
+	for achievement: Dictionary in STAGE_ACHIEVEMENTS:
+		var required_stage := int(achievement.stage)
+		var available := game.campaign_stage >= required_stage or game.campaign_finished
+		var stage_panel := PanelContainer.new()
+		var stage_color := Color("d49b29") if available else Color("b8c2ca")
+		stage_panel.add_theme_stylebox_override("panel", style(stage_color.darkened(0.55) if available else Color("f1f3f5"), 16, stage_color))
+		sheet_column.add_child(stage_panel)
+		var stage_margin := MarginContainer.new()
+		for side in ["left", "right", "top", "bottom"]:
+			stage_margin.add_theme_constant_override("margin_" + side, 12)
+		stage_panel.add_child(stage_margin)
+		var stage_row := hbox(stage_margin, 10)
+		var stage_badge := label(30, stage_row, "★" if available else "🔒", true)
+		stage_badge.custom_minimum_size.x = 42
+		stage_badge.add_theme_color_override("font_color", stage_color)
+		var stage_column := VBoxContainer.new()
+		stage_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		stage_row.add_child(stage_column)
+		label(19, stage_column, "%s · %s" % [tr_text(str(achievement.ru), str(achievement.en)), str(achievement.tier)], true)
+		var stage_detail := label(16, stage_column, tr_text(str(achievement.ru_d), str(achievement.en_d)))
+		stage_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var stage_state := label(14, stage_column, tr_text("Откроется на этапе %d", "Unlocks at stage %d") % required_stage if not available else tr_text("Можно получить на этапе %d", "Available from stage %d") % required_stage)
+		stage_state.add_theme_color_override("font_color", Color("337b52") if available else Color("6c7882"))
+	var time_heading := label(21, sheet_column, tr_text("Ачивки за историю города", "City history achievements"), true)
+	time_heading.add_theme_color_override("font_color", Color("6b5aa6"))
 	var requirements := [7, 30, 100, 365, 730, 1825]
 	var names_ru := ["Первый житель", "Город укоренился", "Опытный мэр", "Год развития", "Городская хроника", "Основатель города"]
 	var names_en := ["First resident", "The city takes root", "Experienced mayor", "One year of growth", "City chronicle", "City founder"]

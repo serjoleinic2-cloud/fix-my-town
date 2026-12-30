@@ -2094,6 +2094,7 @@ func redraw_territory() -> void:
 		if Catalog.is_farm(str(entry.get("type_id", ""))):
 			object.rotation.y = farm_building_road_rotation(entry)
 		object.set_meta("grid_instance_id", entry.instance_id)
+		object.set_meta("art_set", str(entry.get("art_set", "")))
 		object.set_level(int(entry.get("level", 1)))
 		object.set_ruined(game.is_ruined(entry.instance_id))
 		object.set_neglect_percent(game.housing_neglect_percent(entry.instance_id))
@@ -6996,6 +6997,21 @@ func build_grid_house_sheet() -> void:
 			grid_restore.name = "RestoreDamagedHouse"
 			grid_restore.disabled = game.budget < grid_repair_price
 	add_building_explanation("house")
+	var owned_house_sets: Array[Dictionary] = []
+	for art_entry: Dictionary in CRYSTAL_SHOP_CATALOG:
+		if str(art_entry.get("art_kind", "")) == "house" and game.crystal_art_owned(str(art_entry.id)):
+			owned_house_sets.append(art_entry)
+	if not owned_house_sets.is_empty():
+		label(19, sheet_column, tr_text("Оформление дома", "House appearance"), true)
+		var current_art_set := game.building_art_set(str(entry.instance_id))
+		for art_entry: Dictionary in owned_house_sets:
+			var art_id := str(art_entry.id)
+			var art_button := button(sheet_column, tr_text(str(art_entry.ru), str(art_entry.en)) + (" ✓" if current_art_set == art_id else ""), func():
+				if game.set_building_art_set(str(entry.instance_id), art_id):
+					show_short_notice(tr_text("Оформление дома сохранено.", "House appearance saved."), 2.0)
+					refresh()
+			, current_art_set != art_id)
+			art_button.name = "HouseArt_" + art_id
 	label(20, sheet_column, t("residents") % [game.record_residents(entry), Catalog.level_data("house", entry.level).income])
 	var narrow_screen: bool = screen.size.x < 420
 	var row: HBoxContainer

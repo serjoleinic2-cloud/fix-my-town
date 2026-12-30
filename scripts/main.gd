@@ -3163,8 +3163,11 @@ func buy_boost(id: String, seconds: int, crystal_price: int = 0) -> void:
 		game.crystals -= crystal_price
 		game.grant_boost(id, seconds)
 	else:
-		show_short_notice(tr_text("Покупки за реальные деньги подключаются отдельно.", "Real-money purchases will be connected separately."), 4.0)
-		return
+		if OS.is_debug_build():
+			game.grant_boost(id, seconds)
+		else:
+			show_short_notice(tr_text("Покупки за реальные деньги подключаются отдельно.", "Real-money purchases will be connected separately."), 4.0)
+			return
 	if audio != null:
 		audio.play_ui("success")
 	refresh()

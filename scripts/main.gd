@@ -3235,6 +3235,12 @@ func build_crystal_info_sheet() -> void:
 	label(17, uses_column, tr_text("• арт-сеты зданий и гостиниц\\n• особые визуальные бусты и декор\\n• коллекционные наборы артов\\n• редкое озеленение и декоративные объекты", "• building and hotel art sets\\n• special visual collections and decor\\n• collectible art sets\\n• rare landscaping and decorations"))
 	var shop := button(sheet_column, tr_text("Открыть магазин за кристаллы", "Open crystal shop"), open_crystal_shop, true)
 	shop.name = "OpenCrystalShopFromInfo"
+	if OS.is_debug_build():
+		button(sheet_column, "Тест: добавить 200 ◆", func():
+			game.add_crystals(200)
+			game.save_game_now()
+			refresh()
+		).name = "DebugAddCrystalsFromCrystalInfo"
 	button(sheet_column, tr_text("Моя коллекция оформления", "My art collection"), open_art_collection, true).name = "OpenArtCollectionFromInfo"
 	button(sheet_column, tr_text("Закрыть", "Close"), close_sheet).name = "CloseCrystalInfo"
 

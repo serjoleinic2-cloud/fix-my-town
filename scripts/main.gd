@@ -794,6 +794,8 @@ func build_ui() -> void:
 	budget_card.reparent(hud_grid)
 	rating_card.reparent(hud_grid)
 	audio_button.reparent(hud_grid)
+	audio_button.custom_minimum_size = Vector2(68, 62)
+	audio_button.size = Vector2(68, 62)
 	energy_panel.reparent(hud_grid)
 	state_button.reparent(hud_grid)
 	orders_button.reparent(hud_grid)

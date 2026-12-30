@@ -4564,7 +4564,7 @@ func build_sheet() -> void:
 	clear_children(sheet_column)
 	clear_children(mode_switcher)
 	city_problem_timer_label = null
-	configure_building_card_scroll(selection_kind in ["grid_house", "grid_upgrade", "catalog_detail", "region", "district_status"])
+	configure_building_card_scroll(selection_kind in ["grid_house", "grid_upgrade", "catalog_detail", "region", "district_status", "achievement_gallery"])
 	mode_switcher.hide()
 	sheet.add_theme_stylebox_override("panel", style(PAPER, 22))
 	sheet.visible = selection_kind != "" and selection_kind != "construction_job"
@@ -6553,6 +6553,33 @@ func open_achievement_gallery() -> void:
 	active_tab = "district"
 	refresh()
 
+func show_achievement_details(title_text: String, description_text: String, tier_text: String, unlocked: bool, current_level: int = 0) -> void:
+	var dialog := AcceptDialog.new()
+	dialog.theme = ui_theme
+	dialog.title = tr_text("Ачивка", "Achievement")
+	dialog.ok_button_text = tr_text("Закрыть", "Close")
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 10)
+	dialog.add_child(column)
+	var title := label(24, column, title_text, true)
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var tier := label(18, column, tr_text("Редкость: %s", "Rarity: %s") % tier_text)
+	tier.add_theme_color_override("font_color", Color("b27a1b"))
+	var level := label(19, column, tr_text("Уровень: %d / 10", "Level: %d / 10") % current_level)
+	level.add_theme_color_override("font_color", Color("6b5aa6"))
+	var description := label(18, column, description_text)
+	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var reward := label(17, column, tr_text("Награда: уникальный арт, рамка профиля, эффект витрины и статус в истории города.", "Reward: unique art, profile frame, showcase effect and a place in the city history."))
+	reward.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	reward.add_theme_color_override("font_color", Color("337b52"))
+	var state := label(16, column, tr_text("Статус: получена локально", "Status: unlocked locally") if unlocked else tr_text("Статус: ещё не получена", "Status: not unlocked yet"))
+	state.add_theme_color_override("font_color", Color("337b52") if unlocked else Color("6c7882"))
+	add_child(dialog)
+	decorate_dialog(dialog)
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.close_requested.connect(dialog.queue_free)
+	popup_safe_dialog(dialog, Vector2i(470, 390))
+
 func build_achievement_gallery_sheet() -> void:
 	action_height = 0
 	header(tr_text("Галерея достижений", "Achievement gallery"), "star")
@@ -6565,6 +6592,11 @@ func build_achievement_gallery_sheet() -> void:
 		var required_stage := int(achievement.stage)
 		var available := game.campaign_stage >= required_stage or game.campaign_finished
 		var stage_panel := PanelContainer.new()
+		stage_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+		stage_panel.gui_input.connect(func(event: InputEvent) -> void:
+			if (event is InputEventMouseButton and event.pressed) or (event is InputEventScreenTouch and event.pressed):
+				show_achievement_details(tr_text(str(achievement.ru), str(achievement.en)), tr_text(str(achievement.ru_d), str(achievement.en_d)), str(achievement.tier), available, 1 if available else 0))
+		)
 		var stage_color := Color("d49b29") if available else Color("b8c2ca")
 		stage_panel.add_theme_stylebox_override("panel", style(stage_color.darkened(0.55) if available else Color("f1f3f5"), 16, stage_color))
 		sheet_column.add_child(stage_panel)
@@ -6595,6 +6627,11 @@ func build_achievement_gallery_sheet() -> void:
 	for index in requirements.size():
 		var unlocked := days >= requirements[index]
 		var card_panel := PanelContainer.new()
+		card_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+		card_panel.gui_input.connect(func(event: InputEvent) -> void:
+			if (event is InputEventMouseButton and event.pressed) or (event is InputEventScreenTouch and event.pressed):
+				show_achievement_details(names_ru[index] if game.language == "ru" else names_en[index], tr_text("За историю города и подтверждённые активные дни.", "For the city's history and confirmed active days."), tiers[index], unlocked, 1 if unlocked else 0)
+		)
 		card_panel.add_theme_stylebox_override("panel", style(colors[index].darkened(0.55) if unlocked else Color("eef2f5"), 16, colors[index] if unlocked else Color("cbd4da")))
 		sheet_column.add_child(card_panel)
 		var margin := MarginContainer.new()

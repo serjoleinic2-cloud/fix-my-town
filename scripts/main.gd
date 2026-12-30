@@ -633,13 +633,13 @@ func build_ui() -> void:
 	audio_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	audio_button.add_theme_constant_override("icon_max_width", 40)
 	state_button = button(controls_row, "", open_district_status)
-	orders_button = button(controls_row, "", open_crystal_shop)
+	orders_button = button(controls_row, "", open_crystal_info)
 	orders_button.name = "CrystalShopButton"
 	orders_button.icon = TownArt.art("crystal")
 	orders_button.expand_icon = true
 	orders_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	orders_button.add_theme_constant_override("icon_max_width", 40)
-	orders_button.tooltip_text = tr_text("Магазин за кристаллы", "Crystal shop")
+	orders_button.tooltip_text = tr_text("Кристаллы: баланс и назначение", "Crystals: balance and use")
 	boosts_button = button(controls_row, "", open_boosts_sheet)
 	boosts_button.icon = TownArt.art("crown")
 	boosts_button.expand_icon = true
@@ -3123,6 +3123,12 @@ func open_boosts_sheet() -> void:
 	selected = -1
 	refresh()
 
+func open_crystal_info() -> void:
+	active_tab = "district"
+	selection_kind = "crystal_info"
+	selected = -1
+	refresh()
+
 func open_crystal_shop() -> void:
 	active_tab = "build_tab"
 	selection_kind = "crystal_shop"
@@ -3150,6 +3156,22 @@ func buy_boost(id: String, seconds: int, crystal_price: int = 0) -> void:
 	if audio != null:
 		audio.play_ui("success")
 	refresh()
+
+func build_crystal_info_sheet() -> void:
+	action_height = 520
+	header(tr_text("Кристаллы", "Crystals"), "crystal")
+	var balance := label(28, sheet_column, tr_text("Баланс: %d ◆", "Balance: %d ◆") % game.crystals, true)
+	balance.add_theme_color_override("font_color", Color("6b48a8"))
+	var intro := label(18, sheet_column, tr_text("Кристаллы — редкая валюта города. Не тратьте их бездумно: они нужны для особых бустов, уникальных зданий и редких артов.", "Crystals are the city’s rare currency. Spend them carefully: they are used for special boosts, unique buildings and rare art."))
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var uses := card(sheet_column, Color("f3effa"))
+	var uses_column := VBoxContainer.new()
+	uses.add_child(uses_column)
+	label(20, uses_column, tr_text("На что их можно потратить", "What you can spend them on"), true)
+	label(17, uses_column, tr_text("• кристальные бусты развития и защиты\\n• особые здания и гостиницы\\n• коллекционные наборы артов\\n• редкое озеленение и декоративные объекты", "• crystal boosts for growth and protection\\n• special buildings and hotels\\n• collectible art sets\\n• rare landscaping and decorations"))
+	var shop := button(sheet_column, tr_text("Открыть магазин за кристаллы", "Open crystal shop"), open_crystal_shop, true)
+	shop.name = "OpenCrystalShopFromInfo"
+	button(sheet_column, tr_text("Закрыть", "Close"), close_sheet).name = "CloseCrystalInfo"
 
 func build_crystal_shop_sheet() -> void:
 	action_height = 640
@@ -4594,6 +4616,8 @@ func build_sheet() -> void:
 		build_orders_sheet()
 	elif selection_kind == "boosts":
 		build_boosts_sheet()
+	elif selection_kind == "crystal_info":
+		build_crystal_info_sheet()
 	elif selection_kind == "crystal_shop":
 		build_crystal_shop_sheet()
 	elif selection_kind == "region":

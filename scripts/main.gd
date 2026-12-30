@@ -789,6 +789,12 @@ func build_ui() -> void:
 	hud_grid.columns = 4
 	hud_grid.add_theme_constant_override("h_separation", 4)
 	hud_grid.add_theme_constant_override("v_separation", 4)
+	# Both HUD rows use the same fixed cell height; otherwise the energy card
+	# expands the second row and makes its buttons visibly different.
+	for cell in [day_panel, budget_card, rating_card, audio_button, energy_panel, state_button, orders_button, boosts_button]:
+		if cell != null:
+			cell.custom_minimum_size.y = 62
+			cell.size.y = 62
 	hud_column.add_child(hud_grid)
 	day_panel.reparent(hud_grid)
 	budget_card.reparent(hud_grid)
@@ -6532,7 +6538,7 @@ func normalize_hud_button_sizes() -> void:
 	if audio_button == null or boosts_button == null:
 		return
 	var cell := Vector2(68, 62)
-	for item in [audio_button, state_button, orders_button, boosts_button]:
+	for item in [day_panel, budget_card, rating_card, audio_button, energy_panel, state_button, orders_button, boosts_button]:
 		if item != null:
 			item.custom_minimum_size = cell
 			item.size = cell

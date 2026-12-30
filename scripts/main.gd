@@ -3185,7 +3185,7 @@ func build_crystal_shop_sheet() -> void:
 func build_boosts_sheet() -> void:
 	action_height = 640
 	header(tr_text("Бусты", "Boosts"), "crown")
-	var intro := label(17, sheet_column, tr_text("Бусты за реальные деньги. Кристальные бусты доступны отдельным магазином.", "Real-money boosts. Crystal boosts are available in a separate shop."))
+	var intro := label(17, sheet_column, tr_text("Все бусты доступны из этой панели: платные и кристальные. Покупка кристальных открывается отдельным магазином.", "All boosts are listed here: paid and crystal. Crystal purchases open in a separate shop."))
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for entry: Dictionary in BOOST_CATALOG:
 		var id := str(entry.id)

@@ -4653,7 +4653,7 @@ func build_sheet() -> void:
 	clear_children(sheet_column)
 	clear_children(mode_switcher)
 	city_problem_timer_label = null
-	configure_building_card_scroll(selection_kind in ["grid_house", "grid_upgrade", "catalog_detail", "region", "district_status", "achievement_gallery", "boosts", "crystal_info", "crystal_shop"])
+	configure_building_card_scroll(selection_kind in ["grid_house", "grid_upgrade", "catalog_detail", "region", "district_status", "achievement_gallery", "art_collection", "boosts", "crystal_info", "crystal_shop"])
 	mode_switcher.hide()
 	sheet.add_theme_stylebox_override("panel", style(PAPER, 22))
 	sheet.visible = selection_kind != "" and selection_kind != "construction_job"

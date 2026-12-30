@@ -6624,12 +6624,12 @@ func build_achievement_gallery_sheet() -> void:
 	stage_heading.add_theme_color_override("font_color", Color("b27a1b"))
 	for achievement: Dictionary in STAGE_ACHIEVEMENTS:
 		var required_stage := int(achievement.stage)
-		var available := game.campaign_stage >= required_stage or game.campaign_finished
+		var available: bool = game.campaign_stage >= required_stage or game.campaign_finished
 		var stage_panel := PanelContainer.new()
 		stage_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 		stage_panel.gui_input.connect(func(event: InputEvent) -> void:
 			if (event is InputEventMouseButton and event.pressed) or (event is InputEventScreenTouch and event.pressed):
-				show_achievement_details(tr_text(str(achievement.ru), str(achievement.en)), tr_text(str(achievement.ru_d), str(achievement.en_d)), str(achievement.tier), available, 1 if available else 0))
+				show_achievement_details(tr_text(str(achievement.ru), str(achievement.en)), tr_text(str(achievement.ru_d), str(achievement.en_d)), str(achievement.tier), available, 1 if available else 0)
 		)
 		var stage_color := Color("d49b29") if available else Color("b8c2ca")
 		stage_panel.add_theme_stylebox_override("panel", style(stage_color.darkened(0.55) if available else Color("f1f3f5"), 16, stage_color))
@@ -6659,7 +6659,7 @@ func build_achievement_gallery_sheet() -> void:
 	var colors := [Color("a96d45"), Color("8c9aa8"), Color("d49b29"), Color("9b62c4"), Color("6b5aa6"), Color("d94c72")]
 	var days := game.active_days_count()
 	for index in requirements.size():
-		var unlocked := days >= requirements[index]
+		var unlocked: bool = days >= requirements[index]
 		var card_panel := PanelContainer.new()
 		card_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 		card_panel.gui_input.connect(func(event: InputEvent) -> void:

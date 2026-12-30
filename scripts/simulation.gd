@@ -38,6 +38,9 @@ var post_campaign_mode: bool = false
 var post_campaign_cycle: int = 0
 var city_prestige: int = 0
 var post_campaign_goal_target: int = 0
+
+func tr_text(ru: String, en: String) -> String:
+	return ru if language == "ru" else en
 var post_campaign_goal_reward: int = 2
 var post_campaign_goal_claimed: bool = false
 # Local long-term history. A day is counted only after a real session threshold.

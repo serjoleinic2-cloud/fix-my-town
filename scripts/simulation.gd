@@ -2324,6 +2324,20 @@ func finish_quest(success: bool, played_seconds: float = 0.0) -> Dictionary:
 func crystal_art_owned(id: String) -> bool:
 	return bool(crystal_art_unlocks.get(id, false))
 
+func building_art_set(identifier: String) -> String:
+	var entry := territory.building_by_id(identifier)
+	return str(entry.get("art_set", "")) if not entry.is_empty() else ""
+
+func set_building_art_set(identifier: String, art_set: String) -> bool:
+	if art_set not in CRYSTAL_ART_IDS or not crystal_art_owned(art_set):
+		return false
+	for index in range(territory.buildings.size()):
+		if str(territory.buildings[index].get("instance_id", "")) == identifier:
+			territory.buildings[index]["art_set"] = art_set
+			save_game_now()
+			return true
+	return false
+
 func crystal_art_is_active(id: String) -> bool:
 	return bool(crystal_art_active.get(id, false))
 

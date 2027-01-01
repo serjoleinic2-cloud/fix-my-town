@@ -9,7 +9,11 @@ const HOUSE_ART_PATHS := [
 # Art collections by id; each lists level 1, 2 and 3. A set without its own
 # files (or with files that fail to load) falls back to the standard art.
 const HOUSE_SET_PATHS := {
-	"house_set_01": HOUSE_ART_PATHS,
+	"house_set_01": [
+		"res://assets/town_art/house/sets/house_set_01/house_level_1.png",
+		"res://assets/town_art/house/sets/house_set_01/house_level_2.png",
+		"res://assets/town_art/house/sets/house_set_01/house_level_3.png",
+	],
 }
 
 static func house_art_paths(art_set: String) -> Array:

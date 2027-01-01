@@ -1027,6 +1027,13 @@ func update_layout() -> void:
 		sheet.add_theme_stylebox_override("panel", full_style)
 		sheet_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sheet_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		sheet_scroll.clip_contents = true
+		sheet_column.clip_contents = true
+		# Pin scroll content to the available viewport width. Without this,
+		# a long collection card can make the PanelContainer grow horizontally.
+		var sheet_content_width := maxf(1.0, size_value.x - safe_left - safe_right - 36.0)
+		sheet_scroll.custom_minimum_size.x = sheet_content_width
+		sheet_column.custom_minimum_size.x = sheet_content_width
 		sheet_column.size_flags_vertical = Control.SIZE_SHRINK_BEGIN if sheet_column.get_parent() == sheet_scroll else Control.SIZE_EXPAND_FILL
 		navbar.hide()
 		fire_notice.hide()

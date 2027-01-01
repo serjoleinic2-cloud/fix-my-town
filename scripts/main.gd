@@ -4885,6 +4885,9 @@ func fit_sheet_width(available: float) -> void:
 				text_button.custom_minimum_size.x = 0
 
 func configure_building_card_scroll(enabled: bool) -> void:
+	# Full-screen sheets must never inherit a horizontal minimum width from a
+	# long title, button or card. Keep the content inside the viewport and let
+	# only the vertical scroll container handle overflow.
 	if enabled:
 		if sheet_column.get_parent() == sheet:
 			sheet.remove_child(sheet_column)
@@ -4892,7 +4895,14 @@ func configure_building_card_scroll(enabled: bool) -> void:
 			sheet.add_child(sheet_scroll)
 		if sheet_column.get_parent() != sheet_scroll:
 			sheet_scroll.add_child(sheet_column)
-		sheet.move_child(sheet_scroll, 0)
+		sheet_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		sheet_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	sheet_scroll.custom_minimum_size = Vector2.ZERO
+	sheet_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sheet_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sheet_column.custom_minimum_size.x = 0
+	sheet_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+ 		sheet.move_child(sheet_scroll, 0)
 		return
 	if sheet_column.get_parent() == sheet_scroll:
 		sheet_scroll.remove_child(sheet_column)
@@ -4900,6 +4910,8 @@ func configure_building_card_scroll(enabled: bool) -> void:
 		sheet.remove_child(sheet_scroll)
 	if sheet_column.get_parent() != sheet:
 		sheet.add_child(sheet_column)
+	sheet_column.custom_minimum_size.x = 0
+	sheet_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sheet.move_child(sheet_column, 0)
 
 func choose_preview(kind: String) -> void:

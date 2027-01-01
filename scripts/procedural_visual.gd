@@ -272,7 +272,11 @@ func add_house_art_overlay() -> bool:
 		ground_anchor_y -= 0.75
 	sprite.position = Vector3(0, ground_anchor_y, 0.35)
 	sprite.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	sprite.modulate = Color("53657b") if night_state else Color.WHITE
+	# The first collection currently reuses the verified PNGs, but it still
+	# needs a visible, deterministic style difference from the default house.
+	# This keeps the selection testable until dedicated collection PNGs arrive.
+	var collection_tint := Color("fff1d2") if chosen_set == "house_set_01" else Color.WHITE
+	sprite.modulate = Color("53657b").lerp(collection_tint, 0.18) if night_state else collection_tint
 	add_child(sprite)
 	# A soft lamp on the front corner fills the gap between neighboring homes.
 	Art.lamp(self, Vector3(-3.75, 0.05, 3.55), 4.4, PI / 2.0, "night_lamps", true)

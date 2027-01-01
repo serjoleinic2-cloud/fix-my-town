@@ -275,8 +275,10 @@ func add_house_art_overlay() -> bool:
 	# The first collection currently reuses the verified PNGs, but it still
 	# needs a visible, deterministic style difference from the default house.
 	# This keeps the selection testable until dedicated collection PNGs arrive.
-	var collection_tint := Color("fff1d2") if chosen_set == "house_set_01" else Color.WHITE
-	sprite.modulate = Color("53657b").lerp(collection_tint, 0.18) if night_state else collection_tint
+	# Dedicated collection PNGs are not present yet; make the selected set
+	# visibly distinct while retaining the same verified art as a fallback.
+	var collection_tint := Color("ffd19a") if chosen_set == "house_set_01" else Color.WHITE
+	sprite.modulate = Color("53657b").lerp(collection_tint, 0.65) if night_state else collection_tint
 	add_child(sprite)
 	# A soft lamp on the front corner fills the gap between neighboring homes.
 	Art.lamp(self, Vector3(-3.75, 0.05, 3.55), 4.4, PI / 2.0, "night_lamps", true)
@@ -1731,4 +1733,3 @@ func farm_building(kind: String) -> void:
 		set_process(true)
 	if kind in ["barn", "mill", "bakery", "farm_warehouse", "livestock_yard"]:
 		Art.night_windows(self, [{"center": Vector3(0, size.y * 0.5 + 0.3, 0), "size": size, "floors": 2}], 3, 41, 0.35)
-

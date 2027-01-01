@@ -67,6 +67,8 @@ var world_environment: WorldEnvironment
 var day_clock_label: Label
 var day_panel: HBoxContainer
 var energy_panel: PanelContainer
+var budget_card: PanelContainer
+var rating_card: PanelContainer
 var top_status_embedded: bool = false
 var energy_icon: TextureRect
 var energy_label: Label
@@ -581,7 +583,7 @@ func build_ui() -> void:
 	hud_column.add_theme_constant_override("separation", 4)
 	hud.add_child(hud_column)
 	var top_row := hbox(hud_column, 4)
-	top_row.custom_minimum_size.y = 64
+	top_row.custom_minimum_size.y = 62
 	var name_card := card(top_row)
 	name_card.visible = false
 	name_card.custom_minimum_size.x = 0
@@ -591,10 +593,10 @@ func build_ui() -> void:
 	district_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	district_label.clip_text = false
 	district_label.visible = false
-	var budget_card := card(top_row)
+	budget_card = card(top_row)
 	budget_card.name = "BudgetCard"
 	budget_card.custom_minimum_size.x = 120
-	budget_card.custom_minimum_size.y = 64
+	budget_card.custom_minimum_size.y = 62
 	budget_card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	budget_card.add_theme_stylebox_override("panel", style(PAPER, 12))
 	var budget_row := hbox(budget_card, 5)
@@ -605,10 +607,10 @@ func build_ui() -> void:
 	budget_label.clip_text = true
 	budget_card.mouse_filter = Control.MOUSE_FILTER_STOP
 	budget_card.gui_input.connect(_on_budget_card_input)
-	var rating_card := card(top_row)
+	rating_card = card(top_row)
 	rating_card.name = "RatingCard"
 	rating_card.custom_minimum_size.x = 132
-	rating_card.custom_minimum_size.y = 64
+	rating_card.custom_minimum_size.y = 62
 	rating_card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	rating_card.add_theme_stylebox_override("panel", style(PAPER, 12))
 	var rating_row := hbox(rating_card, 5)
@@ -730,7 +732,7 @@ func build_ui() -> void:
 	var time_card := PanelContainer.new()
 	time_card.name = "TimeCard"
 	time_card.add_theme_stylebox_override("panel", style(PAPER, 12))
-	time_card.custom_minimum_size = Vector2(205, 64)
+	time_card.custom_minimum_size = Vector2(205, 62)
 	time_card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	day_panel.add_child(time_card)
 	var time_column := VBoxContainer.new()
@@ -747,7 +749,7 @@ func build_ui() -> void:
 	energy_panel = PanelContainer.new()
 	energy_panel.name = "EnergyCard"
 	energy_panel.add_theme_stylebox_override("panel", style(PAPER, 12))
-	energy_panel.custom_minimum_size = Vector2(244, 64)
+	energy_panel.custom_minimum_size = Vector2(244, 62)
 	var energy_bottom_row := HBoxContainer.new()
 	energy_bottom_row.add_theme_constant_override("separation", 4)
 	hud_column.add_child(energy_bottom_row)
@@ -959,12 +961,12 @@ func update_layout() -> void:
 	region_chip_row.columns = clampi(int(available / 80.0), 1, ExternalLocations.DEFINITIONS.size())
 	region_chip_row.position = Vector2(safe_left, tool_y)
 	region_chip_row.size = Vector2(available, 50)
-	var budget_card := hud.find_child("BudgetCard", true, false)
-	var rating_card := hud.find_child("RatingCard", true, false)
-	if budget_card != null:
-		budget_card.custom_minimum_size.x = budget_width
-	if rating_card != null:
-		rating_card.custom_minimum_size.x = rating_width
+	var budget_cell := hud.find_child("BudgetCard", true, false)
+	var rating_cell := hud.find_child("RatingCard", true, false)
+	if budget_cell != null:
+		budget_cell.custom_minimum_size.x = budget_width
+	if rating_cell != null:
+		rating_cell.custom_minimum_size.x = rating_width
 	day_panel.custom_minimum_size.x = time_width
 	day_panel.get_node("TimeCard").custom_minimum_size.x = time_width
 	energy_panel.custom_minimum_size.x = time_width
@@ -2095,6 +2097,7 @@ func redraw_territory() -> void:
 			object.rotation.y = farm_building_road_rotation(entry)
 		object.set_meta("grid_instance_id", entry.instance_id)
 		object.set_meta("art_set", str(entry.get("art_set", "")))
+		object.art_set = str(entry.get("art_set", ""))
 		object.set_level(int(entry.get("level", 1)))
 		object.set_ruined(game.is_ruined(entry.instance_id))
 		object.set_neglect_percent(game.housing_neglect_percent(entry.instance_id))
@@ -3186,6 +3189,13 @@ func buy_boost(id: String, seconds: int, crystal_price: int = 0) -> void:
 	if audio != null:
 		audio.play_ui("success")
 	refresh()
+
+# Makes a bought set the default for new houses of its kind.
+func activate_crystal_art(id: String) -> void:
+	if game.activate_crystal_art(id):
+		if audio != null:
+			audio.play_ui("success")
+		refresh()
 
 func buy_crystal_art(id: String, price: int) -> void:
 	if game.crystal_art_owned(id):
@@ -6581,16 +6591,32 @@ func update_hall_coin_marker(_delta: float) -> void:
 var boosts_settle_frames: int = 0
 var hud_was_shown: bool = false
 
+# Column widths of the HUD grid. The cell above and the cell below share a
+# column, so both rows always have identical cell sizes.
+func hud_column_widths() -> Array[float]:
+	var compact_width: float = roundf(hud.size.x)
+	return [
+		clampf(compact_width * 0.35, 168.0, 184.0),
+		roundf(clampf(compact_width * 0.21, 96.0, 104.0)),
+		roundf(clampf(compact_width * 0.19, 88.0, 96.0)),
+		68.0,
+	]
+
 func normalize_hud_button_sizes() -> void:
-	if audio_button == null or boosts_button == null:
+	if audio_button == null or boosts_button == null or hud == null:
 		return
-	var cell := Vector2(68, 62)
-	for item in [day_panel, budget_card, rating_card, audio_button, energy_panel, state_button, orders_button, boosts_button]:
-		if item != null:
-			item.custom_minimum_size = cell
-			item.size = cell
-			item.size_flags_horizontal = Control.SIZE_FILL
-			item.size_flags_vertical = Control.SIZE_FILL
+	var widths := hud_column_widths()
+	var columns := [[day_panel, energy_panel], [budget_card, state_button], [rating_card, orders_button], [audio_button, boosts_button]]
+	for index in range(columns.size()):
+		var cell := Vector2(widths[index], 62.0)
+		for item in columns[index]:
+			if item != null:
+				item.custom_minimum_size = cell
+				item.size = cell
+				item.size_flags_horizontal = Control.SIZE_FILL
+				item.size_flags_vertical = Control.SIZE_FILL
+	if day_panel != null and day_panel.has_node("TimeCard"):
+		(day_panel.get_node("TimeCard") as Control).custom_minimum_size.x = widths[0]
 
 func align_hud_toggle() -> void:
 	if hud_toggle_button == null:
@@ -7008,6 +7034,9 @@ func build_grid_house_sheet() -> void:
 			var art_id := str(art_entry.id)
 			var art_button := button(sheet_column, tr_text(str(art_entry.ru), str(art_entry.en)) + (" ✓" if current_art_set == art_id else ""), func():
 				if game.set_building_art_set(str(entry.instance_id), art_id):
+					var house_object := territory_visuals.get_node_or_null(NodePath(str(entry.instance_id)))
+					if house_object != null and house_object.has_method("set_art_set"):
+						house_object.set_art_set(art_id)
 					show_short_notice(tr_text("Оформление дома сохранено.", "House appearance saved."), 2.0)
 					refresh()
 			, current_art_set != art_id)

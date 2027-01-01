@@ -8,6 +8,7 @@ var interaction_area: Area3D
 var mounts: Node3D
 var footprint: Vector2
 var level: int = 1
+var art_set: String = ""
 var serviced_value: bool = true
 var language_value: String = "ru"
 var traffic_horizontal: String = "red"
@@ -146,6 +147,15 @@ func set_emergency_lights(enabled: bool, time_value: float = 0.0) -> void:
 		var model := visual_root.get_child(0)
 		if model.has_method("set_emergency_lights"):
 			model.set_emergency_lights(enabled, time_value)
+
+# Chooses which purchased art collection this building uses; the visual is
+# rebuilt immediately so the change is seen, not just written in the UI.
+func set_art_set(value: String) -> void:
+	if value == art_set:
+		return
+	art_set = value
+	if type_id == "house" and visual_override == "":
+		replace_visual()
 
 func set_level(value: int) -> void:
 	value = clampi(value, 1, 3) if Catalog.LEVELS.has(type_id) else 1

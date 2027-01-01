@@ -6,6 +6,14 @@ const HOUSE_ART_PATHS := [
 	"res://assets/town_art/house/house_level_2.png",
 	"res://assets/town_art/house/house_level_3.png"
 ]
+# Art collections by id; each lists level 1, 2 and 3. A set without its own
+# files (or with files that fail to load) falls back to the standard art.
+const HOUSE_SET_PATHS := {
+	"house_set_01": HOUSE_ART_PATHS,
+}
+
+static func house_art_paths(art_set: String) -> Array:
+	return HOUSE_SET_PATHS.get(art_set, HOUSE_ART_PATHS)
 @export var visual_type: String = "house"
 @export var alternate: bool = false
 @export_range(1, 3) var visual_level: int = 1
@@ -202,7 +210,12 @@ func _load_house_art(path: String) -> Texture2D:
 func add_house_art_overlay() -> bool:
 	if visual_level < 1 or visual_level > HOUSE_ART_PATHS.size():
 		return false
-	var texture := _load_house_art(HOUSE_ART_PATHS[visual_level - 1])
+	var owner_object := get_parent().get_parent() if get_parent() != null else null
+	var chosen_set := str(owner_object.get("art_set")) if owner_object != null and owner_object.get("art_set") != null else ""
+	var paths := house_art_paths(chosen_set)
+	var texture := _load_house_art(str(paths[visual_level - 1]))
+	if texture == null and paths != HOUSE_ART_PATHS:
+		texture = _load_house_art(HOUSE_ART_PATHS[visual_level - 1])
 	if texture == null:
 		push_warning("House art unavailable; procedural house used instead")
 		return false

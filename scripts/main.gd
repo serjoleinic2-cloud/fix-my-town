@@ -3196,6 +3196,24 @@ func buy_boost(id: String, seconds: int, crystal_price: int = 0) -> void:
 # Makes a bought set the default for new houses of its kind.
 func activate_crystal_art(id: String) -> void:
 	if game.activate_crystal_art(id):
+		# The collection choice is the default for existing buildings that have
+		# no explicit style yet. Explicit per-building choices stay untouched.
+		var art_kind := ""
+		for catalog_entry: Dictionary in CRYSTAL_SHOP_CATALOG:
+			if str(catalog_entry.get("id", "")) == id:
+				art_kind = str(catalog_entry.get("art_kind", ""))
+				break
+		if art_kind != "":
+			for entry: Dictionary in game.territory.buildings:
+				if str(entry.get("art_set", "")) != "":
+					continue
+				if art_kind == "house" and str(entry.get("type_id", "")) == "house":
+					var building_id := str(entry.get("instance_id", ""))
+					if game.set_building_art_set(building_id, id):
+						var object := territory_visuals.get_node_or_null(NodePath(building_id))
+						if object != null and object.has_method("set_art_set"):
+							object.set_art_set(id)
+			game.save_game_now()
 		if audio != null:
 			audio.play_ui("success")
 		refresh()

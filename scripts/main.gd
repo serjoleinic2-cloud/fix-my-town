@@ -1017,6 +1017,11 @@ func update_layout() -> void:
 	fit_sheet_width(size_value.x - safe_left - safe_right - 40.0)
 	sheet.clip_contents = true
 	if fullscreen_menu:
+		# Clear any minimum width retained from the previous sheet before sizing
+		# the full-screen panel. Otherwise the panel itself can stay wider than
+		# the viewport even when its child scroll container is constrained.
+		sheet.custom_minimum_size = Vector2.ZERO
+		sheet.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		sheet.position = Vector2.ZERO
 		sheet.size = size_value
 		var full_style := style(Color("f7f7f2"), 0)
@@ -1031,9 +1036,11 @@ func update_layout() -> void:
 		sheet_column.clip_contents = true
 		# Pin scroll content to the available viewport width. Without this,
 		# a long collection card can make the PanelContainer grow horizontally.
-		var sheet_content_width := maxf(1.0, size_value.x - safe_left - safe_right - 36.0)
-		sheet_scroll.custom_minimum_size.x = sheet_content_width
-		sheet_column.custom_minimum_size.x = sheet_content_width
+		# The PanelContainer provides the available content width. Do not set
+		# a positive minimum here: it can make the whole sheet wider than the
+		# phone viewport on scaled Android displays.
+		sheet_scroll.custom_minimum_size.x = 0
+		sheet_column.custom_minimum_size.x = 0
 		sheet_column.size_flags_vertical = Control.SIZE_SHRINK_BEGIN if sheet_column.get_parent() == sheet_scroll else Control.SIZE_EXPAND_FILL
 		navbar.hide()
 		fire_notice.hide()

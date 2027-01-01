@@ -2096,8 +2096,11 @@ func redraw_territory() -> void:
 		if Catalog.is_farm(str(entry.get("type_id", ""))):
 			object.rotation.y = farm_building_road_rotation(entry)
 		object.set_meta("grid_instance_id", entry.instance_id)
+		# Apply the persisted collection before setting the visual level. setup()
+		# already creates the default model, so assigning the field directly here
+		# would leave the old art on screen after reload.
 		object.set_meta("art_set", str(entry.get("art_set", "")))
-		object.art_set = str(entry.get("art_set", ""))
+		object.set_art_set(str(entry.get("art_set", "")))
 		object.set_level(int(entry.get("level", 1)))
 		object.set_ruined(game.is_ruined(entry.instance_id))
 		object.set_neglect_percent(game.housing_neglect_percent(entry.instance_id))

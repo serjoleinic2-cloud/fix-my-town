@@ -2338,6 +2338,12 @@ func set_building_art_set(identifier: String, art_set: String) -> bool:
 			return true
 	return false
 
+func active_house_art_set() -> String:
+	for id: String in CRYSTAL_ART_IDS:
+		if id.begins_with("house_") and crystal_art_is_active(id) and crystal_art_owned(id):
+			return id
+	return ""
+
 func crystal_art_is_active(id: String) -> bool:
 	return bool(crystal_art_active.get(id, false))
 
@@ -2785,6 +2791,12 @@ func build_grid_building(col: int, row: int, type_id: String, reserved: bool = f
 		if str(planned.type_id) == type_id:
 			farm_blueprint.erase(planned)
 			break
+	if type_id == "house":
+		# A newly built house starts with the active collection; houses that
+		# already stand keep whatever was chosen on them.
+		var default_set := active_house_art_set()
+		if default_set != "":
+			territory.building_at(col, row)["art_set"] = default_set
 	if type_id in ["cafe", "supermarket"]:
 		var shop_entry := territory.building_at(col, row)
 		shop_entry.food_stock = food_stock_capacity(type_id, 1)

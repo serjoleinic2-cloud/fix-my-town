@@ -4897,12 +4897,12 @@ func configure_building_card_scroll(enabled: bool) -> void:
 			sheet_scroll.add_child(sheet_column)
 		sheet_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		sheet_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	sheet_scroll.custom_minimum_size = Vector2.ZERO
-	sheet_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sheet_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sheet_column.custom_minimum_size.x = 0
-	sheet_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
- 		sheet.move_child(sheet_scroll, 0)
+		sheet_scroll.custom_minimum_size = Vector2.ZERO
+		sheet_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sheet_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		sheet_column.custom_minimum_size.x = 0
+		sheet_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sheet.move_child(sheet_scroll, 0)
 		return
 	if sheet_column.get_parent() == sheet_scroll:
 		sheet_scroll.remove_child(sheet_column)
@@ -4913,7 +4913,6 @@ func configure_building_card_scroll(enabled: bool) -> void:
 	sheet_column.custom_minimum_size.x = 0
 	sheet_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sheet.move_child(sheet_column, 0)
-
 func choose_preview(kind: String) -> void:
 	preview_kind = kind
 	refresh()

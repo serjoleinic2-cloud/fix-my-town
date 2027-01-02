@@ -2,6 +2,7 @@ extends Node3D
 
 const GameObjectScene = preload("res://scenes/objects/game_object.tscn")
 const Art = preload("res://scripts/art.gd")
+const Achievements = preload("res://scripts/achievements.gd")
 const Catalog = preload("res://scripts/asset_catalog.gd")
 const AudioManager = preload("res://scripts/audio_manager.gd")
 const Simulation = preload("res://scripts/simulation.gd")
@@ -5629,6 +5630,10 @@ func _process(delta: float) -> void:
 			campus.animate(delta)
 	pf("campus_animate", _pt)
 	RegionalFog.animate(regional_fog, external_location_elapsed)
+	achievement_notice_clock -= delta
+	if achievement_notice_clock <= 0.0:
+		achievement_notice_clock = 2.0
+		show_achievement_news()
 	backup_clock -= delta
 	if backup_clock <= 0.0:
 		backup_clock = 300.0
@@ -6725,103 +6730,184 @@ func open_achievement_gallery() -> void:
 	active_tab = "district"
 	refresh()
 
-func show_achievement_details(title_text: String, description_text: String, tier_text: String, unlocked: bool, current_level: int = 0) -> void:
+func achievement_rarity_color(id: String) -> Color:
+	var def := Achievements.definition(id)
+	return Achievements.RARITY_COLORS.get(str(def.get("rarity", "common")), Color("8c9aa8"))
+
+# Art from assets/achievements/<id>.png when it exists; otherwise a coloured
+# emblem (category colour + symbol), never a grey stub.
+func achievement_art(id: String, size_px: int) -> Control:
+	var def := Achievements.definition(id)
+	var done: bool = game.achievement_completed(id)
+	var cat: Dictionary = Achievements.CATEGORIES.get(str(def.get("category", "growth")), {})
+	var color: Color = cat.get("color", Color("4f9a45"))
+	var holder := PanelContainer.new()
+	holder.custom_minimum_size = Vector2(size_px, size_px)
+	holder.add_theme_stylebox_override("panel", style(color.darkened(0.35 if done else 0.1).lerp(Color("f4efe2"), 0.0 if done else 0.55), size_px / 6, achievement_rarity_color(id)))
+	var texture := Achievements.art_texture(id)
+	if texture != null:
+		var rect := TextureRect.new()
+		rect.texture = texture
+		rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		rect.modulate = Color.WHITE if done else Color(1, 1, 1, 0.55)
+		holder.add_child(rect)
+	else:
+		var glyph := Label.new()
+		glyph.text = str(cat.get("symbol", "★"))
+		glyph.add_theme_font_size_override("font_size", int(size_px * 0.5))
+		glyph.add_theme_color_override("font_color", Color("fff3c4") if done else color.darkened(0.2))
+		glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		glyph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		holder.add_child(glyph)
+	return holder
+
+var achievement_notice_clock := 4.0
+
+func show_achievement_news() -> void:
+	if game == null or game.achievement_news.is_empty():
+		return
+	var ids: Array = game.achievement_news.duplicate()
+	game.achievement_news.clear()
+	if ids.size() == 1:
+		var def := Achievements.definition(str(ids[0]))
+		show_short_notice(tr_text("Новая ачивка: %s", "New achievement: %s") % tr_text(str(def.ru), str(def.en)), 4.0)
+	else:
+		show_short_notice(tr_text("Новых ачивок: %d. Откройте галерею в разделе «Район».", "New achievements: %d. Open the gallery in the District tab.") % ids.size(), 5.0)
+
+func open_achievement_card(id: String) -> void:
+	var def := Achievements.definition(id)
+	if def.is_empty():
+		return
+	game.evaluate_achievements()
+	var record: Dictionary = game.achievement_record(id)
+	var done: bool = bool(record.get("completed", false))
+	var rarity_color := achievement_rarity_color(id)
 	var dialog := AcceptDialog.new()
+	dialog.name = "AchievementCard"
 	dialog.theme = ui_theme
 	dialog.title = tr_text("Ачивка", "Achievement")
 	dialog.ok_button_text = tr_text("Закрыть", "Close")
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(430, 560)
+	dialog.add_child(scroll)
 	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation", 10)
-	dialog.add_child(column)
-	var title := label(24, column, title_text, true)
+	scroll.add_child(column)
+	var art := achievement_art(id, 200)
+	art.name = "AchievementCardArt"
+	var art_center := HBoxContainer.new()
+	art_center.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_child(art_center)
+	art.custom_minimum_size = Vector2(200, 200)
+	art_center.add_child(art)
+	var title := label(26, column, tr_text(str(def.ru), str(def.en)), true)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var tier := label(18, column, tr_text("Редкость: %s", "Rarity: %s") % tier_text)
-	tier.add_theme_color_override("font_color", Color("b27a1b"))
-	var level := label(19, column, tr_text("Уровень: %d / 10", "Level: %d / 10") % current_level)
-	level.add_theme_color_override("font_color", Color("6b5aa6"))
-	var description := label(18, column, description_text)
+	var rarity := label(19, column, Achievements.RARITY_NAMES[str(def.rarity)][game.language] if Achievements.RARITY_NAMES[str(def.rarity)].has(game.language) else str(def.rarity), true)
+	rarity.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rarity.add_theme_color_override("font_color", rarity_color.darkened(0.15))
+	var description := label(18, column, tr_text(str(def.ru_d), str(def.en_d)))
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var reward := label(17, column, tr_text("Награда: уникальный арт, рамка профиля, эффект витрины и статус в истории города.", "Reward: unique art, profile frame, showcase effect and a place in the city history."))
+	var condition := label(17, column, tr_text("Условие: ", "Condition: ") + tr_text(str(def.ru_d), str(def.en_d)))
+	condition.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	condition.add_theme_color_override("font_color", Color("506477"))
+	var bar := ProgressBar.new()
+	bar.name = "AchievementProgress"
+	bar.custom_minimum_size.y = 14
+	bar.max_value = float(def.target)
+	bar.value = minf(float(record.get("progress", 0.0)), float(def.target))
+	bar.show_percentage = false
+	bar.add_theme_stylebox_override("fill", style(rarity_color, 7))
+	column.add_child(bar)
+	label(17, column, tr_text("Прогресс: ", "Progress: ") + game.achievement_progress_text(id))
+	var reward_kind := str(def.reward.get("kind", ""))
+	var reward := label(18, column, tr_text("Награда: ", "Reward: ") + tr_text(str(def.reward.ru), str(def.reward.en)), true)
 	reward.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	reward.add_theme_color_override("font_color", Color("337b52"))
-	var state := label(16, column, tr_text("Статус: получена локально", "Status: unlocked locally") if unlocked else tr_text("Статус: ещё не получена", "Status: not unlocked yet"))
-	state.add_theme_color_override("font_color", Color("337b52") if unlocked else Color("6c7882"))
+	var status_text := tr_text("Получена локально", "Received locally")
+	var received := str(record.get("received_at", ""))
+	if done and received != "":
+		status_text += " · " + received.substr(0, 10)
+	var status := label(17, column, status_text if done else tr_text("Ещё не получена", "Not received yet"))
+	status.add_theme_color_override("font_color", Color("337b52") if done else Color("6c7882"))
+	var sync := label(14, column, Achievements.SYNC_NOTE_RU if game.language == "ru" else Achievements.SYNC_NOTE_EN)
+	sync.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sync.add_theme_color_override("font_color", Color("8b6a99"))
+	if done:
+		var pinned: bool = game.pinned_achievement == id
+		var pin_button := button(column, tr_text("Открепить", "Unpin") if pinned else tr_text("Закрепить в профиле", "Pin to profile"), func() -> void:
+			game.pin_achievement("" if pinned else id)
+			dialog.queue_free()
+			open_achievement_card(id)
+		)
+		pin_button.name = "AchievementPinButton"
+		if reward_kind in ["frame", "title"]:
+			var equipped: bool = (reward_kind == "frame" and game.profile_frame == str(def.reward.id)) or (reward_kind == "title" and game.mayor_title == str(def.reward.id))
+			var equip_button := button(column, tr_text("Надето", "Equipped") if equipped else tr_text("Надеть", "Equip"), func() -> void:
+				game.equip_achievement_reward(id)
+				dialog.queue_free()
+				open_achievement_card(id)
+			)
+			equip_button.name = "AchievementEquipButton"
+			equip_button.disabled = equipped
 	add_child(dialog)
 	decorate_dialog(dialog)
 	dialog.confirmed.connect(dialog.queue_free)
 	dialog.close_requested.connect(dialog.queue_free)
-	popup_safe_dialog(dialog, Vector2i(470, 390))
+	popup_safe_dialog(dialog, Vector2i(470, 680))
 
 func build_achievement_gallery_sheet() -> void:
 	action_height = 720
 	header(tr_text("Галерея достижений", "Achievement gallery"), "star")
-	var intro := label(18, sheet_column, tr_text("Локальная коллекция. После подключения аккаунта редкие ачивки получат подтверждённый серийный номер.", "Local collection. After account sync, rare achievements receive a verified serial number."))
+	game.evaluate_achievements()
+	var total := Achievements.DEFS.size()
+	var summary := label(20, sheet_column, tr_text("Получено: %d из %d", "Received: %d of %d") % [game.completed_achievement_count(), total], true)
+	summary.add_theme_color_override("font_color", Color("b27a1b"))
+	var intro := label(16, sheet_column, Achievements.SYNC_NOTE_RU if game.language == "ru" else Achievements.SYNC_NOTE_EN)
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	intro.add_theme_color_override("font_color", Color("506477"))
-	var stage_heading := label(21, sheet_column, tr_text("Ачивки по этапам", "Stage achievements"), true)
-	stage_heading.add_theme_color_override("font_color", Color("b27a1b"))
-	for achievement: Dictionary in STAGE_ACHIEVEMENTS:
-		var required_stage := int(achievement.stage)
-		var available: bool = game.campaign_stage >= required_stage or game.campaign_finished
-		var stage_panel := PanelContainer.new()
-		stage_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-		stage_panel.gui_input.connect(func(event: InputEvent) -> void:
-			if (event is InputEventMouseButton and event.pressed) or (event is InputEventScreenTouch and event.pressed):
-				show_achievement_details(tr_text(str(achievement.ru), str(achievement.en)), tr_text(str(achievement.ru_d), str(achievement.en_d)), str(achievement.tier), available, 1 if available else 0)
-		)
-		var stage_color := Color("d49b29") if available else Color("b8c2ca")
-		stage_panel.add_theme_stylebox_override("panel", style(stage_color.darkened(0.55) if available else Color("f1f3f5"), 16, stage_color))
-		sheet_column.add_child(stage_panel)
-		var stage_margin := MarginContainer.new()
-		for side in ["left", "right", "top", "bottom"]:
-			stage_margin.add_theme_constant_override("margin_" + side, 12)
-		stage_panel.add_child(stage_margin)
-		var stage_row := hbox(stage_margin, 10)
-		var stage_badge := label(30, stage_row, "★" if available else "🔒", true)
-		stage_badge.custom_minimum_size.x = 42
-		stage_badge.add_theme_color_override("font_color", stage_color)
-		var stage_column := VBoxContainer.new()
-		stage_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		stage_row.add_child(stage_column)
-		label(19, stage_column, "%s · %s" % [tr_text(str(achievement.ru), str(achievement.en)), str(achievement.tier)], true)
-		var stage_detail := label(16, stage_column, tr_text(str(achievement.ru_d), str(achievement.en_d)))
-		stage_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		var stage_state := label(14, stage_column, tr_text("Откроется на этапе %d", "Unlocks at stage %d") % required_stage if not available else tr_text("Можно получить на этапе %d", "Available from stage %d") % required_stage)
-		stage_state.add_theme_color_override("font_color", Color("337b52") if available else Color("6c7882"))
-	var time_heading := label(21, sheet_column, tr_text("Ачивки за историю города", "City history achievements"), true)
-	time_heading.add_theme_color_override("font_color", Color("6b5aa6"))
-	var requirements := [7, 30, 100, 365, 730, 1825]
-	var names_ru := ["Первый житель", "Город укоренился", "Опытный мэр", "Год развития", "Городская хроника", "Основатель города"]
-	var names_en := ["First resident", "The city takes root", "Experienced mayor", "One year of growth", "City chronicle", "City founder"]
-	var tiers := ["Bronze", "Silver", "Gold", "Epic", "Epic+", "Legendary"]
-	var colors := [Color("a96d45"), Color("8c9aa8"), Color("d49b29"), Color("9b62c4"), Color("6b5aa6"), Color("d94c72")]
-	var days := game.active_days_count()
-	for index in requirements.size():
-		var unlocked: bool = days >= requirements[index]
-		var card_panel := PanelContainer.new()
-		card_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-		card_panel.gui_input.connect(func(event: InputEvent) -> void:
-			if (event is InputEventMouseButton and event.pressed) or (event is InputEventScreenTouch and event.pressed):
-				show_achievement_details(names_ru[index] if game.language == "ru" else names_en[index], tr_text("За историю города и подтверждённые активные дни.", "For the city's history and confirmed active days."), tiers[index], unlocked, 1 if unlocked else 0)
-		)
-		card_panel.add_theme_stylebox_override("panel", style(colors[index].darkened(0.55) if unlocked else Color("eef2f5"), 16, colors[index] if unlocked else Color("cbd4da")))
-		sheet_column.add_child(card_panel)
-		var margin := MarginContainer.new()
-		for side in ["left", "right", "top", "bottom"]:
-			margin.add_theme_constant_override("margin_" + side, 12)
-		card_panel.add_child(margin)
-		var row := hbox(margin, 10)
-		var badge := label(30, row, "★" if unlocked else "◇", true)
-		badge.custom_minimum_size.x = 42
-		badge.add_theme_color_override("font_color", colors[index] if unlocked else Color("aab4bc"))
-		var text_column := VBoxContainer.new()
-		text_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(text_column)
-		var title := label(19, text_column, "%s · %s" % [names_ru[index] if game.language == "ru" else names_en[index], tiers[index]], true)
-		var detail := label(16, text_column, tr_text("%d активных дней · %s", "%d active days · %s") % [requirements[index], tr_text("получено", "unlocked") if unlocked else tr_text("впереди", "upcoming")])
-		detail.add_theme_color_override("font_color", Color("337b52") if unlocked else Color("6c7882"))
-		var serial := label(14, text_column, tr_text("Локальная запись · синхронизация позже", "Local record · sync later"))
-		serial.add_theme_color_override("font_color", Color("8b6a99"))
+	if game.mayor_title != "" or game.profile_frame != "":
+		var gear := label(16, sheet_column, tr_text("Титул: %s · Рамка: %s", "Title: %s · Frame: %s") % [game.mayor_title if game.mayor_title != "" else "—", game.profile_frame if game.profile_frame != "" else "—"])
+		gear.add_theme_color_override("font_color", Color("6b5aa6"))
+	for category_id: String in Achievements.CATEGORY_ORDER:
+		var cat: Dictionary = Achievements.CATEGORIES[category_id]
+		var heading := label(21, sheet_column, "%s %s" % [cat.symbol, tr_text(str(cat.ru), str(cat.en))], true)
+		heading.add_theme_color_override("font_color", (cat.color as Color).darkened(0.2))
+		for def: Dictionary in Achievements.DEFS:
+			if str(def.category) != category_id:
+				continue
+			var id := str(def.id)
+			var done: bool = game.achievement_completed(id)
+			var rarity_color := achievement_rarity_color(id)
+			var card := PanelContainer.new()
+			card.name = "Achievement_" + id
+			card.mouse_filter = Control.MOUSE_FILTER_STOP
+			card.gui_input.connect(func(event: InputEvent) -> void:
+				if (event is InputEventMouseButton and event.pressed) or (event is InputEventScreenTouch and event.pressed):
+					open_achievement_card(id)
+			)
+			card.add_theme_stylebox_override("panel", style(rarity_color.darkened(0.6) if done else Color("f3efe4"), 16, rarity_color if done else rarity_color.lightened(0.3)))
+			sheet_column.add_child(card)
+			var margin := MarginContainer.new()
+			for side in ["left", "right", "top", "bottom"]:
+				margin.add_theme_constant_override("margin_" + side, 10)
+			margin.mouse_filter = Control.MOUSE_FILTER_PASS
+			card.add_child(margin)
+			var row := hbox(margin, 12)
+			row.mouse_filter = Control.MOUSE_FILTER_PASS
+			row.add_child(achievement_art(id, 72))
+			var text_column := VBoxContainer.new()
+			text_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			text_column.mouse_filter = Control.MOUSE_FILTER_PASS
+			row.add_child(text_column)
+			var name_label := label(19, text_column, tr_text(str(def.ru), str(def.en)), true)
+			name_label.add_theme_color_override("font_color", Color("fff3c4") if done else INK)
+			var progress := label(15, text_column, ("✓ " + tr_text("получено", "received")) if done else game.achievement_progress_text(id))
+			progress.add_theme_color_override("font_color", Color("9be0a8") if done else Color("6c7882"))
+			var tag := label(13, text_column, Achievements.RARITY_NAMES[str(def.rarity)][game.language])
+			tag.add_theme_color_override("font_color", rarity_color.lightened(0.3) if done else rarity_color.darkened(0.2))
 	button(sheet_column, t("cancel"), close_sheet).name = "CloseAchievementGallery"
 
 func build_district_sheet() -> void:

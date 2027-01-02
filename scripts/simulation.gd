@@ -25,6 +25,7 @@ const SAVE_PATH = "user://progress.json"
 var budget: int = 300
 var empty_city_mode: bool = false
 var city_layout_version: int = 0
+const Achievements = preload("res://scripts/achievements.gd")
 var campaign_stage: int = 1
 var campaign_elapsed_seconds: float = 0.0
 var campaign_complete_pending: bool = false
@@ -105,6 +106,15 @@ var incident_seed: int = 48291
 var incident_clock: float = 0.0
 var incident_rng := RandomNumberGenerator.new()
 var incidents: Dictionary = {}
+# Offline achievements (see achievements.gd). Records are saved with the city.
+var achievements: Dictionary = {}
+var achievement_stats: Dictionary = {}
+var local_account_id: String = ""
+var pinned_achievement: String = ""
+var mayor_title: String = ""
+var profile_frame: String = ""
+var achievement_news: Array = []
+var achievement_clock: float = 0.0
 var incident_notification_serial: int = 0
 var last_incident_type: String = ""
 var incident_type_cooldowns: Dictionary = {}
@@ -2112,6 +2122,7 @@ func house_happiness(entry: Dictionary) -> Dictionary:
 		total += int(parts[key])
 	for key: String in penalties:
 		total -= int(penalties[key])
+	total += roundi(100.0 * achievement_bonus("mood"))
 	return {"score": clampi(total, 0, 100), "parts": parts, "penalties": penalties}
 
 # Up to `limit` causes of lost happiness for one home, biggest loss first.
@@ -2183,7 +2194,188 @@ func income() -> int:
 	var shortage_penalty := food_shortage_penalty()
 	if shortage_penalty > 0:
 		total = maxi(0, roundi(float(total) * (1.0 - minf(0.35, float(shortage_penalty) / 100.0))))
+	total = roundi(float(total) * (1.0 + achievement_bonus("income")))
 	return total
+
+
+# ---------------------------------------------------------------- achievements
+
+func bump_stat(name: String, amount: float = 1.0) -> void:
+	achievement_stats[name] = float(achievement_stats.get(name, 0.0)) + amount
+
+func achievement_stat(stat: String) -> float:
+	match stat:
+		"houses":
+			return float(campaign_population_count("house"))
+		"house_l3":
+			return float(campaign_level_count("house", 3))
+		"stage":
+			return float(campaign_completed_stage)
+		"service_types":
+			var kinds := 0
+			for service_type in ["fire_station", "police_station", "hospital", "depot"]:
+				if campaign_population_count(service_type) > 0:
+					kinds += 1
+			return float(kinds)
+		"fires_out":
+			return float(achievement_stats.get("fires_out", 0.0))
+		"problems_fixed":
+			return float(achievement_stats.get("problems_fixed", 0.0))
+		"bus_lines":
+			return float(transit_lines().size())
+		"bridge":
+			return 1.0 if territory.bridge_built else 0.0
+		"farm_buildings":
+			var farms := 0
+			for entry: Dictionary in territory.buildings:
+				if Catalog.is_farm(str(entry.get("type_id", ""))):
+					farms += 1
+			return float(farms)
+		"production_buildings":
+			var kinds := 0
+			for production_type in ["mill", "bakery", "farm_warehouse"]:
+				if campaign_population_count(production_type) > 0:
+					kinds += 1
+			return float(kinds)
+		"happy_houses":
+			var happy := 0
+			for entry: Dictionary in territory.buildings:
+				if str(entry.get("type_id", "")) == "house" and entry.has("position") and int(house_happiness(entry).score) >= 70:
+					happy += 1
+			return float(happy)
+		"expansion":
+			return float(maxi(0, campaign_stage - 1))
+		"calm_minutes":
+			return float(achievement_stats.get("calm_seconds", 0.0)) / 60.0
+		"active_days":
+			return float(active_days_count())
+	return 0.0
+
+func achievement_record(id: String) -> Dictionary:
+	return achievements.get(id, {})
+
+func achievement_completed(id: String) -> bool:
+	return bool(achievement_record(id).get("completed", false))
+
+func achievement_progress_text(id: String) -> String:
+	var def := Achievements.definition(id)
+	if def.is_empty():
+		return ""
+	var record := achievement_record(id)
+	var value := float(record.get("progress", 0.0))
+	return "%d / %d" % [int(minf(value, float(def.target))), int(def.target)]
+
+# Updates progress for every achievement and completes the ones that reached
+# their target. Returns the number of newly completed achievements.
+func evaluate_achievements() -> int:
+	if local_account_id == "":
+		local_account_id = Achievements.make_account_id()
+	var fresh := 0
+	for def: Dictionary in Achievements.DEFS:
+		var id := str(def.id)
+		if not achievements.has(id):
+			achievements[id] = Achievements.new_record(def, local_account_id)
+		var record: Dictionary = achievements[id]
+		if bool(record.completed):
+			continue
+		var value := achievement_stat(str(def.stat))
+		record.progress = maxf(float(record.progress), minf(value, float(def.target)))
+		if value >= float(def.target):
+			record.completed = true
+			record.received_at = Time.get_datetime_string_from_system(false, true)
+			record.progress = float(def.target)
+			if str(record.reward.get("kind", "")) == "title" and mayor_title == "":
+				mayor_title = str(record.reward.id)
+			fresh += 1
+			achievement_news.append(id)
+	if fresh > 0:
+		save_game()
+	return fresh
+
+func pin_achievement(id: String) -> bool:
+	if not achievement_completed(id):
+		return false
+	pinned_achievement = "" if pinned_achievement == id else id
+	save_game()
+	return true
+
+# Applies the reward of a completed achievement: frame and title are equipped.
+func equip_achievement_reward(id: String) -> bool:
+	if not achievement_completed(id):
+		return false
+	var reward: Dictionary = achievement_record(id).reward
+	match str(reward.get("kind", "")):
+		"frame":
+			profile_frame = str(reward.id)
+		"title":
+			mayor_title = str(reward.id)
+		_:
+			return false
+	save_game()
+	return true
+
+func achievement_bonus(kind: String) -> float:
+	var total := 0.0
+	for id: String in achievements:
+		var record: Dictionary = achievements[id]
+		if bool(record.get("completed", false)) and str(record.reward.get("kind", "")) == kind:
+			total += float(record.reward.get("value", 0.0))
+	return minf(total, Achievements.BONUS_CAP)
+
+func unlocked_rewards(kind: String) -> Array:
+	var result: Array = []
+	for id: String in achievements:
+		var record: Dictionary = achievements[id]
+		if bool(record.get("completed", false)) and str(record.reward.get("kind", "")) == kind:
+			result.append(str(record.reward.get("id", "")))
+	return result
+
+func completed_achievement_count() -> int:
+	var count := 0
+	for id: String in achievements:
+		if bool(achievements[id].get("completed", false)):
+			count += 1
+	return count
+
+func track_calm_time(delta: float) -> void:
+	if fires.is_empty() and active_problem_count() == 0:
+		bump_stat("calm_seconds", delta)
+	else:
+		achievement_stats["calm_seconds"] = 0.0
+
+func encode_achievements() -> Dictionary:
+	return {"records": achievements, "stats": achievement_stats, "account": local_account_id, "pinned": pinned_achievement, "title": mayor_title, "frame": profile_frame}
+
+func decode_achievements(raw: Variant) -> void:
+	achievements.clear()
+	achievement_stats.clear()
+	pinned_achievement = ""
+	mayor_title = ""
+	profile_frame = ""
+	local_account_id = ""
+	if raw is Dictionary:
+		var records: Variant = raw.get("records", {})
+		if records is Dictionary:
+			for id: Variant in records:
+				var def := Achievements.definition(str(id))
+				var saved: Variant = records[id]
+				if def.is_empty() or not saved is Dictionary:
+					continue
+				var record: Dictionary = Achievements.new_record(def, str(raw.get("account", "")))
+				for key: String in record:
+					if saved.has(key):
+						record[key] = saved[key]
+				record.completed = bool(record.completed)
+				record.progress = float(record.progress)
+				achievements[str(id)] = record
+		var stats: Variant = raw.get("stats", {})
+		if stats is Dictionary:
+			for key: Variant in stats:
+				achievement_stats[str(key)] = float(stats[key])
+		local_account_id = str(raw.get("account", ""))
+		pinned_achievement = str(raw.get("pinned", ""))
+		mayor_title = str(raw.get("title", ""))
+		profile_frame = str(raw.get("frame", ""))
 
 func can_offer_subsidy() -> bool:
 	return budget <= 0 and net_income() <= 0 and subsidy_debt <= 0
@@ -3659,6 +3851,12 @@ func tick(delta: float, movement_allowed: bool = true, movement_fraction: float 
 	if empty_city_mode:
 		if movement_allowed:
 			track_local_active_day(delta)
+		if movement_allowed:
+			track_calm_time(delta)
+			achievement_clock += delta
+			if achievement_clock >= 3.0:
+				achievement_clock = 0.0
+				evaluate_achievements()
 		var previous_day_time := day_time
 		day_time = fposmod(day_time + delta / DAY_LENGTH_SECONDS, 1.0)
 		if day_time < previous_day_time:
@@ -3858,11 +4056,13 @@ func tick(delta: float, movement_allowed: bool = true, movement_fraction: float 
 					if job_problem_id != "" and incidents.has(job_problem_id):
 						if str(incidents[job_problem_id].get("type", "")) == "neglect":
 							housing_neglect[target_instance_id] = maxf(0.0, float(housing_neglect.get(target_instance_id, 0.0)) - 35.0)
+						bump_stat("problems_fixed")
 						incidents[job_problem_id].state = "resolved"
 						incidents[job_problem_id].resolved_reason = "maintenance_service"
 						job_problem_id = ""
 				elif job == "fire":
 					fires.erase(target_instance_id)
+					bump_stat("fires_out")
 				job_phase = "return"
 				if job == "fire":
 					route = return_route_for_fire(route, depot_instance_id)
@@ -3902,6 +4102,7 @@ func tick(delta: float, movement_allowed: bool = true, movement_fraction: float 
 				assignment.repair_left = maxf(0.0, float(assignment.repair_left) - delta)
 				if float(assignment.repair_left) <= 0:
 					fires.erase(identifier)
+					bump_stat("fires_out")
 					assignment.route = return_route_for_fire(assignment.route, assignment.depot_instance_id)
 					assignment.route_index = 0
 					assignment.phase = "return"
@@ -4219,6 +4420,7 @@ func resolve_problem(identifier: String, reason: String) -> bool:
 	incidents[identifier].state = "resolved"
 	incidents[identifier].resolved_reason = reason
 	incidents[identifier].progress = 1.0
+	bump_stat("problems_fixed")
 	save_game()
 	return true
 
@@ -4412,7 +4614,7 @@ func _save_game_inner() -> void:
 		"signal_fixed": signal_fixed, "buildings": buildings, "job": job, "job_phase": job_phase, "route": points, "target_instance_id": target_instance_id, "depot_instance_id": depot_instance_id,
 		"route_index": route_index, "vehicle": [vehicle.x, vehicle.y, vehicle.z],
 		"repair_left": repair_left, "job_problem_id": job_problem_id, "income_clock": income_clock, "service_neglect_clock": service_neglect_clock, "housing_neglect_clock": housing_neglect_clock, "housing_neglect": housing_neglect, "public_discontent_clock": public_discontent_clock, "transit": transit.data(), "transit_extra": extra_lines.map(func(line): return line.data()), "fire_triggered": fire_triggered, "fires": active_fires, "fire_damage": fire_damage, "power_faults": power_faults,
-		"fire_ruins": fire_ruins, "fire_jobs": encoded_fire_jobs, "job_vehicle_id": job_vehicle_id, "jam_cleared": jam_cleared, "police_job": encoded_police_job, "heli_job": encoded_heli_job, "construction_job": construction_job, "parallel_construction_jobs": parallel_construction_jobs, "boosts": boosts, "crystal_art_unlocks": crystal_art_unlocks, "crystal_art_active": crystal_art_active, "quest_ready": quest_ready, "quest_serial": quest_serial, "crystals": crystals, "quest_ambulance_only": true,
+		"fire_ruins": fire_ruins, "fire_jobs": encoded_fire_jobs, "job_vehicle_id": job_vehicle_id, "jam_cleared": jam_cleared, "police_job": encoded_police_job, "heli_job": encoded_heli_job, "construction_job": construction_job, "parallel_construction_jobs": parallel_construction_jobs, "boosts": boosts, "crystal_art_unlocks": crystal_art_unlocks, "crystal_art_active": crystal_art_active, "achievements": encode_achievements(), "quest_ready": quest_ready, "quest_serial": quest_serial, "crystals": crystals, "quest_ambulance_only": true,
 		"incident_seed": incident_seed, "incident_rng_state": str(incident_rng.state), "incident_clock": incident_clock, "incidents": incidents,
 		"last_incident_type": last_incident_type, "incident_type_cooldowns": incident_type_cooldowns, "fire_cooldown_left": fire_cooldown_left, "farm_stock": farm_stock, "day_time": day_time, "battery_charge": battery_charge, "farm_grain": farm_grain, "farm_flour": farm_flour, "farm_blueprint": farm_blueprint, "season_days": season_days, "market_order_amount": market_order_amount, "market_order_reward": market_order_reward, "market_order_days_left": market_order_days_left, "market_order_fresh": market_order_fresh, "market_order_id": market_order_id, "market_order_serial": market_order_serial, "market_order_history": market_order_history, "notification_history": notification_history,
 		"district_house_limit": district_house_limit, "district_tasks": district_tasks, "external_locations": external_locations.data()}
@@ -4901,6 +5103,7 @@ func load_game() -> bool:
 	var saved_ready: Dictionary = data.get("quest_ready", {})
 	for ready_kind in saved_ready:
 		quest_ready[str(ready_kind)] = int(saved_ready[ready_kind])
+	decode_achievements(data.get("achievements", {}))
 	crystals = int(data.get("crystals", 0))
 	quest_serial = int(data.get("quest_serial", 0))
 	boosts.clear()
